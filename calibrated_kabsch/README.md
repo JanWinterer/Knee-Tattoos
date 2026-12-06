@@ -32,8 +32,6 @@ calibration from pointer touches on the bone is planned but not built yet.
 
 ## Setup and tests
 
-From the repo root, with the `.venv` described in the root `CLAUDE.md`:
-
 ```
 .venv/bin/pip install -e calibrated_kabsch --no-build-isolation --no-deps
 .venv/bin/python -m pytest calibrated_kabsch/tests
@@ -92,7 +90,6 @@ calibrated_kabsch/
     cli.py                 python -m calibrated_kabsch
   scripts/                 make a trial and run it
   tests/                   same layout as the package
-  docs/                    design notes written before this structure
 ```
 
 Reading order for the method: `core/estimate.py`, then the files it calls. For how a run is put
@@ -165,5 +162,3 @@ those too:
   estimator stays the same.
 - A new data source (e.g. a phantom): a module in `data/` that returns a `Trial`, plus a script.
 - A new figure: `report/`.
-
-The plan for later versions is in `docs/IMPLEMENTATION_VERSIONS.md`.
