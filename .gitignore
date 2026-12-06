@@ -15,3 +15,7 @@ __pycache__/
 .DS_Store
 # Recordings / takes (large, local only)
 videos/
+
+# Notes
+*.md
+!README.md

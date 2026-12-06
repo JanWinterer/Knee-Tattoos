@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "calibrated_kabsch"
+version = "0.1.0"
+description = "Tibia-to-femur 6-DOF pose from 3D skin-tattoo points (Surgical Tattoos for Knee Arthroplasty, TUM)"
+requires-python = ">=3.12"
+dependencies = ["numpy", "scipy", "pandas", "matplotlib"]
+
+[project.optional-dependencies]
+# Only the render chain (tattoo images, frame JPEGs in the viewer) needs OpenCV; marker_tracking installs it.
+render = ["opencv-python-headless"]
+test = ["pytest"]
+
+[tool.setuptools.packages.find]
+include = ["calibrated_kabsch*"]
+
+[tool.setuptools.package-data]
+"calibrated_kabsch.report" = ["templates/*.html"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

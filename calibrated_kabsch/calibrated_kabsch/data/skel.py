@@ -1,0 +1,112 @@
+"""SKEL knee-bend exports: true bone frames, and a trial made from skin vertices.
+
+SKEL world has y up, x towards the subject's left and z forward. The anatomical axes are X right,
+Y anterior, Z proximal, so X = -x, Y = z, Z = y. Femur and tibia are bones 1 and 2 (right leg) or 6 and 7
+(left leg) in bone_transforms.
+
+At pose 0 (standing, knee straight) both true frames have the anatomical axes and sit at the knee joint
+centre. In later poses each moves with its SKEL bone. tests/data/test_skel.py checks that the flexion they
+give matches knee_deg in the npz.
+
+dense_trial uses skin vertices outside a band around the knee as perfect markers. Their error comes from
+SKEL's skinning moving the skin over the bones, which is not real soft-tissue motion.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+
+from calibrated_kabsch.core.rigid_transforms import inv_T, make_T
+from calibrated_kabsch.data import io
+from calibrated_kabsch.data.trial import Trial, Truth
+
+SKEL_TO_ANAT = np.array([[-1.0, 0.0, 0.0],
+                         [0.0, 0.0, 1.0],
+                         [0.0, 1.0, 0.0]])
+FEMUR_ID0, TIBIA_ID0 = 100, 200
+SKEL_NOTE = 'skin drift = SKEL skinning, not real soft tissue'
+
+
+def bone_indices(side: str) -> tuple[int, int]:
+    """(femur, tibia) indices into bone_transforms / joints."""
+    return {'right': (1, 2), 'left': (6, 7)}[side]
+
+
+def true_bone_frames(npz: dict, side: str) -> tuple[np.ndarray, np.ndarray]:
+    """Femur and tibia anatomical frames per pose, as T_world_bone (P,4,4)."""
+    fi, ti = bone_indices(side)
+    bone_T = np.asarray(npz['bone_transforms'], dtype=float)
+    knee0 = np.asarray(npz['joints'], dtype=float)[0, ti]
+    B0 = make_T(SKEL_TO_ANAT.T, knee0)  # columns = anatomical axes in SKEL world
+    out = []
+    for idx in (fi, ti):
+        carry = bone_T[:, idx] @ inv_T(bone_T[0, idx])  # the bone's motion since pose 0, for every pose
+        out.append(carry @ B0)  # move the pose-0 anatomical frame along with the bone
+    return out[0], out[1]
+
+
+def true_T_FT(npz: dict, side: str) -> np.ndarray:
+    """True tibia-in-femur pose per frame."""
+    B_F, B_T = true_bone_frames(npz, side)
+    return inv_T(B_F) @ B_T
+
+
+def gender_of(npz_path: str | Path) -> str:
+    """'male' / 'female' / 'standin' from knee_bend_anim_<gender>_<side>.npz."""
+    return Path(npz_path).stem.split('_')[-2]
+
+
+def source_name(npz_path: str | Path, side: str) -> str:
+    g = gender_of(npz_path)
+    return f'STAND-IN mesh (not SKEL), {side} knee' if g == 'standin' else f'SKEL {g}, {side} knee'
+
+
+def skin_note(npz_path: str | Path) -> str:
+    """What the 'skin drift' of this source really is (goes into every label)."""
+    if gender_of(npz_path) == 'standin':
+        return 'skin drift = stand-in blend skinning, not real soft tissue'
+    return SKEL_NOTE
+
+
+def farthest_points(X: np.ndarray, n: int, start: int) -> np.ndarray:
+    """Indices of n points of X spread out by farthest-point sampling, beginning at index start."""
+    chosen = [int(start)]
+    d = np.linalg.norm(X - X[chosen[0]], axis=1)  # d: distance of every point to its nearest chosen point
+    while len(chosen) < min(n, len(X)):
+        chosen.append(int(np.argmax(d)))  # take the point farthest from all chosen ones
+        d = np.minimum(d, np.linalg.norm(X - X[chosen[-1]], axis=1))
+    return np.array(chosen)
+
+
+def dense_trial(npz_path: str | Path, side: str | None = None, n_per_segment: int = 12,
+                band_above_mm: float = 100.0, band_below_mm: float = 50.0, seed: int = 0,
+                fps: float = 30.0) -> Trial:
+    """Skin vertices outside the knee band as perfect markers (see module docstring)."""
+    npz = io.load_npz(npz_path)
+    side = side or str(npz['side'])
+    fi, ti = bone_indices(side)
+    verts = np.asarray(npz['skin_verts'], dtype=float)           # (P,V,3)
+    label = np.asarray(npz['skin_label'])
+    knee = np.asarray(npz['joints'], dtype=float)[0, ti]
+    height = (verts[0] - knee) @ np.array([0.0, 1.0, 0.0])        # SKEL world y up, leg straight at pose 0
+    segment_map, markers = {}, {p: {} for p in range(len(verts))}
+    for seg, lab, keep, id0 in (('FEMUR', fi, height > band_above_mm / 1000, FEMUR_ID0),
+                                ('TIBIA', ti, height < -band_below_mm / 1000, TIBIA_ID0)):
+        cand = np.flatnonzero((label == lab) & keep)  # skin vertices of this bone, outside the knee band
+        if len(cand) < 3:
+            raise ValueError(f'only {len(cand)} {seg} candidate vertices outside the knee band')
+        start = np.random.default_rng(seed).integers(len(cand))       # same seed for each segment
+        # n_per_segment spread-out vertices, chosen at pose 0
+        pick = cand[farthest_points(verts[0, cand], n_per_segment, start)]
+        for k, v in enumerate(pick):
+            segment_map[id0 + k] = (seg, True)
+            for p in range(len(verts)):
+                markers[p][id0 + k] = verts[p, v]
+    B_F, B_T = true_bone_frames(npz, side)
+    truth = Truth(T_FT=inv_T(B_F) @ B_T, B_F=B_F, B_T=B_T, points=None, knee_deg=np.asarray(npz['knee_deg'], float))
+    return Trial(name=f'dense_{Path(npz_path).stem.removeprefix("knee_bend_anim_")}', markers=markers,
+                 segment_map=segment_map, side=side, fps=fps,
+                 source=source_name(npz_path, side) + ', dense skin-vertex markers', notes=[skin_note(npz_path)],
+                 truth=truth, extras={'kind': 'dense', 'npz': str(Path(npz_path).resolve()),
+                                      'n_per_segment': n_per_segment, 'seed': seed})

@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Knee Tattoo Tracking Demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap">
+<style>
+/* Colours: aqua = estimate, blue = skin drift (estimation error), orange = camera (tracking error), ivory = bone. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1514);--ink:light-dark(#12201f,#e7eeec);--ink2:light-dark(#5b6967,#9fb0ad);--line:light-dark(#e3e8e7,#26322f);--panel:light-dark(#f4f7f6,#151e1d);--drape:light-dark(#1b6e6a,#17524f);--scene:light-dark(#eef3f2,#111a19);--aqua:light-dark(#00b894,#00a888);--blue:light-dark(#257de0,#338ced);--orange:light-dark(#f47230,#e76624);--truth:light-dark(#8a8a8a,#9a9a9a);--shade:light-dark(#f0f3f2,#18211f)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header.band{background:var(--drape);color:#f2f7f6;padding-bottom:18px}
+h1{font-weight:500;font-size:clamp(30px,4.2vw,46px);line-height:1.05;letter-spacing:-.02em;margin:0 0 10px;text-wrap:balance}
+.lede{max-width:70ch;margin:0;color:#d5e6e3;font-size:16.5px}
+.scope{margin:12px 0 0;font-size:13px;color:#b9d3cf}
+h2{font-weight:500;font-size:22px;line-height:1.2;letter-spacing:-.01em;margin:0 0 6px}
+.sub{color:var(--ink2);font-size:14px;margin:0 0 14px;max-width:80ch}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px;align-items:stretch}
+.scene{position:relative;min-height:520px;background:var(--scene);border-radius:10px;overflow:hidden}
+.scene canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.scene .hint{position:absolute;left:12px;bottom:10px;font-size:13px;color:var(--ink2);pointer-events:none}
+.scene .phase{position:absolute;left:12px;top:10px;font-size:15px;font-weight:500;background:color-mix(in srgb,var(--bg) 80%,transparent);padding:4px 10px;border-radius:6px}
+.load{position:absolute;inset:0;display:grid;place-items:center;color:var(--ink2);font-size:14px}
+.side{background:var(--panel);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.clock{display:flex;justify-content:space-between;align-items:baseline}
+.clock b{font-weight:500;font-size:28px;font-variant-numeric:tabular-nums}
+.clock span{color:var(--ink2);font-size:13px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{font-weight:500;color:var(--ink2);text-align:right;font-size:13px;padding:4px 4px;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+td{padding:5px 4px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;border-bottom:1px solid var(--line)}
+tr.sel td{background:color-mix(in srgb,var(--aqua) 12%,transparent)}
+tr[data-k]{cursor:pointer}
+.err{color:var(--ink)}
+.counts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.counts div{background:var(--bg);border-radius:8px;padding:8px 10px}
+.counts b{display:block;font-size:22px;font-weight:500;font-variant-numeric:tabular-nums}
+.counts span{font-size:13px;color:var(--ink2)}
+.toggles{display:flex;flex-wrap:wrap;gap:6px}
+.toggles label{display:flex;align-items:center;gap:6px;font-size:14px;background:var(--bg);border-radius:999px;padding:6px 12px;cursor:pointer;min-height:36px}
+.toggles input{accent-color:var(--drape);width:16px;height:16px}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px}
+.transport{display:flex;align-items:center;gap:12px;margin-top:12px;flex-wrap:wrap}
+button{font:inherit;font-size:15px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 16px;cursor:pointer}
+button:hover{border-color:var(--ink2)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--aqua);outline-offset:2px}
+button[aria-pressed=true]{background:var(--drape);color:#fff;border-color:var(--drape)}
+#play{min-width:96px;background:var(--drape);color:#fff;border-color:var(--drape)}
+.scrub{flex:1 1 300px;position:relative;height:44px}
+.scrub input{position:absolute;inset:0;width:100%;margin:0;appearance:none;background:transparent;cursor:pointer}
+.scrub input::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:var(--line)}
+.scrub input::-moz-range-track{height:8px;border-radius:4px;background:var(--line)}
+.scrub input::-webkit-slider-thumb{appearance:none;width:20px;height:20px;border-radius:50%;background:var(--drape);margin-top:-6px;border:3px solid var(--bg)}
+.scrub input::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--drape);border:3px solid var(--bg)}
+.ticks{position:absolute;left:10px;right:10px;top:31px;height:10px;pointer-events:none}
+.ticks i{position:absolute;top:0;height:4px;border-radius:2px;background:var(--drape);opacity:.55}
+select{font:inherit;font-size:16px;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 10px}
+.dofs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.charts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
+.card{background:var(--panel);border-radius:10px;padding:14px 14px 8px}
+.card h3{font-weight:500;font-size:16px;margin:0 0 2px}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;color:var(--ink2);margin:4px 0 6px}
+.fig{position:relative;height:250px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+svg text{font:12.5px Geist,system-ui,sans-serif;fill:var(--ink2)}
+.tip{position:absolute;pointer-events:none;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:13px;line-height:1.4;white-space:nowrap;display:none;z-index:2;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+.bars{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
+.brow{display:grid;grid-template-columns:150px minmax(0,1fr) 64px;align-items:center;gap:8px;font-size:14px;margin:3px 0}
+.brow .track{position:relative;height:12px}
+.brow .b{position:absolute;left:0;height:12px;border-radius:0 4px 4px 0}
+.brow .p95{position:absolute;top:-2px;width:2px;height:16px;border-radius:1px}
+.brow .v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--ink2)}
+.dofname{font-weight:500;font-size:14px;margin:10px 0 2px}
+.real{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:12px;margin-bottom:14px}
+.real div{background:var(--panel);border-radius:10px;padding:12px 14px}
+.real b{display:block;font-size:30px;font-weight:500;line-height:1.1;font-variant-numeric:tabular-nums}
+.real span{font-size:13px;color:var(--ink2)}
+footer{color:var(--ink2);font-size:13px}
+footer p{max-width:90ch;margin:0 0 6px}
+@media(max-width:900px){.stage{grid-template-columns:minmax(0,1fr)}.charts,.bars{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.scene{min-height:380px}.brow{grid-template-columns:110px minmax(0,1fr) 56px}table{font-size:13px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <h1>Following the knee through the skin</h1>
+  <p class="lede" id="lede">A simulated knee exam: tattoos on the thigh and shank are tracked by one depth camera, and the estimator turns them into the pose of the tibia relative to the femur, every frame.</p>
+  <p class="scope" id="scope">TRACKING-ONLY (oracle calibration) · synthetic scene · toy skin drift · camera noise from a real recording</p>
+</div></header>
+
+<section class="band"><div class="wrap">
+  <div class="stage">
+    <div class="scene" id="scene"><div class="load" id="load">Loading simulation data…</div><div class="phase" id="phase"></div><div class="hint">Drag to orbit · scroll to zoom</div></div>
+    <aside class="side">
+      <div class="clock"><b id="clock">0.00 s</b><span id="frame">frame 0</span></div>
+      <table aria-label="Live knee pose"><thead><tr><th>DOF</th><th>True</th><th>Estimate</th><th>Error</th></tr></thead><tbody id="rows"></tbody></table>
+      <div class="counts"><div><b id="nF">0</b><span>thigh tattoos used</span></div><div><b id="nT">0</b><span>shank tattoos used</span></div></div>
+      <div class="toggles">
+        <label><input type="checkbox" id="tSkin" checked>Skin</label>
+        <label><input type="checkbox" id="tBone" checked>True bones</label>
+        <label><input type="checkbox" id="tEst" checked><span class="sw" style="background:var(--aqua)"></span>Estimate</label>
+        <label><input type="checkbox" id="tRay" checked><span class="sw" style="background:var(--orange)"></span>Camera</label>
+      </div>
+    </aside>
+  </div>
+  <div class="transport">
+    <button id="play" type="button">Pause</button>
+    <div class="scrub"><input id="seek" type="range" min="0" max="1" value="0" aria-label="Time"><div class="ticks" id="ticks"></div></div>
+    <select id="speed" aria-label="Playback speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+  </div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2>One degree of freedom over the whole exam</h2>
+  <p class="sub">Pick a DOF. Left: what the system reports against the truth. Right: its error, split by cause. Shaded spans are the calibration hold and the two stress tests. Click a chart to jump there.</p>
+  <div class="dofs" id="dofs"></div>
+  <div class="charts">
+    <div class="card"><h3 id="cAt">Flexion</h3><div class="legend"><span><i class="sw" style="background:var(--truth)"></i> Truth</span><span><i class="sw" style="background:var(--aqua)"></i> Estimate</span></div><div class="fig"><svg id="cA"></svg><div class="tip" id="tipA"></div></div></div>
+    <div class="card"><h3 id="cBt">Flexion error</h3><div class="legend"><span><i class="sw" style="background:var(--blue)"></i> Estimation (skin drift)</span><span><i class="sw" style="background:var(--orange)"></i> Tracking (camera)</span><span><i class="sw" style="background:var(--aqua)"></i> Total</span></div><div class="fig"><svg id="cB"></svg><div class="tip" id="tipB"></div></div></div>
+  </div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2 id="budgetTitle">Error budget for the whole exam</h2>
+  <p class="sub">Median absolute error per DOF (bar) and 95th percentile (tick), by cause. Estimation: the estimator fed the perfect skin points. Tracking: the same estimator on the camera's points, minus that.</p>
+  <div class="bars"><div id="barsA"></div><div id="barsB"></div></div>
+</div></section>
+
+<section class="band" style="padding-top:0" id="realSec"><div class="wrap">
+  <h2>Reality check with a real camera</h2>
+  <p class="sub" id="realSub"></p>
+  <div class="real" id="realFigs"></div>
+  <div class="bars"><div id="realA"></div><div id="realB"></div></div>
+</div></section>
+
+<footer class="band" style="padding-top:0"><div class="wrap">
+  <p>Scene: supine right leg, heel slide 0→90°, internal/external rotation stress at 90°, varus/valgus stress at 20°. 12 tattoos per segment outside the knee band; the surgeon's hand hides distal shank tattoos during stress tests. Camera lateral-distal of the knee, about 0.8 m away.</p>
+  <p>Not yet in this version: pointer-landmark calibration, outlier rejection, multi-pose calibration, uncertainty. Skin drift magnitudes are test values, not measurements. Generated by scripts_calibrated_kabsch/run_demo.py.</p>
+</div></footer>
+
+<script>/*__INLINE_DATA__*/</script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const DOF = ['flexion_deg','varus_deg','ie_deg','ml_mm','ap_mm','pd_mm'];
+const NAME = {flexion_deg:'Flexion',varus_deg:'Varus / valgus',ie_deg:'Int. / ext. rotation',ml_mm:'Lateral shift',ap_mm:'Anterior drawer',pd_mm:'Distraction'};
+const UNIT = k => k.endsWith('_deg') ? '°' : ' mm';
+const SRC = [['estimation','Estimation (skin drift)','--blue'],['tracking','Tracking (camera)','--orange'],['total','Total','--aqua']];
+const $ = id => document.getElementById(id);
+const probe = document.createElement('span'); probe.style.display = 'none'; document.body.append(probe);
+const css = v => { probe.style.color = `var(${v})`; return getComputedStyle(probe).color; };  // resolved rgb(), light-dark() applied
+const fmt = (v, d=1) => v == null ? '–' : v.toFixed(d);
+let D, i = 0, playing = !matchMedia('(prefers-reduced-motion: reduce)').matches, sel = 'flexion_deg', clock = 0, speed = 1;
+
+async function getData() {
+  if (window.KT_DATA) return window.KT_DATA;
+  const res = await fetch('data.json');
+  const reader = res.body.getReader(); const parts = []; let got = 0;
+  for (;;) { const {done, value} = await reader.read(); if (done) break; parts.push(value); got += value.length; $('load').textContent = `Loading simulation data… ${(got/1024).toFixed(0)} KB`; }
+  return JSON.parse(new TextDecoder().decode(await new Blob(parts).arrayBuffer()));
+}
+
+/* 3D scene */
+let R, S, C, ctl, G = {};
+function mat4(p) { const m = new THREE.Matrix4(); m.set(p[0],p[1],p[2],p[3],p[4],p[5],p[6],p[7],p[8],p[9],p[10],p[11],0,0,0,1); return m; }
+function cyl(r0, r1, z0, z1, m, seg=28) { const g = new THREE.CylinderGeometry(r1, r0, z1 - z0, seg); const o = new THREE.Mesh(g, m); o.rotation.x = Math.PI/2; o.position.z = (z0 + z1)/2; o.castShadow = true; return o; }
+function ball(r, x, y, z, m, sx=1, sy=1, sz=1) { const o = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.castShadow = true; return o; }
+function femur(m, L) { const g = new THREE.Group(); g.add(cyl(0.013, 0.014, 0.08, L - 0.03, m), cyl(0.030, 0.014, 0.02, 0.10, m), ball(0.022, -0.022, -0.004, 0.012, m, 1, 1.25, 1), ball(0.022, 0.022, -0.004, 0.012, m, 1, 1.25, 1), ball(0.023, 0, 0, L, m), cyl(0.010, 0.010, L - 0.05, L - 0.005, m)); return g; }
+function tibia(m, L) { const g = new THREE.Group(); g.add(cyl(0.037, 0.037, -0.030, -0.016, m), cyl(0.013, 0.030, -0.10, -0.03, m), cyl(0.012, 0.012, -L + 0.03, -0.09, m), cyl(0.006, 0.006, -L + 0.04, -0.05, m, 12), ball(0.014, -0.012, 0, -L + 0.02, m)); g.children[3].position.x = 0.032; g.children[3].position.y = -0.008; const foot = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.20, 0.04), m); foot.position.set(0, 0.07, -L - 0.02); g.add(foot); return g; }
+function skin(rf, rt, Lf, Lt, m) { const a = new THREE.Group(); a.add(cyl(rf, rf + 0.015, 0.02, Lf, m, 40)); const b = new THREE.Group(); b.add(cyl(rt - 0.012, rt, -Lt + 0.02, -0.01, m, 40), ball(rt + 0.008, 0, 0, 0.0, m)); return [a, b]; }
+function arucoTex(id) { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0,0,64,64); x.fillStyle = '#10151c'; x.fillRect(4,4,56,56); let s = id * 7919 + 13; x.fillStyle = '#fff'; for (let r = 0; r < 6; r++) for (let q = 0; q < 6; q++) { s = s * 16807 % 2147483647; if (s % 2) x.fillRect(11 + q*7, 11 + r*7, 7, 7); } const t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter; return t; }
+
+function initScene() {
+  const box = $('scene');
+  R = new THREE.WebGLRenderer({antialias: true}); R.setPixelRatio(Math.min(devicePixelRatio, 2)); R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
+  box.prepend(R.domElement);
+  S = new THREE.Scene();
+  C = new THREE.PerspectiveCamera(34, 1, 0.01, 20); C.up.set(0, 0, 1); C.position.set(1.15, -1.30, 0.95);
+  ctl = new THREE.OrbitControls(C, R.domElement); ctl.target.set(0.28, -0.04, 0.14); ctl.enableDamping = true; ctl.minDistance = 0.3; ctl.maxDistance = 4;
+  S.add(new THREE.HemisphereLight(0xffffff, 0x8a8f8c, 0.75));
+  const sun = new THREE.DirectionalLight(0xffffff, 0.75); sun.position.set(0.4, -0.6, 2.2); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); const sc = sun.shadow.camera; sc.left = -1; sc.right = 1; sc.top = 1; sc.bottom = -1; S.add(sun);
+  const drape = new THREE.MeshStandardMaterial({color: css('--drape'), roughness: 0.95});
+  const table = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.8, 0.05), drape); table.position.set(0.15, 0, -0.025); table.receiveShadow = true; S.add(table);
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.40, 0.20), new THREE.MeshStandardMaterial({color: css('--drape'), roughness: 1})); torso.position.set(-0.34, 0, 0.10); torso.receiveShadow = torso.castShadow = true; S.add(torso);
+  const skinM = new THREE.MeshStandardMaterial({color: 0xd9a688, transparent: true, opacity: 0.26, depthWrite: false, roughness: 0.8});
+  const legDrape = new THREE.MeshStandardMaterial({color: css('--drape'), roughness: 1});  // the other leg stays under the drape
+  const other = new THREE.Group(); other.add(cyl(0.075, 0.09, 0.0, 0.42, legDrape, 32), cyl(0.05, 0.062, -0.40, 0.0, legDrape, 32)); other.rotation.y = -Math.PI/2; other.position.set(0.42, 0.10, 0.10); other.children.forEach(c => c.receiveShadow = true); S.add(other);
+  const boneM = new THREE.MeshStandardMaterial({color: 0xefe6d2, roughness: 0.6});
+  const estM = new THREE.MeshStandardMaterial({color: css('--aqua'), transparent: true, opacity: 0.45, depthWrite: false, emissive: css('--aqua'), emissiveIntensity: 0.25});
+  G.F = femur(boneM, D.femur_len); G.T = tibia(boneM, D.tibia_len);
+  G.Fe = femur(estM, D.femur_len); G.Te = tibia(estM, D.tibia_len);
+  [G.Fe, G.Te].forEach(g => g.traverse(o => o.castShadow = false));
+  [G.Fs, G.Ts] = skin(D.radius.FEMUR + 0.002, D.radius.TIBIA + 0.002, D.femur_len, D.tibia_len, skinM);
+  for (const k of ['F','T','Fe','Te','Fs','Ts']) { G[k].matrixAutoUpdate = false; S.add(G[k]); }
+  const plane = new THREE.PlaneGeometry(0.02, 0.02);
+  G.tat = D.ids.map(id => { const m = new THREE.Mesh(plane, new THREE.MeshStandardMaterial({map: arucoTex(id), transparent: true, roughness: 0.7})); m.matrixAutoUpdate = false; S.add(m); return m; });
+  const dotM = new THREE.MeshBasicMaterial({color: css('--orange')}); const dg = new THREE.SphereGeometry(0.0045, 12, 8);
+  G.dot = D.ids.map(() => { const m = new THREE.Mesh(dg, dotM); S.add(m); return m; });
+  G.rayGeo = new THREE.BufferGeometry(); G.rayGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(D.ids.length * 6), 3));
+  G.ray = new THREE.LineSegments(G.rayGeo, new THREE.LineBasicMaterial({color: css('--orange'), transparent: true, opacity: 0.45})); S.add(G.ray);
+  const cam = new THREE.Group(); const body = new THREE.Mesh(new THREE.BoxGeometry(0.124, 0.03, 0.026), new THREE.MeshStandardMaterial({color: 0x2b2f33, roughness: 0.5})); body.position.z = -0.013; cam.add(body);
+  const d = 0.22, tx = Math.tan(43.5 * Math.PI/180) * d, ty = Math.tan(29 * Math.PI/180) * d, v = [];
+  for (const [a, b] of [[-1,-1],[1,-1],[1,1],[-1,1]]) v.push(0,0,0, a*tx, b*ty, d);
+  for (const [[a,b],[c,e]] of [[[-1,-1],[1,-1]],[[1,-1],[1,1]],[[1,1],[-1,1]],[[-1,1],[-1,-1]]]) v.push(a*tx,b*ty,d, c*tx,e*ty,d);
+  const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+  cam.add(new THREE.LineSegments(fg, new THREE.LineBasicMaterial({color: 0x6b7471})));
+  cam.matrixAutoUpdate = false; cam.matrix.copy(mat4(D.cam)); S.add(cam);
+  G.drape = [drape, torso.material, legDrape]; G.est = estM; G.dotM = dotM; G.rayM = G.ray.material;
+  const ro = new ResizeObserver(resize3d); ro.observe(box);
+  $('load').remove(); resize3d(); applyTheme();
+}
+function resize3d() { const b = $('scene'); R.setSize(b.clientWidth, b.clientHeight, false); C.aspect = b.clientWidth / Math.max(1, b.clientHeight); C.updateProjectionMatrix(); }
+function applyTheme() { if (!S) return; S.background = new THREE.Color(css('--scene')); G.drape.forEach(m => m.color.set(css('--drape'))); G.est.color.set(css('--aqua')); G.est.emissive.set(css('--aqua')); G.dotM.color.set(css('--orange')); G.rayM.color.set(css('--orange')); }
+
+function pose3d() {
+  const F = mat4(D.BF[i]), T = mat4(D.BT[i]);
+  G.F.matrix.copy(F); G.T.matrix.copy(T); G.Fs.matrix.copy(F); G.Ts.matrix.copy(T);
+  const showEst = $('tEst').checked && D.BF_est[i];
+  G.Fe.visible = G.Te.visible = !!showEst;
+  if (showEst) { G.Fe.matrix.copy(mat4(D.BF_est[i])); G.Te.matrix.copy(mat4(D.BT_est[i])); }
+  G.F.visible = G.T.visible = $('tBone').checked; G.Fs.visible = G.Ts.visible = $('tSkin').checked;
+  const camP = [D.cam[3], D.cam[7], D.cam[11]], pos = G.rayGeo.attributes.position.array, rays = $('tRay').checked;
+  D.ids.forEach((id, k) => {
+    const p = D.markers[i][k], n = D.normals[i][k], B = D.seg[k] === 'FEMUR' ? D.BF[i] : D.BT[i];
+    const z = new THREE.Vector3(...n), ax = new THREE.Vector3(B[2], B[6], B[10]);
+    const y = ax.sub(z.clone().multiplyScalar(ax.dot(z))).normalize(), x = new THREE.Vector3().crossVectors(y, z);
+    const m = new THREE.Matrix4().makeBasis(x, y, z); m.setPosition(p[0] + n[0]*0.0025, p[1] + n[1]*0.0025, p[2] + n[2]*0.0025);
+    G.tat[k].matrix.copy(m);
+    const q = D.tracked[i][k]; G.tat[k].material.opacity = q ? 1 : 0.3;
+    G.dot[k].visible = !!q && rays;
+    if (q && rays) { G.dot[k].position.set(...q); pos.set([...camP, ...q], k * 6); } else pos.fill(0, k * 6, k * 6 + 6);
+  });
+  G.rayGeo.attributes.position.needsUpdate = true; G.ray.visible = rays;
+}
+
+/* readouts */
+function buildRows() {
+  $('rows').innerHTML = DOF.map(k => `<tr data-k="${k}"><td>${NAME[k]}</td><td id="r_${k}_t"></td><td id="r_${k}_e"></td><td class="err" id="r_${k}_x"></td></tr>`).join('');
+  $('rows').addEventListener('click', e => { const tr = e.target.closest('tr'); if (tr) selectDof(tr.dataset.k); });
+  $('dofs').innerHTML = DOF.map(k => `<button type="button" data-k="${k}" aria-pressed="false">${NAME[k]}</button>`).join('');
+  $('dofs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) selectDof(b.dataset.k); });
+}
+function readouts() {
+  $('clock').textContent = D.t[i].toFixed(2) + ' s'; $('frame').textContent = 'frame ' + i + ' / ' + (D.t.length - 1);
+  $('phase').textContent = D.phases[D.phase[i]].name.replace('->', '→');
+  for (const k of DOF) {
+    const d = k.endsWith('_deg') ? 1 : 1, u = UNIT(k);
+    $(`r_${k}_t`).textContent = fmt(D.truth[k][i], d) + u; $(`r_${k}_e`).textContent = fmt(D.est[k][i], d) + u;
+    const e = D.err.total[k][i]; $(`r_${k}_x`).textContent = e == null ? '–' : (e >= 0 ? '+' : '−') + Math.abs(e).toFixed(1) + u;
+  }
+  $('nF').textContent = D.n_used.FEMUR[i]; $('nT').textContent = D.n_used.TIBIA[i];
+  $('seek').value = i; drawHeads();
+}
+
+/* charts */
+const M = {l: 46, r: 10, t: 10, b: 26};
+function nice(lo, hi) { const span = hi - lo || 1, step = Math.pow(10, Math.floor(Math.log10(span / 4))), m = [1,2,5,10].find(m => span / (step*m) <= 5); const s = step * m; return {lo: Math.floor(lo / s) * s, hi: Math.ceil(hi / s) * s, s}; }
+const charts = {};
+function chart(id, series) {
+  const svg = $(id), W = svg.clientWidth, H = svg.clientHeight, t = D.t, T = t[t.length - 1];
+  let lo = 0, hi = 0; series.forEach(s => s.v.forEach(v => { if (v != null) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }));
+  const n = nice(lo, hi), X = x => M.l + (x / T) * (W - M.l - M.r), Y = y => M.t + (1 - (y - n.lo) / (n.hi - n.lo)) * (H - M.t - M.b);
+  let h = '';
+  D.phases.forEach(p => { if (/stress|calibration/.test(p.name)) h += `<rect x="${X(p.start)}" y="${M.t}" width="${X(p.end) - X(p.start)}" height="${H - M.t - M.b}" fill="var(--shade)"/>`; });
+  const xs = W < 520 ? 4 : 2;
+  for (let y = n.lo; y <= n.hi + 1e-9; y += n.s) h += `<line x1="${M.l}" x2="${W - M.r}" y1="${Y(y)}" y2="${Y(y)}" stroke="var(--line)"/><text x="${M.l - 6}" y="${Y(y) + 4}" text-anchor="end">${+y.toFixed(2)}</text>`;
+  for (let x = 0; x <= T; x += xs) h += `<text x="${X(x)}" y="${H - 6}" text-anchor="middle">${x}${x === 0 ? ' s' : ''}</text>`;
+  h += `<line x1="${M.l}" x2="${W - M.r}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--ink2)" stroke-opacity=".5"/>`;
+  series.forEach(s => { let d = '', pen = false; s.v.forEach((v, j) => { if (v == null) { pen = false; return; } d += (pen ? 'L' : 'M') + X(t[j]).toFixed(1) + ' ' + Y(v).toFixed(1); pen = true; }); h += `<path d="${d}" fill="none" stroke="var(${s.c})" stroke-width="${s.w || 2}" stroke-linejoin="round"/>`; });
+  h += `<line class="head" y1="${M.t}" y2="${H - M.b}" stroke="var(--ink)" stroke-width="1.5"/><line class="hover" y1="${M.t}" y2="${H - M.b}" stroke="var(--ink2)" stroke-dasharray="3 3" visibility="hidden"/>`;
+  svg.innerHTML = h; charts[id] = {X, W, T, series};
+}
+function drawCharts() {
+  const u = UNIT(sel);
+  $('cAt').textContent = NAME[sel] + ' (' + u.trim() + ')'; $('cBt').textContent = NAME[sel] + ' error (' + u.trim() + ')';
+  chart('cA', [{v: D.truth[sel], c: '--truth', w: 3.5, n: 'Truth'}, {v: D.est[sel], c: '--aqua', w: 1.6, n: 'Estimate'}]);
+  chart('cB', SRC.map(([s, n, c]) => ({v: D.err[s][sel], c, w: s === 'total' ? 1.3 : 2, n})));
+  drawHeads();
+}
+function drawHeads() { for (const id in charts) { const h = $(id).querySelector('.head'); if (h) { const x = charts[id].X(D.t[i]); h.setAttribute('x1', x); h.setAttribute('x2', x); } } }
+function hoverable(id, tip) {
+  const svg = $(id), el = $(tip);
+  const at = e => { const c = charts[id], r = svg.getBoundingClientRect(), x = e.clientX - r.left; const tt = Math.max(0, Math.min(c.T, (x - M.l) / (c.W - M.l - M.r) * c.T)); return {j: Math.round(tt * D.fps), x}; };
+  svg.addEventListener('pointermove', e => { const {j, x} = at(e), c = charts[id]; if (j >= D.t.length) return; const hv = svg.querySelector('.hover'); hv.setAttribute('x1', c.X(D.t[j])); hv.setAttribute('x2', c.X(D.t[j])); hv.setAttribute('visibility', 'visible');
+    el.textContent = ''; const head = document.createElement('div'); head.textContent = D.t[j].toFixed(2) + ' s'; head.style.color = 'var(--ink2)'; el.append(head);
+    c.series.forEach(s => { const row = document.createElement('div'), v = s.v[j]; row.innerHTML = `<i class="sw" style="background:var(${s.c})"></i> `; row.append(s.n + ': ' + (v == null ? '–' : v.toFixed(2) + UNIT(sel))); el.append(row); });
+    el.style.display = 'block'; el.style.left = Math.min(x + 12, svg.clientWidth - el.offsetWidth) + 'px'; el.style.top = '8px'; });
+  svg.addEventListener('pointerleave', () => { el.style.display = 'none'; const hv = svg.querySelector('.hover'); if (hv) hv.setAttribute('visibility', 'hidden'); });
+  svg.addEventListener('click', e => { seek(at(e).j); });
+}
+function selectDof(k) { sel = k; document.querySelectorAll('#rows tr').forEach(r => r.classList.toggle('sel', r.dataset.k === k)); document.querySelectorAll('#dofs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === k)); drawCharts(); }
+
+/* summary bars */
+function bars(el, keys, sources, getter) {
+  const max = Math.max(...keys.flatMap(k => sources.map(s => getter(s[0], k).p95)));
+  $(el).innerHTML = keys.map(k => `<div class="dofname">${NAME[k]}</div>` + sources.map(([s, n, c]) => { const v = getter(s, k); return `<div class="brow"><span>${n}</span><div class="track"><div class="b" style="width:${v.median / max * 100}%;background:var(${c})"></div><div class="p95" style="left:${v.p95 / max * 100}%;background:var(${c})"></div></div><span class="v">${v.median.toFixed(1)}${UNIT(k)}</span></div>`; }).join('')).join('');
+}
+function summary() {
+  const g = (s, k) => D.summary[s][k];
+  bars('barsA', DOF.slice(0, 3), SRC, g); bars('barsB', DOF.slice(3), SRC, g);
+  const e = s => DOF.slice(0, 3).reduce((a, k) => a + D.summary[s][k].median, 0), es = e('estimation'), et = e('tracking');
+  const worstA = DOF.slice(0, 3).reduce((a, k) => D.summary.total[k].median > D.summary.total[a].median ? k : a, 'flexion_deg');
+  const worstT = DOF.slice(3).reduce((a, k) => D.summary.total[k].median > D.summary.total[a].median ? k : a, 'ml_mm');
+  $('budgetTitle').textContent = `Median total error stays near ${D.summary.total[worstA].median.toFixed(1)}° (${NAME[worstA].toLowerCase()}) and ${D.summary.total[worstT].median.toFixed(1)} mm (${NAME[worstT].toLowerCase()}); ${es > et ? 'skin drift' : 'camera tracking'} is the larger cause for the angles`;
+  if (!D.real) { $('realSec').remove(); return; }
+  const r = D.real;
+  $('realSub').textContent = `The ‘timer’ recording: ${r.markers} ArUco markers on one rigid table, filmed with a handheld depth camera at 0.3–0.7 m. The markers are split into two groups that stand in for femur and tibia. Nothing moves between them, so every degree and millimetre the estimator reports is tracking error. This measured noise sets the camera noise used in the simulation.`;
+  $('realFigs').innerHTML = `<div><b>${r.sigma_marker_mm.toFixed(1)} mm</b><span>3D noise per tracked marker</span></div><div><b>${r.frames_ok} / ${r.frames}</b><span>frames with ≥ 3 markers in both groups</span></div><div><b>${r.dof.varus_deg.median.toFixed(1)}°</b><span>median pose noise, worst angle (varus)</span></div><div><b>${Math.max(...DOF.slice(3).map(k => r.dof[k].median)).toFixed(1)} mm</b><span>median pose noise, worst shift</span></div>`;
+  const rg = (s, k) => r.dof[k]; const one = [['real', 'Real camera, rigid', '--orange']];
+  bars('realA', DOF.slice(0, 3), one, rg); bars('realB', DOF.slice(3), one, rg);
+}
+
+/* playback */
+function seek(j) { i = Math.max(0, Math.min(D.t.length - 1, j)); clock = i / D.fps; pose3d(); readouts(); }
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (playing) { clock = (clock + dt * speed) % (D.t.length / D.fps); const j = Math.floor(clock * D.fps); if (j !== i) { i = j; pose3d(); readouts(); } }
+  ctl.update(); R.render(S, C); requestAnimationFrame(loop);
+}
+function setPlay(p) { playing = p; $('play').textContent = p ? 'Pause' : 'Play'; }
+
+getData().then(data => {
+  D = data;
+  $('scope').textContent = D.label;
+  $('seek').max = D.t.length - 1;
+  const T = D.t.length / D.fps;
+  $('ticks').innerHTML = D.phases.filter(p => /stress|calibration/.test(p.name)).map(p => `<i style="left:${p.start / T * 100}%;width:${(p.end - p.start) / T * 100}%"></i>`).join('');
+  buildRows(); initScene(); summary(); selectDof('flexion_deg'); hoverable('cA', 'tipA'); hoverable('cB', 'tipB');
+  setPlay(playing); seek(0);
+  $('play').addEventListener('click', () => setPlay(!playing));
+  $('seek').addEventListener('input', e => { setPlay(false); seek(+e.target.value); });
+  $('speed').addEventListener('change', e => { speed = +e.target.value; });
+  ['tSkin','tBone','tEst','tRay'].forEach(id => $(id).addEventListener('change', pose3d));
+  const cro = new ResizeObserver(drawCharts); cro.observe($('cA'));
+  new MutationObserver(() => { applyTheme(); drawCharts(); }).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyTheme(); drawCharts(); });
+  requestAnimationFrame(loop);
+}).catch(err => { $('load').textContent = 'Could not load the simulation data: ' + err.message; });
+}
+</script>
+</body>
+</html>
