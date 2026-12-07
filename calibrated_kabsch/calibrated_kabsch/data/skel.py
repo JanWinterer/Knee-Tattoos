@@ -26,6 +26,8 @@ SKEL_TO_ANAT = np.array([[-1.0, 0.0, 0.0],
                          [0.0, 1.0, 0.0]])
 FEMUR_ID0, TIBIA_ID0 = 100, 200
 SKEL_NOTE = 'skin drift = SKEL skinning, not real soft tissue'
+# Label of every file made by sim/skel6dof.py (saved in the file as 'label', and added to trial notes).
+SKEL6DOF_LABEL = 'synthetic; assumed STA model; SKEL pose correctives not updated for non-flexion DOF'
 
 
 def bone_indices(side: str) -> tuple[int, int]:
@@ -52,9 +54,18 @@ def true_T_FT(npz: dict, side: str) -> np.ndarray:
     return inv_T(B_F) @ B_T
 
 
+def is_skel6dof(npz_path: str | Path) -> bool:
+    """True for files of the 6-DOF generator: skel6dof_<motion>_<gender>_<side>_seed<k>.npz."""
+    return Path(npz_path).stem.startswith('skel6dof_')
+
+
 def gender_of(npz_path: str | Path) -> str:
-    """'male' / 'female' / 'standin' from knee_bend_anim_<gender>_<side>.npz."""
-    return Path(npz_path).stem.split('_')[-2]
+    """'male' / 'female' / 'standin' from knee_bend_anim_<gender>_<side>.npz
+    or skel6dof_<motion>_<gender>_<side>_seed<k>.npz (the motion name may contain underscores)."""
+    name_parts = Path(npz_path).stem.split('_')
+    if is_skel6dof(npz_path):
+        return name_parts[-3]
+    return name_parts[-2]
 
 
 def source_name(npz_path: str | Path, side: str) -> str:
@@ -65,8 +76,12 @@ def source_name(npz_path: str | Path, side: str) -> str:
 def skin_note(npz_path: str | Path) -> str:
     """What the 'skin drift' of this source really is (goes into every label)."""
     if gender_of(npz_path) == 'standin':
-        return 'skin drift = stand-in blend skinning, not real soft tissue'
-    return SKEL_NOTE
+        note = 'skin drift = stand-in blend skinning, not real soft tissue'
+    else:
+        note = SKEL_NOTE
+    if is_skel6dof(npz_path):
+        note = f'{note}; 6-DOF generator: {SKEL6DOF_LABEL}'
+    return note
 
 
 def farthest_points(X: np.ndarray, n: int, start: int) -> np.ndarray:

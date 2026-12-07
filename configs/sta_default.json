@@ -1,0 +1,18 @@
+{
+  "_comment": "STA field settings for calibrated_kabsch/sim/sta_field.py. ASSUMED: every number below is a test setting chosen to make the skin artefact visible, not a measured soft-tissue value. Set an amplitude to 0 to switch that component off. Units: as in each name.",
+  "version": "sta 1.0",
+  "seed": 0,
+  "note": "All STA amplitudes and shapes are ASSUMED test settings, not measured soft-tissue values.",
+  "rigid_rotation_deg_per_rad": 2.0,
+  "rigid_translation_mm_per_rad": 5.0,
+  "knee_band_above_mm": 100.0,
+  "knee_band_below_mm": 50.0,
+  "bump_mm_per_rad": 2.0,
+  "bump_count": 6,
+  "bump_radius_mm": 40.0,
+  "hysteresis_mm": 1.0,
+  "press_depth_mm": 5.0,
+  "press_radius_mm": 40.0,
+  "press_height_mm": -120.0,
+  "press_direction": "anterior"
+}

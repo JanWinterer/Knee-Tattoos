@@ -70,6 +70,28 @@ To run the estimator again on a saved trial, for example with other settings:
 On SKEL data most of the error comes from SKEL's skinning: the skin slides over bones that stay still.
 That is a property of the body model, not real soft-tissue motion, and the outputs say so.
 
+## 6-DOF SKEL generator (test bench)
+
+SKEL itself only bends the knee about a hinge. `sim/skel6dof.py` moves the tibia chain of a SKEL (or
+stand-in) export by one rigid correction per frame, so the knee follows a motion table in all six DOF with
+exact truth (`decompose(true_T_FT)` equals the command to about 1e-12). `sim/sta_field.py` adds an optional
+skin artefact field whose amplitudes are ASSUMED, not measured. Results are a test bench for the estimator,
+not a validation against real tissue. Details, limits and deviations: `docs/SKEL_6DOF.md`.
+
+```
+python run_knee_bend.py male right --motion exam --sta configs/sta_default.json     # SKEL + Blender
+python scripts/check_export.py output/skel6dof/skel6dof_exam_male_right_seed0.npz
+
+# without SKEL, on the stand-in:
+.venv/bin/python calibrated_kabsch/scripts/make_standin_npz.py --motion exam
+.venv/bin/python scripts/make_skel6dof.py --npz output/skel6dof/skel_export_exam_standin_right.npz \
+    --motion exam --sta configs/sta_default.json
+.venv/bin/python calibrated_kabsch/scripts/make_skel6dof_trials.py --npz output/skel6dof/skel6dof_exam_standin_right_seed0.npz
+```
+
+Motion presets (`sim/motion_presets.py`): `knee_bend`, `exam`, `screw_home`, `random`, or any motion CSV
+(`sim/motion_table.py`).
+
 ## Where things are
 
 ```
@@ -83,7 +105,8 @@ calibrated_kabsch/
       calibration/           P0 and B0, one file per calibration method
       estimate.py            one frame: fit both segments, then the knee pose
     data/                  turning each data source into a Trial; file formats
-    sim/                   synthetic data with known truth
+    sim/                   synthetic data with known truth (incl. the 6-DOF generator: motion_table,
+                           motion_presets, skel6dof, sta_field)
     evaluation/            errors against the truth
     report/                figures and the 3D viewers
     pipeline.py            one run: calibrate, estimate, score, write the run folder
