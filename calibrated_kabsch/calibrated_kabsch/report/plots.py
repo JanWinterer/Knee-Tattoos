@@ -39,8 +39,10 @@ def _shade(ax, spans, labels=False):
 
 
 def plot_error_budget(x, xlabel: str, errs: dict, marker_med, marker_max, n_femur, n_tibia, path,
-                      title: str, label: str, context=None, spans=(), notes=(), n_max: int = 14) -> None:
-    """Error-budget figure. context = (title, y, ylabel) for the top strip, spans = [(name, x0, x1)]."""
+                      title: str, label: str, context=None, spans=(), notes=(), n_max: int = 14,
+                      n_rejected_femur=None, n_rejected_tibia=None) -> None:
+    """Error-budget figure. context = (title, y, ylabel) for the top strip, spans = [(name, x0, x1)].
+    n_rejected_femur/tibia: tattoos the robust fit rejected per frame; drawn only when any is non-zero."""
     o = 1 if context else 0                      # row offset: the context strip is optional
     fig = plt.figure(figsize=(13, 13 if context else 11.5))
     gs = fig.add_gridspec(4 + o, 3, height_ratios=[0.8, 1, 1, 1, 1.1][1 - o:], hspace=0.75, wspace=0.28,
@@ -66,6 +68,9 @@ def plot_error_budget(x, xlabel: str, errs: dict, marker_med, marker_max, n_femu
     ax.plot(x, n_femur, color=TEXT, linewidth=1.4, label='thigh')
     ax.plot(x, n_tibia, color=TEXT_2, linewidth=1.4, linestyle='--', label='shank')
     ax.axhline(3, color=TEXT_2, linewidth=0.8, linestyle=':')
+    if n_rejected_femur is not None and np.nansum(n_rejected_femur) + np.nansum(n_rejected_tibia) > 0:
+        ax.plot(x, n_rejected_femur, color=ORANGE, linewidth=1.2, label='thigh rejected')
+        ax.plot(x, n_rejected_tibia, color=ORANGE, linewidth=1.2, linestyle='--', label='shank rejected')
     ax.set_title('Tattoos used by the estimator', loc='left', fontsize=9, color=TEXT)
     ax.legend(frameon=False, fontsize=8, loc='upper right', ncol=2)
     ax.set_ylim(0, n_max)

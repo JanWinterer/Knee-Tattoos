@@ -92,6 +92,24 @@ python scripts/check_export.py output/skel6dof/skel6dof_exam_male_right_seed0.np
 Motion presets (`sim/motion_presets.py`): `knee_bend`, `exam`, `screw_home`, `random`, or any motion CSV
 (`sim/motion_table.py`).
 
+## Robust per-segment fit (optional)
+
+`core/robust/` can find bad tattoos inside each segment's rigid fit and give them less or no say: a
+distance pre-gate (before any fit), a residual gate (after each fit) and Huber or Tukey soft weights. Each
+part is switched on its own; all are off by default, and then the estimator is plain Kabsch, bit for bit.
+It cannot see the rigid part of the skin artefact (the whole cluster sliding over the bone). The default
+numbers are untuned starting values. Details, comparison on synthetic trials and deviations:
+`docs/ROBUST_FIT.md`.
+
+```
+python -m calibrated_kabsch run --trial <trial> --pregate --residual-gate --weights huber
+python -m calibrated_kabsch run --trial <trial> --robust-preset full_tukey
+.venv/bin/python calibrated_kabsch/scripts/compare_robust.py        # every preset on four stand-in trials
+.venv/bin/python calibrated_kabsch/scripts/make_robust_viewer.py     # interactive page, every preset on a SKEL 6-DOF npz
+```
+
+In Python: `EstimatorConfig(robust=RobustConfig(...))` or `EstimatorConfig(robust=PRESETS['full_huber'])`.
+
 ## Where things are
 
 ```
@@ -102,6 +120,7 @@ calibrated_kabsch/
       knee_angles.py         T_FT to the six clinical values and back
       segments.py            which tattoo belongs to which bone
       segment_fit.py         fit one segment, or report why it can't
+      robust/                optional outlier gates and soft weights inside the segment fit
       calibration/           P0 and B0, one file per calibration method
       estimate.py            one frame: fit both segments, then the knee pose
     data/                  turning each data source into a Trial; file formats

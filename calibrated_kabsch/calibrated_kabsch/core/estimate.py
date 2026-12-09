@@ -4,6 +4,9 @@ For each segment the current tattoo positions are fitted to their calibration po
 segment's motion M, and the bone is assumed to have moved the same way: B = M @ B0. The knee pose is then
 T_FT = inv(B_femur) @ B_tibia. Frames are independent of each other. If a segment cannot be fitted, the
 frame gets that segment's status and NaN values.
+
+EstimatorConfig.robust switches the robust per-segment fit (core/robust/) on; by default every part is off
+and the plain fit runs unchanged.
 """
 from __future__ import annotations
 
@@ -15,7 +18,8 @@ import pandas as pd
 from calibrated_kabsch.core import knee_angles
 from calibrated_kabsch.core.calibration import Calibration
 from calibrated_kabsch.core.rigid_transforms import inv_T
-from calibrated_kabsch.core.segment_fit import MIN_MARKERS, MIN_SPREAD_M, NAN_T, fit_segment
+from calibrated_kabsch.core.robust import RobustConfig, RobustFitInfo
+from calibrated_kabsch.core.segment_fit import MIN_MARKERS, MIN_SPREAD_M, NAN_T, fit_segment_with_info
 from calibrated_kabsch.core.segments import SEGMENTS, SegmentMap, usable_points
 
 
@@ -24,6 +28,7 @@ class EstimatorConfig:
     fitter: str = 'kabsch'                 # a key of segment_fit.FITTERS
     min_markers: int = MIN_MARKERS
     min_spread_m: float = MIN_SPREAD_M
+    robust: RobustConfig = field(default_factory=RobustConfig)  # every part off: plain fit
 
 
 @dataclass
@@ -32,7 +37,11 @@ class PoseResult:
     B: dict[str, np.ndarray] = field(default_factory=dict)   # bone frames now, same coordinates as the markers
     n_used: dict[str, int] = field(default_factory=dict)
     rms_mm: dict[str, float] = field(default_factory=dict)
-    status: str = 'FAIL'                                     # OK | TOO_FEW | COLLINEAR | FAIL
+    status: str = 'FAIL'  # OK | TOO_FEW | COLLINEAR | TOO_FEW_AFTER_GATE | COLLINEAR_AFTER_GATE | FAIL
+    n_rejected: dict[str, int] = field(default_factory=dict)               # tattoos with robust weight 0
+    rejected_ids: dict[str, tuple[int, ...]] = field(default_factory=dict)  # their ids
+    rms_kept_mm: dict[str, float] = field(default_factory=dict)            # rms of the tattoos that counted
+    robust_info: dict[str, RobustFitInfo | None] = field(default_factory=dict)  # per segment; None if not run
 
 
 def estimate_frame(markers_t: dict[int, np.ndarray], segment_map: SegmentMap, calib: Calibration,
@@ -42,14 +51,20 @@ def estimate_frame(markers_t: dict[int, np.ndarray], segment_map: SegmentMap, ca
     status = 'OK'
     for seg in SEGMENTS:
         P0, B0 = calib.reference(seg)  # P0: tattoo positions at calibration, B0: bone frame at calibration
-        # M: how this segment's tattoos moved since calibration
-        M, n, rms, st = fit_segment(P0, usable_points(markers_t, segment_map, seg), config.fitter,
-                                    config.min_markers, config.min_spread_m)
-        result.n_used[seg] = n
-        result.rms_mm[seg] = rms
+        fit = fit_segment_with_info(P0, usable_points(markers_t, segment_map, seg), config.fitter,
+                                    config.min_markers, config.min_spread_m, config.robust)
+        M = fit.M  # M: how this segment's tattoos moved since calibration
+        result.n_used[seg] = fit.n_used
+        result.rms_mm[seg] = fit.rms_mm
+        info = fit.robust_info  # None when the robust fit did not run
+        result.robust_info[seg] = info
+        result.rejected_ids[seg] = info.rejected_ids if info is not None else ()
+        result.n_rejected[seg] = len(result.rejected_ids[seg])
+        # without the robust fit every tattoo used counts, so the rms of the kept ones is the plain rms
+        result.rms_kept_mm[seg] = info.rms_kept_mm if info is not None else fit.rms_mm
         result.B[seg] = M @ B0  # the bone is assumed to move like its tattoos: bone frame now
-        if st != 'OK' and status == 'OK':  # the frame takes the first failing segment's status
-            status = st
+        if fit.status != 'OK' and status == 'OK':  # the frame takes the first failing segment's status
+            status = fit.status
     result.status = status
     if status == 'OK':
         # tibia frame in femur coordinates (camera coordinates cancel out)
@@ -58,8 +73,8 @@ def estimate_frame(markers_t: dict[int, np.ndarray], segment_map: SegmentMap, ca
 
 
 def results_table(frames: list[int], results: list[PoseResult], side: str) -> pd.DataFrame:
-    """One row per frame: the six DOF, tattoos used and rms residual per segment, status, and T_FT
-    as columns T_00 .. T_33."""
+    """One row per frame: the six DOF, tattoos used and rms residual per segment, tattoos rejected by the
+    robust fit and rms of the kept ones per segment, status, and T_FT as columns T_00 .. T_33."""
     T = np.stack([r.T_FT for r in results]) if results else np.zeros((0, 4, 4))
     # six clinical values for all frames at once; NaN poses give NaN
     dof = knee_angles.decompose(T, side) if results else {k: [] for k in knee_angles.DOF}
@@ -68,6 +83,10 @@ def results_table(frames: list[int], results: list[PoseResult], side: str) -> pd
     df['n_markers_tibia'] = [r.n_used['TIBIA'] for r in results]
     df['rms_femur_mm'] = [r.rms_mm['FEMUR'] for r in results]
     df['rms_tibia_mm'] = [r.rms_mm['TIBIA'] for r in results]
+    df['n_rejected_femur'] = [r.n_rejected['FEMUR'] for r in results]
+    df['n_rejected_tibia'] = [r.n_rejected['TIBIA'] for r in results]
+    df['rms_kept_femur_mm'] = [r.rms_kept_mm['FEMUR'] for r in results]
+    df['rms_kept_tibia_mm'] = [r.rms_kept_mm['TIBIA'] for r in results]
     df['status'] = [r.status for r in results]
     for i in range(4):
         for j in range(4):

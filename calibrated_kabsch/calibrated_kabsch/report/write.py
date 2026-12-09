@@ -54,7 +54,9 @@ def write_report(result, out: str | Path, trial_folder: str | Path | None = None
         plots.plot_error_budget(x, xlabel, result.errors, med, mx, result.estimates['n_markers_femur'],
                                 result.estimates['n_markers_tibia'], out / 'errors.png',
                                 f'{trial.source.split(",")[0]}: skin drift vs camera tracking', result.label,
-                                notes=notes, n_max=n_max)
+                                notes=notes, n_max=n_max,
+                                n_rejected_femur=result.estimates.get('n_rejected_femur'),
+                                n_rejected_tibia=result.estimates.get('n_rejected_tibia'))
         written.append(out / 'errors.png')
     if is_rend:
         from calibrated_kabsch.report.skel_viewer import write_viewer
