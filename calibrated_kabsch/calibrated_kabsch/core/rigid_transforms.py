@@ -102,3 +102,24 @@ def mean_pose(transforms: np.ndarray, weights: np.ndarray | None = None) -> np.n
     rotation = Rotation.from_matrix(transforms[:, :3, :3]).mean(weights=weights).as_matrix()
     translation = (weights / weights.sum()) @ transforms[:, :3, 3]
     return make_T(rotation, translation)
+
+
+def interpolate_pose(start: np.ndarray, end: np.ndarray, fraction: float) -> np.ndarray:
+    """Pose a fraction of the way from start to end: the rotation turns along the shortest path at constant
+    speed (spherical linear interpolation, Slerp), the translation moves on a straight line.
+
+    Args:
+        start, end: (4, 4) rigid transforms, metres.
+        fraction: 0 gives start, 1 gives end; values outside [0, 1] are not allowed (no extrapolation).
+
+    Returns:
+        (4, 4) rigid transform.
+    """
+    if not 0.0 <= fraction <= 1.0:
+        raise ValueError(f'interpolate_pose needs a fraction between 0 and 1, got {fraction}.')
+    start, end = np.asarray(start, dtype=float), np.asarray(end, dtype=float)
+    # the rotation that takes start's orientation to end's, applied only partly: start * (relative)^fraction
+    relative = Rotation.from_matrix(start[:3, :3].T @ end[:3, :3])
+    rotation = start[:3, :3] @ Rotation.from_rotvec(fraction * relative.as_rotvec()).as_matrix()
+    translation = (1.0 - fraction) * start[:3, 3] + fraction * end[:3, 3]
+    return make_T(rotation, translation)

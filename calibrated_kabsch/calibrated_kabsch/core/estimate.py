@@ -7,6 +7,11 @@ frame gets that segment's status and NaN values.
 
 EstimatorConfig.robust switches the robust per-segment fit (core/robust/) on; by default every part is off
 and the plain fit runs unchanged.
+
+A calibration whose bone frame depends on the knee pose (calib.depends_on_pose, core/calibration/multi_pose/)
+gets a second pass: the first pass uses its average B0 and gives a knee pose; with that knee pose the
+calibration answers which B0 to use, and the bone frames and knee pose are computed again. The tattoo fits M
+are not repeated (P0 is the same in both passes). Single-pose calibrations run one pass, unchanged.
 """
 from __future__ import annotations
 
@@ -42,6 +47,9 @@ class PoseResult:
     rejected_ids: dict[str, tuple[int, ...]] = field(default_factory=dict)  # their ids
     rms_kept_mm: dict[str, float] = field(default_factory=dict)            # rms of the tattoos that counted
     robust_info: dict[str, RobustFitInfo | None] = field(default_factory=dict)  # per segment; None if not run
+    M: dict[str, np.ndarray] = field(default_factory=dict)                  # tattoo motion since calibration
+    T_FT_first_pass: np.ndarray | None = None  # pose-dependent calibrations: the first-pass knee pose
+    calibration_info: dict = field(default_factory=dict)  # pose-dependent calibrations: calib.describe()
 
 
 def estimate_frame(markers_t: dict[int, np.ndarray], segment_map: SegmentMap, calib: Calibration,
@@ -54,6 +62,7 @@ def estimate_frame(markers_t: dict[int, np.ndarray], segment_map: SegmentMap, ca
         fit = fit_segment_with_info(P0, usable_points(markers_t, segment_map, seg), config.fitter,
                                     config.min_markers, config.min_spread_m, config.robust)
         M = fit.M  # M: how this segment's tattoos moved since calibration
+        result.M[seg] = M
         result.n_used[seg] = fit.n_used
         result.rms_mm[seg] = fit.rms_mm
         info = fit.robust_info  # None when the robust fit did not run
@@ -69,7 +78,19 @@ def estimate_frame(markers_t: dict[int, np.ndarray], segment_map: SegmentMap, ca
     if status == 'OK':
         # tibia frame in femur coordinates (camera coordinates cancel out)
         result.T_FT = inv_T(result.B['FEMUR']) @ result.B['TIBIA']
+        if calib.depends_on_pose:
+            second_pass(result, calib)
     return result
+
+
+def second_pass(result: PoseResult, calib: Calibration) -> None:
+    """Bone frames and knee pose again, with the B0 the calibration gives for the first-pass knee pose."""
+    result.T_FT_first_pass = result.T_FT
+    for seg in SEGMENTS:
+        _, B0 = calib.reference(seg, knee_pose=result.T_FT_first_pass)
+        result.B[seg] = result.M[seg] @ B0
+    result.T_FT = inv_T(result.B['FEMUR']) @ result.B['TIBIA']
+    result.calibration_info = calib.describe(result.T_FT_first_pass)
 
 
 def results_table(frames: list[int], results: list[PoseResult], side: str) -> pd.DataFrame:
@@ -88,6 +109,11 @@ def results_table(frames: list[int], results: list[PoseResult], side: str) -> pd
     df['rms_kept_femur_mm'] = [r.rms_kept_mm['FEMUR'] for r in results]
     df['rms_kept_tibia_mm'] = [r.rms_kept_mm['TIBIA'] for r in results]
     df['status'] = [r.status for r in results]
+    if any(r.T_FT_first_pass is not None for r in results):  # pose-dependent calibration: where each frame was
+        first = np.stack([r.T_FT_first_pass if r.T_FT_first_pass is not None else NAN_T for r in results])
+        df['flexion_first_pass_deg'] = knee_angles.decompose(first, side)['flexion_deg']
+        for key in ('nearest_calibration_pose', 'flexion_to_nearest_pose_deg', 'outside_calibrated_flexion'):
+            df[key] = [r.calibration_info.get(key, np.nan) for r in results]
     for i in range(4):
         for j in range(4):
             df[f'T_{i}{j}'] = T[:, i, j]

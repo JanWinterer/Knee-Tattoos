@@ -4,7 +4,8 @@ For each segment, P0 holds the tattoo positions at the calibration pose and B0 t
 in the same coordinates. frame_source says where B0 came from: 'oracle' (ground truth, so simulation only,
 and results are labelled TRACKING-ONLY) or 'landmarks' (pointer touches on the bone).
 
-The estimator only calls reference(). A calibration that depends on flexion would override it.
+The estimator only calls reference(). A calibration whose B0 depends on the knee pose (multi_pose/) sets
+depends_on_pose and answers reference(seg, knee_pose); this one gives the same B0 for every pose.
 """
 from __future__ import annotations
 
@@ -31,9 +32,29 @@ class Calibration:
         """Shown on every output. Oracle calibrations only measure tracking, not the whole method."""
         return 'TRACKING-ONLY (oracle calibration)' if self.frame_source == 'oracle' else 'END-TO-END'
 
-    def reference(self, seg: str, flexion_deg: float | None = None) -> tuple[dict[int, np.ndarray], np.ndarray]:
-        """(P0, B0) of one segment. This calibration is the same at every flexion, so flexion_deg is unused."""
+    @property
+    def depends_on_pose(self) -> bool:
+        """False: B0 is the same for every knee pose, so the estimator needs a single pass."""
+        return False
+
+    def reference(self, seg: str, knee_pose: np.ndarray | None = None) -> tuple[dict[int, np.ndarray], np.ndarray]:
+        """(P0, B0) of one segment. This calibration is the same at every knee pose, so knee_pose is unused.
+
+        knee_pose: (4, 4) the estimator's first-pass tibia-in-femur pose, for calibrations that depend on it.
+        """
         return self.P0[seg], self.B0[seg]
+
+    def to_dict(self) -> dict:
+        """The calibration as plain JSON-ready values (metres)."""
+        return {
+            'units': 'm',
+            'method': self.method,
+            'frame_source': self.frame_source,
+            'side': self.side,
+            'calib_frame': self.calib_frame,
+            'P0': {seg: {str(mid): p.tolist() for mid, p in pts.items()} for seg, pts in self.P0.items()},
+            'B0': {seg: B.tolist() for seg, B in self.B0.items()},
+        }
 
 
 def median_snapshot(markers: dict[int, dict[int, np.ndarray]], frames) -> dict[int, np.ndarray]:
@@ -46,22 +67,15 @@ def median_snapshot(markers: dict[int, dict[int, np.ndarray]], frames) -> dict[i
 
 
 def save(calib: Calibration, path: str | Path) -> None:
-    """Write the calibration as json (metres)."""
-    data = {
-        'units': 'm',
-        'method': calib.method,
-        'frame_source': calib.frame_source,
-        'side': calib.side,
-        'calib_frame': calib.calib_frame,
-        'P0': {seg: {str(mid): p.tolist() for mid, p in pts.items()} for seg, pts in calib.P0.items()},
-        'B0': {seg: B.tolist() for seg, B in calib.B0.items()},
-    }
-    Path(path).write_text(json.dumps(data, indent=1) + '\n')
+    """Write the calibration as json (metres): calib.to_dict(), so a subclass adds its own parts."""
+    Path(path).write_text(json.dumps(calib.to_dict(), indent=1) + '\n')
 
 
 def load(path: str | Path) -> Calibration:
-    """Read a calibration written by save()."""
+    """Read a single-pose calibration written by save(). Multi-pose files: multi_pose.load_multi_pose."""
     data = json.loads(Path(path).read_text())
+    if 'multi_pose' in data:
+        raise ValueError(f'{path} is a multi-pose calibration; read it with core.calibration.multi_pose.load_multi_pose.')
     if data.get('frame_source') not in FRAME_SOURCES:
         raise ValueError(f"calibration needs frame_source in {FRAME_SOURCES}, got {data.get('frame_source')!r}")
     return Calibration(

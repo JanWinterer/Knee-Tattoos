@@ -121,3 +121,38 @@ def test_load_motion_takes_a_preset_or_a_csv(tmp_path):
     assert csv_name == 'my_motion' and len(from_csv) == len(table)
     with pytest.raises(ValueError, match='neither a motion preset'):
         motion_presets.load_motion('no_such_thing')
+
+
+def test_calibration_holds_stay_still_at_each_flexion():
+    table = motion_presets.calibration_holds()
+    groups = motion_presets.calibration_hold_frames()
+    assert len(groups) == len(motion_presets.CALIBRATION_HOLD_FLEXIONS_DEG)
+    assert groups[0][0] == 0 and groups[-1][-1] == len(table) - 1  # starts and ends in a hold
+    for frames, flexion in zip(groups, motion_presets.CALIBRATION_HOLD_FLEXIONS_DEG):
+        assert len(frames) == round(motion_presets.CALIBRATION_HOLD_S * 10)
+        assert np.allclose(table.loc[frames, 'flexion_deg'], flexion)
+        assert np.allclose(table.loc[frames, 'hip_flex_deg'], 0.5 * flexion)  # heel slide as in exam
+    between = sorted(set(range(len(table))) - {f for frames in groups for f in frames})
+    assert len(between) == 3 * round(motion_presets.CALIBRATION_MOVE_S * 10)
+    others = [c for c in table.columns if c not in ('frame', 'flexion_deg', 'hip_flex_deg')]
+    assert not table[others].to_numpy().any()  # no stress, no hand press
+
+
+def test_calibration_holds_frame_zero_is_the_exam_rest_pose():
+    holds, exam = motion_presets.calibration_holds(), motion_presets.exam()
+    assert holds.iloc[0].equals(exam.iloc[0])
+
+
+def test_calibration_holds_settings_can_change():
+    flexions = (0.0, 45.0)
+    table = motion_presets.calibration_holds(fps=20.0, hip_per_knee=0.0, flexions_deg=flexions, hold_s=0.5,
+                                             move_s=1.0)
+    groups = motion_presets.calibration_hold_frames(fps=20.0, flexions_deg=flexions, hold_s=0.5, move_s=1.0)
+    assert [len(frames) for frames in groups] == [10, 10] and len(table) == 40
+    assert np.allclose(table.loc[groups[1], 'flexion_deg'], 45.0) and not table['hip_flex_deg'].any()
+    with pytest.raises(ValueError, match='at least one flexion'):
+        motion_presets.calibration_hold_phases(flexions_deg=())
+    with pytest.raises(ValueError, match='above 0 s'):
+        motion_presets.calibration_hold_phases(hold_s=0.0)
+    with pytest.raises(ValueError, match='must be at 0 deg'):
+        motion_presets.calibration_hold_phases(flexions_deg=(10.0, 45.0))

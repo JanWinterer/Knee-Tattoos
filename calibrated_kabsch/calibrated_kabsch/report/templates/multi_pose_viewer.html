@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Multi-pose calibration on SKEL: which bone frame for which pose</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0e1514);--ink:light-dark(#12201f,#e7eeec);--ink2:light-dark(#5b6967,#9fb0ad);
+--line:light-dark(#e3e8e7,#26322f);--panel:light-dark(#f4f7f6,#151e1d);--drape:light-dark(#1b6e6a,#17524f);
+--scene:light-dark(#eef3f2,#111a19);--shade:light-dark(#eef2f1,#19221f);--grid:light-dark(#e6e6e6,#25302d);
+--c1:light-dark(#257de0,#338ced);--c2:light-dark(#f47230,#e76624);--c3:light-dark(#00b894,#00a888);
+--c4:light-dark(#f2a600,#d28e05);--c5:light-dark(#ee7fac,#e24d8b);--c6:light-dark(#008a17,#0aac23);
+--c7:light-dark(#6a4ce2,#9887ef);
+--v-kept:light-dark(#9fb3b0,#56706b);--v-down:light-dark(#f2a600,#d28e05);--v-pre:light-dark(#6a4ce2,#9887ef);
+--v-res:light-dark(#ec4647,#eb6263);--v-tukey:light-dark(#ee7fac,#e24d8b);
+--motion:light-dark(#257de0,#338ced);--resid:light-dark(#f47230,#e76624);--ghost:light-dark(#00b894,#00a888)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 Geist,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.band{padding:clamp(18px,2.6vw,36px) max(3vw,16px)}
+.wrap{max-width:1440px;margin:0 auto}
+header.band{background:var(--drape);color:#f2f7f6;padding-bottom:16px}
+h1{font-weight:500;font-size:clamp(28px,3.6vw,42px);line-height:1.08;letter-spacing:-.02em;margin:0 0 10px;text-wrap:balance}
+.lede{max-width:92ch;margin:0;color:#d5e6e3;font-size:16px}
+.scope{margin:10px 0 0;font-size:12.5px;color:#b9d3cf}
+h2{font-weight:500;font-size:21px;line-height:1.2;letter-spacing:-.01em;margin:0 0 4px;text-wrap:balance}
+.sub{color:var(--ink2);font-size:14px;margin:0 0 12px;max-width:100ch}
+section{padding:22px 0;border-bottom:1px solid var(--line)}
+/* controls */
+.controls{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--line);padding:10px max(3vw,16px)}
+.crow{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.crow+.crow{margin-top:8px}
+.clabel{font-size:12px;color:var(--ink2);text-transform:uppercase;letter-spacing:.06em;margin-right:4px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.seg button{border:0;border-radius:0;min-height:34px;padding:0 12px;font-size:14px;background:var(--bg);color:var(--ink)}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--drape);color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:flex;align-items:center;gap:6px;font-size:13.5px;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:4px 10px 4px 8px;cursor:pointer;user-select:none;min-height:32px}
+.chip input{margin:0;width:15px;height:15px;accent-color:var(--drape)}
+.chip .sw{width:14px;height:3px;border-radius:2px}
+.chip.focus{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink) inset}
+.sw{display:inline-block;width:11px;height:11px;border-radius:3px;vertical-align:-1px}
+.swl{display:inline-block;width:16px;height:0;border-top:2px solid;vertical-align:3px}
+select,button{font:inherit;font-size:14px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;min-height:34px;padding:0 10px;cursor:pointer}
+button:hover,select:hover{border-color:var(--ink2)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--c3);outline-offset:2px}
+.linkbtn{background:none;border:0;padding:0 4px;color:var(--ink2);text-decoration:underline;min-height:0;font-size:13px}
+.transport{display:flex;align-items:center;gap:10px;flex:1 1 520px}
+.transport input[type=range]{flex:1;accent-color:var(--drape)}
+.readout{font-variant-numeric:tabular-nums;font-size:13.5px;color:var(--ink2);white-space:nowrap}
+.readout b{color:var(--ink);font-weight:500}
+/* stage */
+.stage{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(330px,1fr);gap:16px}
+.scene{position:relative;min-height:620px;background:var(--scene);border-radius:10px;overflow:hidden}
+.scene canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.overlay{position:absolute;font-size:12.5px;color:var(--ink2);background:color-mix(in srgb,var(--bg) 86%,transparent);padding:6px 9px;border-radius:7px}
+.ov-tl{left:10px;top:10px;max-width:60%}
+.ov-bl{left:10px;bottom:10px;pointer-events:none}
+.ov-tr{right:10px;top:10px;display:flex;gap:6px}
+.ov-tr button{min-height:30px;font-size:13px;padding:0 9px;background:color-mix(in srgb,var(--bg) 86%,transparent)}
+.ov-tl b{color:var(--ink);font-weight:500}
+.legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12.5px;color:var(--ink2)}
+.side{background:var(--panel);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:12px}
+.side h3{font-weight:500;font-size:14px;margin:0;color:var(--ink)}
+.toggles{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13.5px}
+.toggles label{display:flex;align-items:center;gap:6px;cursor:pointer}
+.toggles input{accent-color:var(--drape)}
+.mag{display:flex;align-items:center;gap:8px;font-size:13.5px}
+.mag input{flex:1;accent-color:var(--drape)}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th{font-weight:500;color:var(--ink2);text-align:right;font-size:12px;padding:3px 4px;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+td{padding:3px 4px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;border-bottom:1px solid var(--line)}
+td.l,th.l{text-align:left}
+tr.sel td{background:color-mix(in srgb,var(--c3) 16%,transparent)}
+tr.click{cursor:pointer}
+tr.click:hover td{background:color-mix(in srgb,var(--ink2) 8%,transparent)}
+.tag{display:inline-block;font-size:11.5px;padding:0 6px;border-radius:5px;line-height:18px}
+.muted{color:var(--ink2)}
+.bad{color:var(--v-res)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.grid23{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px}
+.card{background:var(--panel);border-radius:10px;padding:12px 14px}
+.chart svg{display:block;overflow:visible}
+.chart text{fill:var(--ink2);font-size:11px;font-family:inherit}
+.chart .title{fill:var(--ink);font-size:12.5px;font-weight:500}
+.axis path,.axis line{stroke:var(--grid)}
+.axis .domain{stroke:#bdbdbd}
+.gridl line{stroke:var(--grid)}
+.cursor{stroke:var(--ink);stroke-width:1.2;opacity:.65;pointer-events:none}
+.hover{stroke:var(--ink2);stroke-width:1;stroke-dasharray:3 3;pointer-events:none}
+.tip{position:fixed;z-index:50;pointer-events:none;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:12.5px;box-shadow:0 4px 18px rgba(0,0,0,.14);display:none;max-width:340px}
+.tip table{font-size:12px}
+.tip td{border:0;padding:1px 4px}
+.tours{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.tour{background:var(--panel);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.tour b{font-weight:500}
+.tour p{margin:0;font-size:13.5px;color:var(--ink2)}
+.tour button{align-self:flex-start;margin-top:auto}
+.explain{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;font-size:14px}
+.explain div{background:var(--panel);border-radius:10px;padding:12px 14px}
+.explain h3{font-size:14.5px;font-weight:500;margin:0 0 4px}
+.explain p{margin:0 0 6px;color:var(--ink2)}
+.formula{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;background:var(--bg);border-radius:6px;padding:6px 8px;color:var(--ink);white-space:pre;overflow-x:auto}
+footer{color:var(--ink2);font-size:12.5px}
+footer p{margin:4px 0;max-width:120ch}
+.load{position:absolute;inset:0;display:grid;place-items:center;color:var(--ink2)}
+.hmhead{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-bottom:8px}
+@media (max-width:1000px){.stage,.grid2,.grid23{grid-template-columns:1fr}.scene{min-height:460px}}
+/* multi-pose page additions; variant lines use the categorical reference order (slots 1-6 for the chips, slot 7 for
+   a focused variant outside the chips); the single-pose baseline is ink. */
+:root{--base:light-dark(#7d8a88,#8d9b98)}
+.wbar{display:grid;grid-template-columns:118px 1fr 54px 62px;gap:4px 8px;align-items:center;font-size:13px;font-variant-numeric:tabular-nums}
+.wbar .track{height:12px;background:var(--bg);border-radius:4px;overflow:hidden}
+.wbar .fill{height:100%;background:var(--c3);border-radius:4px 0 0 4px}
+.wbar .hd{font-size:11.5px;color:var(--ink2)}
+th.sort{cursor:pointer;user-select:none}
+th.sort:hover{color:var(--ink)}
+th.sorted{color:var(--ink)}
+td.shade{position:relative}
+.sumhead{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin:14px 0 8px}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <h1>Multi-pose calibration on a SKEL knee: which bone frame for which pose</h1>
+  <p class="lede">A single still pose gives one bone frame B0 for the whole trial, so when the tattoo cluster slides over the bone
+  as the knee bends, that slide goes into the pose. With bone frames recorded at several calibration poses (holds at
+  0, 30, 60 and 90°), each pose gives its own B0. A variant decides which of them to use at each frame:
+  one pose, the average, the nearest, a weighted blend, or an interpolation over flexion. Pick a trial, switch variants
+  on and off, and step through it. Every view follows the same frame and the same <i>focus</i> variant.</p>
+  <p class="scope" id="label"></p>
+</div></header>
+
+<div class="controls" id="controls">
+  <div class="crow">
+    <span class="clabel">Trial</span><div class="seg" id="trials" role="group" aria-label="Evaluation trial"></div>
+    <span class="readout" id="trnote"></span>
+  </div>
+  <div class="crow">
+    <span class="clabel">Variants</span><div class="chips" id="variants"></div>
+    <button class="linkbtn" id="allv">all</button><button class="linkbtn" id="fewv">default</button>
+  </div>
+  <div class="crow">
+    <span class="clabel">Focus</span><select id="focus" aria-label="Focus variant (3D, pose use, slide)"></select>
+    <div class="transport">
+      <button id="play" aria-label="Play">▶</button>
+      <input type="range" id="frame" min="0" value="0" aria-label="Frame">
+      <span class="readout" id="readout"></span>
+    </div>
+  </div>
+</div>
+
+<main class="band" style="padding-top:0"><div class="wrap">
+
+<section>
+  <h2>Try these</h2>
+  <p class="sub">Each card sets the trial, the focus variant and the frame where an effect is largest in this data.
+  The frames are found from the numbers below, not picked by hand.</p>
+  <div class="tours" id="tours"></div>
+</section>
+
+<section>
+  <h2>The leg at this frame</h2>
+  <p class="sub">True bones in ivory. The aqua ghost is the tibia placed with the focus variant's <i>estimated</i> knee pose on the
+  true femur; the grey ghost does the same for the single-pose baseline. Their offsets from the ivory tibia are the knee pose errors.
+  Lines start at each tattoo: <span style="color:var(--motion)">blue</span> points to where the true bone would have carried it since
+  the 0° calibration pose (the skin motion a single pose ignores), <span style="color:var(--resid)">orange</span> to where the focus
+  variant's bone frame says it should be (the skin motion this variant still leaves unexplained). Everything is drawn at true size
+  unless the slider exaggerates it, and then the view says so in red.</p>
+  <div class="stage">
+    <div class="scene" id="scene">
+      <div class="load" id="load">Loading 3D view…</div>
+      <div class="overlay ov-tl" id="ovtl"></div>
+      <div class="overlay ov-tr"><button data-view="front">front</button><button data-view="lateral">lateral</button><button data-view="medial">medial</button></div>
+      <div class="overlay ov-bl legend" id="legend3d"></div>
+    </div>
+    <div class="side">
+      <div>
+        <h3>Show</h3>
+        <div class="toggles" style="margin-top:6px">
+          <label><input type="checkbox" id="tSkin" checked> skin</label>
+          <label><input type="checkbox" id="tGhost" checked> focus tibia</label>
+          <label><input type="checkbox" id="tBase" checked> single-pose tibia</label>
+          <label><input type="checkbox" id="tMotion" checked> <span class="swl" style="border-color:var(--motion)"></span> skin vs bone</label>
+          <label><input type="checkbox" id="tResid" checked> <span class="swl" style="border-color:var(--resid)"></span> left unexplained</label>
+          <label><input type="checkbox" id="tAxes"> bone axes</label>
+        </div>
+      </div>
+      <div class="mag"><span>Exaggerate errors</span><input type="range" id="mag" min="1" max="20" step="1" value="1"><b id="magv">×1 (true size)</b></div>
+      <div>
+        <h3>Knee pose error at this frame (estimate − truth)</h3>
+        <table id="frametable"></table>
+      </div>
+      <div>
+        <h3 id="useTitle">Calibration poses used at this frame</h3>
+        <div id="poseuse" style="margin-top:6px"></div>
+        <p class="muted" style="font-size:12px;margin:6px 0 0" id="usenote"></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Which calibration poses each variant uses</h2>
+  <p class="sub">Top: the true flexion and the first-pass flexion of the focus variant (the knee pose the estimator looks the bone frame up with),
+  with the calibrated flexions as dotted lines. Below, one strip per enabled variant: rows are the calibration poses, columns are frames, and
+  the darker the cell, the more that pose counts. Hover for numbers, click to jump.</p>
+  <div class="chart" id="context"></div>
+  <div class="chart" id="strips"></div>
+</section>
+
+<section>
+  <h2>Error over the trial</h2>
+  <div class="hmhead"><span class="clabel">x axis</span><div class="seg" id="xmode" role="group" aria-label="x axis">
+    <button data-x="time">time</button><button data-x="flexion">true flexion</button></div>
+    <span class="readout" id="xnote"></span></div>
+  <p class="sub">Estimate minus truth for each of the six knee values, one line per enabled variant (the focus variant is thicker; auto is
+  dashed because it draws exactly over the mode it picked). Shaded bands are the trial's shaded phases. Against flexion, the dotted lines are the
+  calibrated flexions. Hover to compare, click to jump.</p>
+  <div class="chart" id="errors"></div>
+</section>
+
+<section>
+  <h2>The rigid slide each variant leaves</h2>
+  <p class="sub">With the bone frame a variant picks, the calibration says where each segment's tattoo cluster should sit on the true bone.
+  The rigid part of the difference between that and the fitted cluster goes straight into the pose as error. A single pose leaves all of the
+  slide; a variant that picks the right bone frame leaves little. Rms over the segment's tattoos; the dashed grey line is all skin motion
+  against the bone since the 0° pose, rigid and not.</p>
+  <div class="formula">  rigid slide left  =  M·P0 − X·P0      X = B_true · inv(B0_used): where the calibration expects the cluster, M: fitted cluster motion</div>
+  <div class="chart" id="slide" style="margin-top:12px"></div>
+</section>
+
+<section>
+  <h2>The calibration poses</h2>
+  <p class="sub">Each pose k gives its bone frame in the cluster's terms, B0_k = inv(M_k)·B_k. Without a slide they would all be the same; their
+  spread is the slide the poses saw. The leave-one-pose-out check predicts a held-out pose's B0_k from the others; it uses only the calibration
+  data, which is what <i>auto</i> chooses from.</p>
+  <div class="grid2">
+    <div class="card" style="overflow-x:auto"><b style="font-weight:500">Spread of each B0_k around the average</b><table id="posetable" style="margin-top:6px"></table></div>
+    <div class="card" style="overflow-x:auto"><b style="font-weight:500">Leave-one-pose-out scores</b><table id="lootable" style="margin-top:6px"></table>
+      <p class="muted" style="font-size:12px;margin:6px 0 0" id="loonote"></p></div>
+  </div>
+</section>
+
+<section>
+  <h2>Summary for this trial</h2>
+  <p class="sub">|error| over all frames of the enabled variants: dot = median, bar = up to the 95th percentile, tick = maximum.</p>
+  <div class="chart" id="summary"></div>
+  <div class="sumhead"><b style="font-weight:500">All variants</b>
+    <div class="seg" id="sumstat" role="group" aria-label="Statistic"><button data-s="median">median</button><button data-s="p95">95th percentile</button><button data-s="max">maximum</button></div>
+    <span class="readout">|error|; click a column to sort, a row to focus it. Shading: darker = larger within the column.</span></div>
+  <div class="card" style="overflow-x:auto"><table id="alltable"></table></div>
+</section>
+
+<section>
+  <h2>How it works</h2>
+  <div class="explain">
+    <div><h3>One P0, a bone frame per pose</h3>
+      <p>The tattoos are recorded once (P0, at the 0° pose). At each calibration pose k the cluster motion M_k = kabsch(P0, P_k) and the
+      true bone frame B_k give B0_k = inv(M_k)·B_k: the B0 that would make pose k exact.</p>
+      <div class="formula">B0_k = inv(M_k) · B_k</div></div>
+    <div><h3>Two passes per frame</h3>
+      <p>Fit both clusters as usual. Pass 1 uses the average B0 to get a knee pose. Pass 2 asks the variant for B0 at that knee pose and
+      computes the bone frames again with the same fits. A single pose does one pass.</p></div>
+    <div><h3>Modes</h3>
+      <p><b>reference</b>: one pose (the single-pose baseline). <b>avg</b>: the mean of all B0_k. <b>nearest</b>: the closest pose.
+      <b>weighted</b>: a kernel-weighted mean. <b>interp</b>: Slerp between the two poses either side in flexion, the end pose outside the range.
+      <b>auto</b>: whatever has the lowest leave-one-pose-out error.</p></div>
+    <div><h3>Distances and kernels</h3>
+      <p><b>flexion</b> |Δθ|; <b>rotation_geodesic</b>: angle of R_kᵀR; <b>point_displacement</b>: rms mm the shank tattoos would move;
+      <b>weighted_dof</b>: clinical values over user scales. Gaussian kernel exp(−d²/2h²) or inverse distance (d_min/d)^p.
+      Bandwidths here are test settings.</p></div>
+    <div><h3>What it cannot see</h3>
+      <p>Every distance is measured on the knee pose. If the skin slides differently at the same knee pose (here: the hip moves
+      differently from the calibration), the variant picks a bone frame that fits another slide, and the result can be worse than one pose.</p></div>
+  </div>
+</section>
+
+</div></main>
+
+<footer class="band"><div class="wrap" id="footer"></div></footer>
+<div class="tip" id="tip"></div>
+
+<script>/*__INLINE_DATA__*/</script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<script>
+'use strict';
+/* ---------------------------------------------------------------- data ---------------------------------------------------------------- */
+const D = window.MP_DATA;
+const K = D.tattoos.ids.length, KP = D.poses.labels.length, FPS = 10;
+const $ = s => document.querySelector(s);
+const probe = document.createElement('span'); probe.style.display = 'none'; document.body.appendChild(probe);
+const css = name => { probe.style.color = `var(${name})`; return getComputedStyle(probe).color; };
+const DOF = D.dof;
+const DOF_LABEL = {flexion_deg: 'Flexion', varus_deg: 'Varus (+) / valgus', ie_deg: 'Internal (+) / external rot.',
+  ml_mm: 'Lateral (+) shift', ap_mm: 'Anterior (+) drawer', pd_mm: 'Distraction (+)'};
+const UNIT = k => k.endsWith('_deg') ? '°' : 'mm';
+const SEG_NAME = {FEMUR: 'thigh', TIBIA: 'shank'};
+const VARIANTS = D.variants.map(v => v.key);
+const VINFO = Object.fromEntries(D.variants.map(v => [v.key, v]));
+const MAIN = D.main.filter(k => VARIANTS.includes(k));
+const BASE = MAIN[0];
+// colour per variant fixed by its place in the chips, never by rank; a focused variant outside the chips takes slot 7
+const vvar = k => { const i = MAIN.indexOf(k); return i === 0 ? '--ink' : i > 0 ? `--c${i}` : '--c7'; };
+const vcol = k => css(vvar(k));
+const dashed = k => VINFO[k].mode === 'auto';
+const fin = v => v !== null && v !== undefined && Number.isFinite(v);
+const fmt = (v, d = 2) => fin(v) ? v.toFixed(d) : '–';
+const fmtS = (v, d = 2) => fin(v) ? (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(d) : '–';
+function dec(s, T) { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new T(u.buffer); }
+const trCache = new Map(), runCache = new Map();
+function trData(i) {
+  if (!trCache.has(i)) { const s = D.trials[i];
+    trCache.set(i, {skin: dec(s.skin, Float32Array), Q: dec(s.Q, Float32Array), GP0: dec(s.GP0, Float32Array)}); }
+  return trCache.get(i);
+}
+function run(i, k) {
+  const id = i + '|' + k;
+  if (!runCache.has(id)) { const r = D.trials[i].runs[k];
+    runCache.set(id, Object.assign({}, r, {Tm: dec(r.T_FT, Float32Array), XF: dec(r.X_F, Float32Array), XT: dec(r.X_T, Float32Array),
+      W: dec(r.weights, Float32Array)})); }
+  return runCache.get(id);
+}
+const TR = () => D.trials[S.tr];
+const N = () => TR().n;
+const POSE_FLEX = D.poses.flexion_deg;
+const POSE_SHORT = D.poses.labels.map(l => l.split(',')[0]);
+
+/* --------------------------------------------------------------- state ---------------------------------------------------------------- */
+const DEFAULT_ON = [BASE, 'avg', 'nearest(flexion)', 'interp(flexion)'].filter(k => VARIANTS.includes(k));
+const trIndex = key => D.trials.findIndex(s => s.key === key);
+const S = {tr: 0, on: new Set(DEFAULT_ON), focus: VARIANTS.includes('interp(flexion)') ? 'interp(flexion)' : BASE,
+  t: 0, mag: 1, x: 'time', stat: 'max', sortCol: null, playing: null};
+(function readHash() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.has('tr') && trIndex(h.get('tr')) >= 0) S.tr = trIndex(h.get('tr'));
+  if (h.has('focus') && VARIANTS.includes(h.get('focus'))) S.focus = h.get('focus');
+  if (h.has('on')) S.on = new Set(h.get('on').split('|').filter(k => MAIN.includes(k)));
+  if (h.has('x') && ['time', 'flexion'].includes(h.get('x'))) S.x = h.get('x');
+  if (h.has('t')) S.t = Math.max(0, Math.min(N() - 1, +h.get('t') || 0));
+})();
+function writeHash() {
+  history.replaceState(null, '', '#' + new URLSearchParams({tr: TR().key, focus: S.focus, t: S.t, on: [...S.on].join('|'), x: S.x}));
+}
+// the chips that are on, plus the focus variant if it is not a chip
+const enabled = () => [...MAIN.filter(k => S.on.has(k) || k === S.focus), ...(MAIN.includes(S.focus) ? [] : [S.focus])];
+
+/* ------------------------------------------------------------- controls --------------------------------------------------------------- */
+$('#label').textContent = D.label;
+function buildControls() {
+  d3.select('#trials').selectAll('button').data(D.trials).join('button').text(d => d.name)
+    .on('click', (e, d) => { S.tr = D.trials.indexOf(d); S.t = Math.min(S.t, N() - 1); dataChanged(); });
+  const chips = d3.select('#variants').selectAll('label').data(MAIN).join('label').attr('class', 'chip');
+  chips.html(k => `<input type="checkbox"><span class="sw" style="background:${vcol(k)}"></span>${k === BASE ? k + ' = single pose' : k}`);
+  chips.select('input').on('change', (e, k) => { e.target.checked ? S.on.add(k) : S.on.delete(k); dataChanged(); });
+  const groups = d3.groups(VARIANTS, k => VINFO[k].mode);
+  const sel = d3.select('#focus'); sel.html('');
+  groups.forEach(([mode, keys]) => { const og = sel.append('optgroup').attr('label', mode);
+    keys.forEach(k => og.append('option').attr('value', k).text(k + (MAIN.includes(k) ? '' : ' (not a chip)'))); });
+  $('#focus').onchange = e => { S.focus = e.target.value; if (MAIN.includes(S.focus)) S.on.add(S.focus); dataChanged(); };
+  $('#allv').onclick = () => { S.on = new Set(MAIN); dataChanged(); };
+  $('#fewv').onclick = () => { S.on = new Set(DEFAULT_ON); dataChanged(); };
+  $('#frame').oninput = e => setFrame(+e.target.value);
+  $('#play').onclick = togglePlay;
+  $('#mag').oninput = e => { S.mag = +e.target.value; $('#magv').textContent = '×' + S.mag + (S.mag === 1 ? ' (true size)' : ''); frameChanged(); };
+  ['#tSkin', '#tGhost', '#tBase', '#tMotion', '#tResid', '#tAxes'].forEach(id => $(id).onchange = frameChanged);
+  d3.select('#xmode').selectAll('button').on('click', e => { S.x = e.currentTarget.dataset.x; dataChanged(); });
+  d3.select('#sumstat').selectAll('button').on('click', e => { S.stat = e.currentTarget.dataset.s; drawAllTable(); refreshControls(); });
+  document.addEventListener('keydown', e => {
+    if (e.target.tagName === 'SELECT') return;
+    if (e.key === 'ArrowRight') { setFrame(Math.min(N() - 1, S.t + 1)); e.preventDefault(); }
+    if (e.key === 'ArrowLeft') { setFrame(Math.max(0, S.t - 1)); e.preventDefault(); }
+  });
+}
+function refreshControls() {
+  d3.select('#trials').selectAll('button').attr('aria-pressed', (d, i) => i === S.tr);
+  d3.select('#variants').selectAll('label').classed('focus', k => k === S.focus).select('input').property('checked', k => S.on.has(k) || k === S.focus);
+  $('#focus').value = S.focus;
+  $('#trnote').textContent = TR().note;
+  $('#frame').max = N() - 1;
+  d3.select('#xmode').selectAll('button').attr('aria-pressed', function () { return this.dataset.x === S.x; });
+  d3.select('#sumstat').selectAll('button').attr('aria-pressed', function () { return this.dataset.s === S.stat; });
+}
+function setFrame(t) { S.t = t; frameChanged(); }
+function togglePlay() {
+  if (S.playing) { clearInterval(S.playing); S.playing = null; $('#play').textContent = '▶'; return; }
+  $('#play').textContent = '❚❚';
+  S.playing = setInterval(() => setFrame((S.t + 1) % N()), 1000 / FPS);
+}
+
+/* ----------------------------------------------------------------- tip ---------------------------------------------------------------- */
+const tip = $('#tip');
+function showTip(e, html) {
+  tip.innerHTML = html; tip.style.display = 'block';
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = e.clientX + 14, y = e.clientY + 14;
+  if (x + w > innerWidth - 8) x = e.clientX - w - 14;
+  if (y + h > innerHeight - 8) y = e.clientY - h - 14;
+  tip.style.left = x + 'px'; tip.style.top = y + 'px';
+}
+const hideTip = () => tip.style.display = 'none';
+
+/* --------------------------------------------------------- shared chart parts --------------------------------------------------------- */
+const tSec = t => t / FPS;
+const flexOf = t => TR().truth.dof.flexion_deg[t];
+function phaseOf(t) { return TR().phases.find(p => t >= p.start && t < p.end); }
+function phaseLine(t) { const p = phaseOf(t); return `<b>${tSec(t).toFixed(1)} s</b> · frame ${t} · flexion ${fmt(flexOf(t), 1)}°${p ? ' · ' + p.name : ''}`; }
+function shadePhases(g, x, y0, y1) {
+  g.selectAll('rect.phase').data(TR().phases.filter(p => p.shade)).join('rect').attr('class', 'phase')
+    .attr('x', p => x(p.start - .5)).attr('width', p => x(p.end - .5) - x(p.start - .5)).attr('y', y0).attr('height', y1 - y0)
+    .attr('fill', css('--shade'));
+}
+const cursors = [];   // {l, pos}: vertical lines moved on every frame change; pos(t) gives the x pixel
+function addCursor(g, pos, y0, y1) { const l = g.append('line').attr('class', 'cursor').attr('y1', y0).attr('y2', y1); cursors.push({l, pos}); }
+function moveCursors() { cursors.forEach(c => c.l.attr('x1', c.pos(S.t)).attr('x2', c.pos(S.t))); }
+function frameAxis(g, x, h) {
+  g.append('g').attr('class', 'axis').attr('transform', `translate(0,${h})`)
+    .call(d3.axisBottom(x).ticks(8).tickFormat(t => tSec(t) + ' s').tickSizeOuter(0));
+}
+function hoverLayer(g, x, w, h, html, pick) {
+  // pick(px, py) -> frame; default: the frame under the pointer on a time axis
+  const at = pick || (px => Math.max(0, Math.min(N() - 1, Math.round(x.invert(px)))));
+  const rule = g.append('line').attr('class', 'hover').attr('y1', 0).attr('y2', h).style('display', 'none');
+  g.append('rect').attr('width', w).attr('height', h).attr('fill', 'transparent').style('cursor', 'crosshair')
+    .on('mousemove', e => { const [px, py] = d3.pointer(e), t = at(px, py); if (t < 0) return;
+      rule.style('display', pick ? 'none' : null).attr('x1', x(t)).attr('x2', x(t)); showTip(e, html(t)); })
+    .on('mouseleave', () => { rule.style('display', 'none'); hideTip(); })
+    .on('click', e => { const [px, py] = d3.pointer(e), t = at(px, py); if (t >= 0) setFrame(t); });
+}
+function variantRows(t, value, unit) {
+  return '<table>' + enabled().map(k => `<tr><td><span class="swl" style="border-color:${vcol(k)}${dashed(k) ? ';border-top-style:dashed' : ''}"></span> ${k}</td><td>${value(k, t)}${unit}</td></tr>`).join('') + '</table>';
+}
+function drawLine(g, k, vals, xf, y, width) {
+  g.append('path').datum(vals).attr('fill', 'none').attr('stroke', vcol(k)).attr('stroke-width', width)
+    .attr('stroke-dasharray', dashed(k) ? '6 4' : null).attr('stroke-linejoin', 'round')
+    .attr('d', d3.line().defined(fin).x((v, t) => xf(t)).y(v => y(v)));
+}
+const focusLast = keys => [...keys.filter(k => k !== S.focus), ...keys.filter(k => k === S.focus)];
+
+/* --------------------------------------------------- pose use: context and strips ------------------------------------------------------ */
+const RAMP = d3.interpolateRgbBasis(['#eef3fb', '#9cc0ee', '#257de0', '#0c3d86']);
+function drawContext() {
+  const el = $('#context'), W = el.clientWidth, m = {l: 118, r: 10, t: 42, b: 8}, h = 110, n = N();
+  const svg = d3.select(el).html('').append('svg').attr('width', W).attr('height', h + m.t + m.b);
+  const g = svg.append('g').attr('transform', `translate(${m.l},${m.t})`), w = W - m.l - m.r;
+  const x = d3.scaleLinear([0, n - 1], [0, w]);
+  const r = run(S.tr, S.focus);
+  const top = Math.max(d3.max(TR().truth.dof.flexion_deg), d3.max(POSE_FLEX)) * 1.06;
+  const y = d3.scaleLinear([Math.min(0, d3.min(TR().truth.dof.flexion_deg)), top], [h, 0]);
+  shadePhases(g, x, 0, h);
+  g.selectAll('text.ph').data(TR().phases).join('text').attr('class', 'ph').attr('x', p => x((p.start + p.end) / 2 - .5)).attr('y', -6)
+    .attr('text-anchor', 'middle').style('font-size', '10.5px').text(p => x(p.end) - x(p.start) > 70 ? p.name.replace(' -> ', '→') : '');
+  g.append('g').attr('class', 'axis').call(d3.axisLeft(y).ticks(4).tickFormat(v => v + '°'));
+  POSE_FLEX.forEach(f => g.append('line').attr('x1', 0).attr('x2', w).attr('y1', y(f)).attr('y2', y(f)).attr('stroke', css('--ink2')).attr('stroke-dasharray', '2 3').attr('opacity', .7));
+  g.append('path').datum(TR().truth.dof.flexion_deg).attr('fill', 'none').attr('stroke', css('--ink2')).attr('stroke-width', 2.5)
+    .attr('d', d3.line().x((v, t) => x(t)).y(v => y(v)));
+  g.append('path').datum(r.first_flexion_deg).attr('fill', 'none').attr('stroke', vcol(S.focus)).attr('stroke-width', 1.3).attr('stroke-dasharray', '4 3')
+    .attr('d', d3.line().defined(fin).x((v, t) => x(t)).y(v => y(v)));
+  const lg = g.append('g').attr('transform', 'translate(0,-30)');
+  [['true flexion', css('--ink2'), null, 2.5], [`first-pass flexion (${S.focus})`, vcol(S.focus), '4 3', 1.3], ['calibrated flexions', css('--ink2'), '2 3', 1]].forEach((s, i) => {
+    const gx = lg.append('g').attr('transform', `translate(${[0, 130, 420][i]},0)`);
+    gx.append('line').attr('x2', 18).attr('stroke', s[1]).attr('stroke-width', s[3]).attr('stroke-dasharray', s[2]);
+    gx.append('text').attr('x', 24).attr('y', 4).text(s[0]); });
+  addCursor(g, x, 0, h);
+  hoverLayer(g, x, w, h, t => phaseLine(t) + `<br>first-pass flexion (${S.focus}) ${fmt(r.first_flexion_deg[t], 1)}°`);
+}
+function drawStrips() {
+  const el = $('#strips'), W = el.clientWidth, m = {l: 118, r: 10, t: 6, b: 30}, rowH = 11, gap = 20, n = N();
+  const keys = enabled(), stripH = KP * rowH;
+  const h = keys.length * (stripH + gap);
+  const svg = d3.select(el).html('').append('svg').attr('width', W).attr('height', h + m.t + m.b);
+  const g = svg.append('g').attr('transform', `translate(${m.l},${m.t})`), w = W - m.l - m.r;
+  const x = d3.scaleLinear([-.5, n - .5], [0, w]), cw = w / n;
+  keys.forEach((k, s) => {
+    const r = run(S.tr, k), y0 = s * (stripH + gap) + 14, gs = g.append('g').attr('transform', `translate(0,${y0})`);
+    gs.append('text').attr('class', 'title').attr('x', 0).attr('y', -4).text(k + (k === BASE ? ' (single pose)' : '') + (VINFO[k].mode === 'auto' ? ` → picked ${r.mode_used}` : ''))
+      .style('fill', k === S.focus ? css('--ink') : css('--ink2'));
+    gs.append('rect').attr('x', -10).attr('y', 0).attr('width', 4).attr('height', stripH).attr('rx', 2).attr('fill', vcol(k));
+    const cells = []; for (let p = 0; p < KP; p++) for (let t = 0; t < n; t++) cells.push([t, p]);
+    gs.selectAll('rect.c').data(cells).join('rect').attr('class', 'c').attr('x', d => x(d[0] - .5)).attr('y', d => d[1] * rowH)
+      .attr('width', Math.max(cw, 1) + .3).attr('height', rowH - 1).attr('fill', d => { const v = r.W[d[0] * KP + d[1]]; return Number.isFinite(v) ? RAMP(v) : 'transparent'; });
+    gs.selectAll('text.pl').data(d3.range(KP)).join('text').attr('class', 'pl').attr('x', -16).attr('y', p => p * rowH + rowH - 2)
+      .attr('text-anchor', 'end').style('font-size', '10px').text(p => POSE_SHORT[p]);
+    gs.append('rect').attr('width', w).attr('height', stripH).attr('fill', 'transparent').style('cursor', 'pointer')
+      .on('mousemove', e => { const [px, py] = d3.pointer(e), t = Math.max(0, Math.min(n - 1, Math.round(x.invert(px)))), p = Math.min(KP - 1, Math.floor(py / rowH));
+        showTip(e, `<b>${k}</b><br>${phaseLine(t)}<br>first-pass flexion ${fmt(r.first_flexion_deg[t], 1)}°<table style="margin-top:4px">` +
+          d3.range(KP).map(q => `<tr${q === p ? ' style="font-weight:600"' : ''}><td>${D.poses.labels[q]}</td><td>${fmt(r.W[t * KP + q], 2)}</td></tr>`).join('') + '</table>'); })
+      .on('mouseleave', hideTip).on('click', e => setFrame(Math.max(0, Math.min(n - 1, Math.round(x.invert(d3.pointer(e)[0]))))));
+    addCursor(gs, t => x(t), -2, stripH + 2);
+  });
+  frameAxis(g, d3.scaleLinear([0, n - 1], [x(0), x(n - 1)]), h);
+  const lg = svg.append('g').attr('transform', `translate(${m.l},${h + m.t + 26})`);
+}
+
+/* ------------------------------------------------------- error charts --------------------------------------------------------------- */
+function drawErrors() {
+  const el = $('#errors'), W = el.clientWidth, cols = W > 900 ? 3 : W > 560 ? 2 : 1, n = N();
+  const pw = W / cols, m = {l: 46, r: 12, t: 24, b: 30}, ph = 180;
+  const rows = Math.ceil(DOF.length / cols);
+  const svg = d3.select(el).html('').append('svg').attr('width', W).attr('height', rows * (ph + m.t + m.b));
+  const keys = enabled(), byFlex = S.x === 'flexion', flex = TR().truth.dof.flexion_deg;
+  $('#xnote').textContent = byFlex ? 'each line follows the trial in time order, so stress tests at one flexion are vertical strokes' : '';
+  DOF.forEach((dof, i) => {
+    const g = svg.append('g').attr('transform', `translate(${(i % cols) * pw + m.l},${Math.floor(i / cols) * (ph + m.t + m.b) + m.t})`);
+    const w = pw - m.l - m.r;
+    const x = byFlex ? d3.scaleLinear(d3.extent([...flex, ...POSE_FLEX]), [0, w]).nice() : d3.scaleLinear([0, n - 1], [0, w]);
+    const xf = byFlex ? t => x(flex[t]) : t => x(t);
+    const vals = keys.flatMap(k => run(S.tr, k).err[dof].filter(fin));
+    const ext = d3.extent([0, ...vals]); const pad = (ext[1] - ext[0]) * .08 || 1;
+    const y = d3.scaleLinear([ext[0] - pad, ext[1] + pad], [ph, 0]).nice();
+    if (!byFlex) shadePhases(g, x, 0, ph);
+    g.append('g').attr('class', 'axis gridl').call(d3.axisLeft(y).ticks(4).tickSize(-w).tickFormat(v => v + (UNIT(dof) === '°' ? '°' : ''))).select('.domain').remove();
+    g.append('line').attr('x1', 0).attr('x2', w).attr('y1', y(0)).attr('y2', y(0)).attr('stroke', '#9b9b9b');
+    if (byFlex) {
+      POSE_FLEX.forEach(f => g.append('line').attr('x1', x(f)).attr('x2', x(f)).attr('y1', 0).attr('y2', ph).attr('stroke', css('--ink2')).attr('stroke-dasharray', '2 3').attr('opacity', .7));
+      g.append('g').attr('class', 'axis').attr('transform', `translate(0,${ph})`).call(d3.axisBottom(x).ticks(6).tickFormat(v => v + '°').tickSizeOuter(0));
+    } else frameAxis(g, x, ph);
+    g.append('text').attr('class', 'title').attr('x', 0).attr('y', -8).text(`${DOF_LABEL[dof]} error (${UNIT(dof) === '°' ? 'deg' : 'mm'})`);
+    focusLast(keys).forEach(k => drawLine(g, k, run(S.tr, k).err[dof], xf, y, k === S.focus ? 2.4 : 1.3));
+    addCursor(g, xf, 0, ph);
+    const html = t => phaseLine(t) + `<div style="margin-top:4px">${DOF_LABEL[dof]} error</div>` +
+      variantRows(t, (k, t) => fmtS(run(S.tr, k).err[dof][t]), UNIT(dof) === '°' ? '°' : ' mm');
+    // against flexion a vertical line meets many frames: pick the focus variant's point nearest the pointer
+    const pick = byFlex ? (px, py) => { const e = run(S.tr, S.focus).err[dof]; let best = -1, bd = Infinity;
+      for (let t = 0; t < n; t++) { if (!fin(e[t])) continue; const d = (xf(t) - px) ** 2 + (y(e[t]) - py) ** 2; if (d < bd) { bd = d; best = t; } } return best; } : null;
+    hoverLayer(g, x, w, ph, html, pick);
+  });
+}
+
+/* ------------------------------------------------------------ rigid slide ------------------------------------------------------------- */
+function drawSlide() {
+  const el = $('#slide'), W = el.clientWidth, cols = W > 760 ? 2 : 1, pw = W / cols, m = {l: 44, r: 12, t: 24, b: 30}, ph = 210, n = N();
+  const svg = d3.select(el).html('').append('svg').attr('width', W).attr('height', Math.ceil(2 / cols) * (ph + m.t + m.b));
+  const keys = enabled(), tr = TR();
+  const ymax = d3.max(['FEMUR', 'TIBIA'].flatMap(seg => [...tr.skin_motion_rms[seg], ...keys.flatMap(k => run(S.tr, k).slide_left_mm[seg])].filter(fin))) * 1.08 || 1;
+  ['FEMUR', 'TIBIA'].forEach((seg, i) => {
+    const g = svg.append('g').attr('transform', `translate(${(i % cols) * pw + m.l},${Math.floor(i / cols) * (ph + m.t + m.b) + m.t})`);
+    const w = pw - m.l - m.r, x = d3.scaleLinear([0, n - 1], [0, w]), y = d3.scaleLinear([0, ymax], [ph, 0]).nice();
+    shadePhases(g, x, 0, ph);
+    g.append('g').attr('class', 'axis gridl').call(d3.axisLeft(y).ticks(5).tickSize(-w)).select('.domain').remove();
+    frameAxis(g, x, ph);
+    g.append('text').attr('class', 'title').attr('x', 0).attr('y', -8).text(`${SEG_NAME[seg]} tattoos: rigid slide left in the pose, rms (mm)`);
+    g.append('path').datum(tr.skin_motion_rms[seg]).attr('fill', 'none').attr('stroke', css('--ink2')).attr('stroke-width', 1.5).attr('stroke-dasharray', '4 3')
+      .attr('d', d3.line().defined(fin).x((v, t) => x(t)).y(v => y(v)));
+    focusLast(keys).forEach(k => drawLine(g, k, run(S.tr, k).slide_left_mm[seg], t => x(t), y, k === S.focus ? 2.4 : 1.3));
+    addCursor(g, x, 0, ph);
+    hoverLayer(g, x, w, ph, t => phaseLine(t) + `<div style="margin-top:4px">${SEG_NAME[seg]}: all skin motion vs bone ${fmt(tr.skin_motion_rms[seg][t], 1)} mm; rigid slide left:</div>` +
+      variantRows(t, (k, t) => fmt(run(S.tr, k).slide_left_mm[seg][t], 1), ' mm'));
+  });
+}
+
+/* ------------------------------------------------------------ pose tables ------------------------------------------------------------- */
+function drawPoseTables() {
+  const P = D.poses;
+  let html = '<tr><th class="l">pose</th><th>frames</th><th>thigh rot.</th><th>thigh shift</th><th>shank rot.</th><th>shank shift</th></tr>';
+  P.labels.forEach((l, k) => html += `<tr><td>${POSE_SHORT[k]}</td><td>${P.frames[k][0]}–${P.frames[k][1]}</td>` +
+    ['FEMUR', 'TIBIA'].map(seg => `<td>${fmt(P.spread[seg][k].rotation_deg, 2)}°</td><td>${fmt(P.spread[seg][k].translation_mm, 1)} mm</td>`).join('') + '</tr>');
+  html += `<tr><td class="muted" colspan="6" style="border:0;font-size:11.5px">rotation and shift (of the bone origin, at the knee) of each B0_k relative to the average B0</td></tr>`;
+  $('#posetable').innerHTML = html;
+  const loo = P.loo, names = Object.keys(loo);
+  const autoPick = [...new Set(VARIANTS.filter(k => VINFO[k].mode === 'auto').map(k => run(S.tr, k).mode_used))];
+  const st = D.variants[0].settings;
+  let lh = `<tr><th class="l">mode (${st.distance}; ${st.kernel} ${st.kernel === 'gaussian' ? st.kernel_bandwidth : 'p' + st.inverse_distance_power})</th><th>rotation</th><th>translation</th><th>poses held out</th></tr>`;
+  names.forEach(nm => { const s = loo[nm];
+    lh += `<tr${autoPick.includes(nm) ? ' class="sel"' : ''}><td>${nm}</td><td>${fmt(s.rotation_deg, 2)}°</td><td>${fmt(s.translation_mm, 2)} mm</td><td>${s.n_predicted}</td></tr>`; });
+  $('#lootable').innerHTML = lh;
+  $('#loonote').textContent = `Held out: ${P.held_out === 'inner' ? 'only poses inside the calibrated flexion range' : 'every pose'}. ` +
+    `Mean over the held-out poses and both segments. Highlighted: what auto picked (${autoPick.join(', ')}). ` +
+    `With this few held-out poses a mode can win by luck, and the score cannot see a mismatch between calibration and trial.`;
+}
+
+/* --------------------------------------------------------------- summary -------------------------------------------------------------- */
+function drawSummary() {
+  const el = $('#summary'), W = el.clientWidth, cols = W > 900 ? 3 : W > 560 ? 2 : 1, pw = W / cols;
+  const keys = enabled(), rowH = 20, ph = keys.length * rowH, label = 230, m = {r: 14, t: 22, b: 26};
+  const rows = Math.ceil(DOF.length / cols);
+  const svg = d3.select(el).html('').append('svg').attr('width', W).attr('height', rows * (ph + m.t + m.b));
+  DOF.forEach((dof, i) => {
+    const left = (i % cols === 0) ? label : 18;
+    const g = svg.append('g').attr('transform', `translate(${(i % cols) * pw + left},${Math.floor(i / cols) * (ph + m.t + m.b) + m.t})`);
+    const w = pw - left - m.r, sums = keys.map(k => run(S.tr, k).summary[dof]);
+    const x = d3.scaleLinear([0, d3.max(sums, s => s.max) * 1.05 || 1], [0, w]).nice();
+    const y = d3.scaleBand(keys, [0, ph]).padding(.3);
+    g.append('g').attr('class', 'axis gridl').attr('transform', `translate(0,${ph})`).call(d3.axisBottom(x).ticks(4).tickSize(-ph)).select('.domain').remove();
+    g.append('text').attr('class', 'title').attr('x', 0).attr('y', -8).text(`${DOF_LABEL[dof]} |error| (${UNIT(dof) === '°' ? 'deg' : 'mm'})`);
+    if (left === label) g.selectAll('text.pl').data(keys).join('text').attr('class', 'pl').attr('x', -8).attr('y', k => y(k) + y.bandwidth() / 2 + 4)
+      .attr('text-anchor', 'end').style('fill', css('--ink')).style('font-weight', k => k === S.focus ? 600 : 400).text(k => k.length > 34 ? k.slice(0, 33) + '…' : k);
+    keys.forEach((k, j) => {
+      const s = sums[j], cy = y(k) + y.bandwidth() / 2, c = vcol(k);
+      const row = g.append('g').on('mousemove', e => showTip(e, `<b>${k}</b> · ${DOF_LABEL[dof]}<br>median ${fmt(s.median)} · p95 ${fmt(s.p95)} · max ${fmt(s.max)} ${UNIT(dof) === '°' ? '°' : 'mm'}`)).on('mouseleave', hideTip);
+      row.append('rect').attr('x', 0).attr('y', y(k) - 2).attr('width', w).attr('height', y.bandwidth() + 4).attr('fill', 'transparent');
+      row.append('line').attr('x1', x(s.median)).attr('x2', x(s.p95)).attr('y1', cy).attr('y2', cy).attr('stroke', c).attr('stroke-width', 4).attr('stroke-linecap', 'round').attr('opacity', .45);
+      row.append('line').attr('x1', x(s.max)).attr('x2', x(s.max)).attr('y1', cy - 6).attr('y2', cy + 6).attr('stroke', c).attr('stroke-width', 2);
+      row.append('circle').attr('cx', x(s.median)).attr('cy', cy).attr('r', 4.5).attr('fill', c).attr('stroke', css('--bg')).attr('stroke-width', 1.5);
+    });
+  });
+  drawAllTable();
+}
+function drawAllTable() {
+  const stat = S.stat, cols = ['variant', 'mode_used', 'frames_ok', ...DOF];
+  const rows = VARIANTS.map(k => { const r = run(S.tr, k);
+    return {k, variant: k, mode_used: r.mode_used, frames_ok: r.frames_ok, ...Object.fromEntries(DOF.map(d => [d, r.summary[d][stat]]))}; });
+  if (S.sortCol) { const c = S.sortCol, dir = DOF.includes(c) || c === 'frames_ok' ? 1 : 1;
+    rows.sort((a, b) => typeof a[c] === 'number' ? dir * (a[c] - b[c]) : String(a[c]).localeCompare(String(b[c]))); }
+  const colMax = Object.fromEntries(DOF.map(d => [d, d3.max(rows, r => r[d]) || 1]));
+  const head = {variant: 'variant', mode_used: 'mode used', frames_ok: 'frames OK'};
+  let html = '<tr>' + cols.map(c => `<th class="sort${c === S.sortCol ? ' sorted' : ''}${c === 'variant' || c === 'mode_used' ? ' l' : ''}" data-c="${c}">${head[c] || c.replace('_deg', ' °').replace('_mm', ' mm')}${c === S.sortCol ? ' ↑' : ''}</th>`).join('') + '</tr>';
+  rows.forEach(r => {
+    html += `<tr class="click${r.k === S.focus ? ' sel' : ''}" data-k="${r.k}"><td><span class="swl" style="border-color:${MAIN.includes(r.k) || r.k === S.focus ? vcol(r.k) : 'transparent'}"></span> ${r.k}</td>` +
+      `<td class="l muted">${r.mode_used}</td><td>${r.frames_ok}/${N()}</td>` +
+      DOF.map(d => `<td style="background:color-mix(in srgb,var(--c1) ${Math.round(45 * r[d] / colMax[d])}%,transparent)">${fmt(r[d], 2)}</td>`).join('') + '</tr>';
+  });
+  $('#alltable').innerHTML = html;
+  $('#alltable').querySelectorAll('th[data-c]').forEach(th => th.onclick = () => { S.sortCol = S.sortCol === th.dataset.c ? null : th.dataset.c; drawAllTable(); });
+  $('#alltable').querySelectorAll('tr[data-k]').forEach(tr => tr.onclick = () => { S.focus = tr.dataset.k; if (MAIN.includes(S.focus)) S.on.add(S.focus); dataChanged(); });
+}
+
+/* ------------------------------------------------------- side panel (frame) ----------------------------------------------------------- */
+function updateFrameTable() {
+  const t = S.t;
+  let html = '<tr><th class="l">variant</th>' + DOF.map(k => `<th>${k.split('_')[0]}</th>`).join('') + '</tr>';
+  enabled().forEach(k => { const r = run(S.tr, k);
+    html += `<tr class="click${k === S.focus ? ' sel' : ''}" data-k="${k}"><td><span class="swl" style="border-color:${vcol(k)}${dashed(k) ? ';border-top-style:dashed' : ''}"></span> ${k.length > 30 ? k.slice(0, 29) + '…' : k}</td>` +
+      DOF.map(d => `<td>${fmtS(r.err[d][t], d.endsWith('_deg') ? 2 : 1)}</td>`).join('') + '</tr>'; });
+  html += `<tr><td class="muted" colspan="${DOF.length + 1}" style="border:0;font-size:11.5px">deg for flexion, varus, ie; mm for ml, ap, pd</td></tr>`;
+  $('#frametable').innerHTML = html;
+  $('#frametable').querySelectorAll('tr[data-k]').forEach(tr => tr.onclick = () => { S.focus = tr.dataset.k; dataChanged(); });
+}
+function updatePoseUse() {
+  const t = S.t, r = run(S.tr, S.focus), ff = r.first_flexion_deg[t];
+  $('#useTitle').textContent = `Calibration poses used at this frame (${S.focus}${VINFO[S.focus].mode === 'auto' ? ' → ' + r.mode_used : ''})`;
+  let html = '<div class="wbar"><span class="hd">pose</span><span class="hd">weight</span><span class="hd"></span><span class="hd">|Δflexion|</span>';
+  for (let p = 0; p < KP; p++) { const v = r.W[t * KP + p];
+    html += `<span>${D.poses.labels[p].split(',')[0]}</span><div class="track"><div class="fill" style="width:${fin(v) ? 100 * v : 0}%"></div></div>` +
+      `<span>${fmt(v, 2)}</span><span>${fin(ff) ? fmt(Math.abs(ff - POSE_FLEX[p]), 1) + '°' : '–'}</span>`; }
+  $('#poseuse').innerHTML = html + '</div>';
+  const out = fin(ff) && (ff < d3.min(POSE_FLEX) || ff > d3.max(POSE_FLEX));
+  $('#usenote').innerHTML = `First-pass flexion ${fmt(ff, 1)}° (true ${fmt(flexOf(t), 1)}°).` + (out ? ' <b>Outside the calibrated flexions.</b>' : '') +
+    (r.mode_used === 'interp' ? ' Interp weights are the two neighbours\' shares; the frame itself comes from Slerp.' : '');
+}
+
+/* ----------------------------------------------------------------- 3D ----------------------------------------------------------------- */
+const G = {};
+function mat4(p) { const m = new THREE.Matrix4(); m.set(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], 0, 0, 0, 1); return m; }
+function mat4f(a, t) { const o = t * 12; return mat4(Array.from(a.subarray(o, o + 12))); }
+function apply12(a, t, p) { const o = t * 12;
+  return [a[o] * p[0] + a[o + 1] * p[1] + a[o + 2] * p[2] + a[o + 3], a[o + 4] * p[0] + a[o + 5] * p[1] + a[o + 6] * p[2] + a[o + 7],
+          a[o + 8] * p[0] + a[o + 9] * p[1] + a[o + 10] * p[2] + a[o + 11]]; }
+function init3D() {
+  const box = $('#scene');
+  const R = G.renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
+  R.setPixelRatio(Math.min(devicePixelRatio, 2)); box.prepend(R.domElement);
+  const S3 = G.scene = new THREE.Scene();
+  const k0 = new THREE.Vector3(...D.knee0); G.k0 = k0;
+  G.cam = new THREE.PerspectiveCamera(32, 1, 0.01, 20);
+  G.ctl = new THREE.OrbitControls(G.cam, R.domElement); G.ctl.enableDamping = true;
+  setView('lateral');
+  S3.add(new THREE.HemisphereLight(0xffffff, 0x8a8f8c, 0.85));
+  const sun = new THREE.DirectionalLight(0xffffff, 0.65); sun.position.set(k0.x - 0.8, k0.y + 1.5, k0.z + 1.0); S3.add(sun);
+  const nv = D.skin.nv;
+  const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
+  sg.setIndex(new THREE.BufferAttribute(dec(D.skin.faces, Uint32Array), 1));
+  G.skin = new THREE.Mesh(sg, new THREE.MeshStandardMaterial({color: 0xd9a688, transparent: true, opacity: 0.22, depthWrite: false, roughness: 0.85, side: THREE.DoubleSide}));
+  G.skin.renderOrder = 2; G.skin.frustumCulled = false; S3.add(G.skin);
+  const boneM = new THREE.MeshStandardMaterial({color: 0xefe6d2, roughness: 0.6});
+  G.bones = D.bones.map(b => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(dec(b.pos, Float32Array), 3));
+    g.setIndex(new THREE.BufferAttribute(dec(b.faces, Uint32Array), 1)); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, boneM); m.matrixAutoUpdate = false; S3.add(m); return {b, m, g}; });
+  const tib = G.bones.find(x => x.b.seg === 'TIBIA');
+  const ghostMat = v => new THREE.MeshStandardMaterial({color: css(v), transparent: true, opacity: 0.45, depthWrite: false, emissive: css(v), emissiveIntensity: 0.25});
+  G.ghost = new THREE.Mesh(tib.g, ghostMat('--ghost')); G.base = new THREE.Mesh(tib.g, ghostMat('--base'));
+  [G.ghost, G.base].forEach(m => { m.matrixAutoUpdate = false; m.renderOrder = 1; S3.add(m); });
+  G.axes = ['F', 'T', 'E'].map(() => { const a = new THREE.AxesHelper(0.09); a.matrixAutoUpdate = false; S3.add(a); return a; });
+  const sph = new THREE.SphereGeometry(0.0065, 18, 12), tm = new THREE.MeshStandardMaterial({color: css('--ink2'), roughness: 0.5});
+  G.tat = d3.range(K).map(() => { const m = new THREE.Mesh(sph, tm); m.renderOrder = 3; S3.add(m); return m; });
+  G.lines = ['--motion', '--resid'].map(v => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(K * 6), 3));
+    const l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({color: css(v), transparent: true, opacity: .95, depthTest: false})); l.renderOrder = 4; l.frustumCulled = false; S3.add(l); return l; });
+  G.ends = ['--motion', '--resid'].map(v => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(K * 3), 3));
+    const p = new THREE.Points(g, new THREE.PointsMaterial({color: css(v), size: 5, sizeAttenuation: false, depthTest: false})); p.renderOrder = 4; p.frustumCulled = false; S3.add(p); return p; });
+  new ResizeObserver(resize3D).observe(box); resize3D();
+  box.querySelectorAll('[data-view]').forEach(b => b.onclick = () => setView(b.dataset.view));
+  $('#load').remove();
+  (function loop() { requestAnimationFrame(loop); G.ctl.update(); R.render(S3, G.cam); })();
+}
+function setView(v) {
+  const k0 = G.k0, side = D.side === 'right' ? -1 : 1;   // SKEL world: x = subject left, z = forward, y = up
+  const off = {front: [0.1 * side, 0.25, 1.6], lateral: [1.55 * side, 0.25, 0.45], medial: [-1.55 * side, 0.25, 0.45]}[v];
+  G.cam.position.set(k0.x + off[0], k0.y + off[1], k0.z + off[2]);
+  G.ctl.target.copy(k0).add(new THREE.Vector3(0, 0.05, 0.1)); G.cam.lookAt(G.ctl.target);
+}
+function resize3D() { const b = $('#scene'); G.renderer.setSize(b.clientWidth, b.clientHeight, false); G.cam.aspect = b.clientWidth / b.clientHeight; G.cam.updateProjectionMatrix(); }
+function exaggerated(Ttrue, Test, k) {
+  const E = new THREE.Matrix4().copy(Ttrue).invert().multiply(Test);
+  const pos = new THREE.Vector3(), q = new THREE.Quaternion(), scl = new THREE.Vector3(); E.decompose(pos, q, scl);
+  if (q.w < 0) { q.x = -q.x; q.y = -q.y; q.z = -q.z; q.w = -q.w; }
+  const angle = 2 * Math.acos(Math.min(1, q.w)), s = Math.sqrt(Math.max(0, 1 - q.w * q.w));
+  const qk = new THREE.Quaternion(); if (angle > 1e-9 && s > 1e-12) qk.setFromAxisAngle(new THREE.Vector3(q.x / s, q.y / s, q.z / s), angle * k);
+  return new THREE.Matrix4().copy(Ttrue).multiply(new THREE.Matrix4().compose(pos.multiplyScalar(k), qk, new THREE.Vector3(1, 1, 1)));
+}
+function update3D() {
+  if (!G.renderer) return;
+  const t = S.t, td = trData(S.tr), tr = TR(), r = run(S.tr, S.focus), rb = run(S.tr, BASE), nv = D.skin.nv, k = S.mag;
+  const pa = G.skin.geometry.attributes.position; pa.array.set(td.skin.subarray(t * nv * 3, (t + 1) * nv * 3)); pa.needsUpdate = true;
+  G.skin.geometry.computeVertexNormals(); G.skin.visible = $('#tSkin').checked;
+  G.bones.forEach(x => { const f = tr.bone_frames[String(x.b.label)]; if (f) x.m.matrix.copy(mat4(f[t])); });
+  const BF = mat4(tr.truth.B_F[t]), Tt = mat4(tr.truth.T_FT[t]);
+  [[G.ghost, r, '#tGhost'], [G.base, rb, '#tBase']].forEach(([mesh, rr, box]) => { const Te = mat4f(rr.Tm, t), ok = Te.elements.every(Number.isFinite);
+    mesh.visible = ok && $(box).checked && !(mesh === G.base && S.focus === BASE); if (ok) mesh.matrix.copy(BF).multiply(exaggerated(Tt, Te, k)); });
+  const Te = mat4f(r.Tm, t), ok = Te.elements.every(Number.isFinite), showAxes = $('#tAxes').checked;
+  G.axes[0].matrix.copy(BF); G.axes[1].matrix.copy(mat4(tr.truth.B_T[t])); if (ok) G.axes[2].matrix.copy(BF).multiply(exaggerated(Tt, Te, k));
+  G.axes.forEach((a, i) => a.visible = showAxes && (i < 2 || ok));
+  const lm = G.lines[0].geometry.attributes.position.array, lr = G.lines[1].geometry.attributes.position.array;
+  const em = G.ends[0].geometry.attributes.position.array, er = G.ends[1].geometry.attributes.position.array;
+  for (let j = 0; j < K; j++) {
+    const o = (t * K + j) * 3, Q = [td.Q[o], td.Q[o + 1], td.Q[o + 2]], seen = Q.every(Number.isFinite);
+    G.tat[j].visible = seen;
+    if (!seen) { const c = [G.k0.x, G.k0.y, G.k0.z]; [lm, lr].forEach(a => { a.set(c, j * 6); a.set(c, j * 6 + 3); }); [em, er].forEach(a => a.set(c, j * 3)); continue; }
+    G.tat[j].position.set(...Q);
+    const P0 = tr.P0[j], X = D.tattoos.seg[j] === 'FEMUR' ? r.XF : r.XT;
+    const tgt = [[td.GP0[o], td.GP0[o + 1], td.GP0[o + 2]], fin(X[t * 12]) ? apply12(X, t, P0) : Q];
+    [[lm, em], [lr, er]].forEach(([la, ea], s) => { const e = Q.map((q, i) => q + k * (tgt[s][i] - q));
+      la.set([...Q, ...e], j * 6); ea.set(e, j * 3); });
+  }
+  G.lines.forEach((l, i) => { l.geometry.attributes.position.needsUpdate = true; l.visible = [$('#tMotion'), $('#tResid')][i].checked; });
+  G.ends.forEach((p, i) => { p.geometry.attributes.position.needsUpdate = true; p.visible = G.lines[i].visible; });
+  $('#ovtl').innerHTML = `<b>${S.focus}</b> · ${tr.name}<br>knee pose error: ${fmt(r.rot_err_deg[t])}° rotation, ${fmt(r.trans_err_mm[t], 1)} mm translation` +
+    (S.focus !== BASE ? `<br><span class="muted">single pose: ${fmt(rb.rot_err_deg[t])}°, ${fmt(rb.trans_err_mm[t], 1)} mm</span>` : '') +
+    (k > 1 ? `<br><b style="color:var(--v-res)">not true size: ghost tibias and lines exaggerated ×${k}</b>` : '<br>true size');
+}
+function legend3D() {
+  $('#legend3d').innerHTML = `<span><span class="sw" style="background:${css('--ghost')}"></span> focus variant's tibia</span>` +
+    `<span><span class="sw" style="background:${css('--base')}"></span> single-pose tibia</span>` +
+    `<span><span class="sw" style="background:${css('--ink2')};border-radius:50%"></span> tattoo</span>`;
+}
+
+/* ---------------------------------------------------------------- tours --------------------------------------------------------------- */
+function argmax(n, f) { let best = -1, bv = -Infinity; for (let i = 0; i < n; i++) { const v = f(i); if (Number.isFinite(v) && v > bv) { bv = v; best = i; } } return [best, bv]; }
+function buildTours() {
+  const cards = [], has = k => VARIANTS.includes(k), find = s => D.trials.findIndex(x => x.key.includes(s));
+  const iEx = D.trials.findIndex(x => x.key.includes('exam') && !x.key.includes('fixed_hip')), iFix = find('fixed_hip'), iHold = find('circular');
+  const n = i => D.trials[i].n, fl = (i, t) => fmt(D.trials[i].truth.dof.flexion_deg[t], 0);
+  const IN = 'interp(flexion)', NE = 'nearest(flexion)';
+  if (iEx >= 0 && has(IN)) {
+    const a = run(iEx, BASE), b = run(iEx, IN), [t, v] = argmax(n(iEx), t => a.trans_err_mm[t] - b.trans_err_mm[t]);
+    if (t >= 0 && v > 0) cards.push({title: 'One pose is not enough', text: `Exam with the hip as in the holds, ${tSec(t).toFixed(1)} s, flexion ${fl(iEx, t)}°: the single
+      pose puts the tibia ${fmt(a.trans_err_mm[t], 1)} mm and ${fmt(a.rot_err_deg[t], 1)}° off. Interp between the calibration poses: ${fmt(b.trans_err_mm[t], 1)} mm,
+      ${fmt(b.rot_err_deg[t], 1)}°${b.trans_err_mm[t] < 0.1 ? ': here the exam is still and unpressed at a calibrated flexion, exactly as in that hold' : ''}.
+      The orange lines show what the focus variant still leaves unexplained.`, go: {tr: iEx, focus: IN, t, on: [BASE, IN]}});
+  }
+  if (iEx >= 0 && has(NE)) {
+    const r = run(iEx, NE), am = t => d3.maxIndex(d3.range(KP), p => r.W[t * KP + p]);
+    const [t, v] = argmax(n(iEx), t => t > 0 && am(t) !== am(t - 1) ? Math.abs(r.trans_err_mm[t] - r.trans_err_mm[t - 1]) : NaN);
+    if (t >= 0) cards.push({title: 'Nearest jumps between poses', text: `At ${tSec(t).toFixed(1)} s the nearest pose switches from ${POSE_SHORT[am(t - 1)]} to
+      ${POSE_SHORT[am(t)]}, and the knee translation error jumps by ${fmt(v, 1)} mm in one frame. Weighted and interp blend instead.`,
+      go: {tr: iEx, focus: NE, t, on: [BASE, NE, 'weighted(flexion, gaussian 20)', IN]}});
+  }
+  if (iFix >= 0 && has(IN)) {
+    const a = run(iFix, BASE), b = run(iFix, IN), [t, v] = argmax(n(iFix), t => b.trans_err_mm[t] - a.trans_err_mm[t]);
+    if (t >= 0 && v > 0) cards.push({title: 'When the hip moves differently', text: `Exam with the hip still, ${tSec(t).toFixed(1)} s, flexion ${fl(iFix, t)}°:
+      interp is ${fmt(v, 1)} mm <i>worse</i> than the single pose (${fmt(b.trans_err_mm[t], 1)} vs ${fmt(a.trans_err_mm[t], 1)} mm). The holds flexed the hip,
+      so their bone frames fit another slide; the knee pose cannot tell.`, go: {tr: iFix, focus: IN, t, on: [BASE, 'avg', IN]}});
+  }
+  if (iHold >= 0 && has(IN)) {
+    const ph = D.trials[iHold].phases.find(p => p.name.startsWith('hold at 60')) || D.trials[iHold].phases.find(p => p.shade && p.start > 0);
+    if (ph) { const t = Math.floor((ph.start + ph.end) / 2), a = run(iHold, BASE), b = run(iHold, IN);
+      cards.push({title: 'Exact where it was calibrated', text: `The holds evaluated on themselves (a check): in the ${ph.name.replace('hold at ', '')}° hold the single pose is
+        ${fmt(a.trans_err_mm[t], 1)} mm off, interp ${fmt(b.trans_err_mm[t], 2)} mm. Between the holds interp has to guess.`,
+        go: {tr: iHold, focus: IN, t, on: [BASE, IN]}}); }
+  }
+  if (iEx >= 0 && has('avg')) {
+    const r = run(iEx, 'avg');
+    cards.push({title: 'The average fits no pose', text: `avg uses one bone frame, the mean of all four, for every frame. With the leg straight
+      (0 s) it is ${fmt(r.trans_err_mm[0], 1)} mm off, where the single pose was calibrated and is exact.`, go: {tr: iEx, focus: 'avg', t: 0, on: [BASE, 'avg', IN]}});
+  }
+  d3.select('#tours').selectAll('div').data(cards).join('div').attr('class', 'tour')
+    .html(c => `<b>${c.title}</b><p>${c.text}</p><button>Show me</button>`)
+    .select('button').on('click', (e, c) => { S.tr = c.go.tr; S.focus = c.go.focus; S.on = new Set(c.go.on.filter(k => MAIN.includes(k))); S.t = c.go.t;
+      dataChanged(); $('#scene').scrollIntoView({behavior: 'smooth', block: 'center'}); });
+}
+
+/* --------------------------------------------------------------- updates -------------------------------------------------------------- */
+function dataChanged() {
+  cursors.length = 0; refreshControls();
+  drawContext(); drawStrips(); drawErrors(); drawSlide(); drawPoseTables(); drawSummary();
+  frameChanged();
+}
+function frameChanged() {
+  $('#frame').value = S.t;
+  $('#readout').innerHTML = phaseLine(S.t);
+  moveCursors(); updateFrameTable(); updatePoseUse(); update3D(); writeHash();
+}
+let resizeTimer = null;
+addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(dataChanged, 160); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { legend3D(); dataChanged(); });
+
+$('#footer').innerHTML = ['<b>What this is.</b> A test bench: SKEL skinning plus an STA field with ASSUMED amplitudes; the bone frames of the calibration poses come from the truth (oracle, TRACKING-ONLY); tattoos = skin vertices outside the knee band. Not evidence about real tissue.',
+  ...D.notes, 'Made by calibrated_kabsch/scripts/make_multi_pose_viewer.py (report/multi_pose_viewer.py). Details: docs/MULTI_POSE_CALIBRATION.md.'].map(s => `<p>${s}</p>`).join('');
+buildControls();
+try { init3D(); legend3D(); } catch (err) { $('#load').textContent = '3D view unavailable: ' + err.message; }
+buildTours();
+dataChanged();
+</script>
+</body>
+</html>

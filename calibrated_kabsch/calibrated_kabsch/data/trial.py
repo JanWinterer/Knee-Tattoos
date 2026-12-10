@@ -45,6 +45,8 @@ class Trial:
     landmarks: dict | None = None  # not used yet
     times: dict[int, float] | None = None  # seconds per frame; frame / fps if not given
     extras: dict = field(default_factory=dict)  # source-specific details, saved in trial.json
+    # multi-pose calibration: one list of still frames per calibration pose (None: not set up for it)
+    calib_poses: list[list[int]] | None = None
 
     @property
     def frames(self) -> list[int]:
@@ -74,7 +76,8 @@ def save(trial: Trial, folder: str | Path) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     meta = {'format_version': FORMAT_VERSION, 'name': trial.name, 'side': trial.side, 'fps': trial.fps,
             'source': trial.source, 'notes': trial.notes, 'calib_frames': [int(f) for f in trial.calib_frames],
-            'has_truth': trial.truth is not None, 'landmarks': trial.landmarks, 'extras': trial.extras}
+            'has_truth': trial.truth is not None, 'landmarks': trial.landmarks, 'extras': trial.extras,
+            'calib_poses': [[int(f) for f in frames] for frames in trial.calib_poses] if trial.calib_poses else None}
     (folder / 'trial.json').write_text(json.dumps(meta, indent=1) + '\n')
     io.write_markers(folder / 'markers_camera.csv', trial.markers, trial.fps, times=trial.times, decimals=9)
     io.write_segment_map(folder / 'segment_map.csv', trial.segment_map)
@@ -116,4 +119,4 @@ def load(folder: str | Path) -> Trial:
     return Trial(name=meta['name'], markers=markers, segment_map=io.read_segment_map(folder / 'segment_map.csv'),
                  side=meta['side'], fps=meta['fps'], source=meta['source'], notes=meta['notes'],
                  calib_frames=meta['calib_frames'], calib_snapshot=snap, truth=truth, landmarks=meta.get('landmarks'),
-                 times=times, extras=meta.get('extras', {}))
+                 times=times, extras=meta.get('extras', {}), calib_poses=meta.get('calib_poses'))

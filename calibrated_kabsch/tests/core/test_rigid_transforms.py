@@ -1,5 +1,6 @@
-"""Tests for rigid_transforms: Kabsch recovers a known pose, inverses, mirrored input, mean_pose."""
+"""Tests for rigid_transforms: Kabsch recovers a known pose, inverses, mirrored input, mean_pose, interpolate_pose."""
 import numpy as np
+import pytest
 from scipy.spatial.transform import Rotation
 
 from calibrated_kabsch.core import rigid_transforms as rt
@@ -57,3 +58,34 @@ def test_rot_error_deg():
 def test_mean_pose_identical(rng):
     T = random_T(rng)
     assert np.allclose(rt.mean_pose(np.stack([T, T, T])), T, atol=1e-12)
+
+
+def test_mean_pose_weights(rng):
+    T, U = random_T(rng), random_T(rng)
+    assert np.allclose(rt.mean_pose(np.stack([T, U]), np.array([1.0, 0.0])), T, atol=1e-12)
+    halfway = rt.mean_pose(np.stack([T, U]))
+    assert np.isclose(rt.rot_error_deg(halfway[:3, :3], T[:3, :3]), rt.rot_error_deg(halfway[:3, :3], U[:3, :3]),
+                      atol=1e-6)
+
+
+def test_interpolate_pose_endpoints_and_midpoint(rng):
+    T, U = random_T(rng), random_T(rng)
+    np.testing.assert_allclose(rt.interpolate_pose(T, U, 0.0), T, atol=1e-12)
+    np.testing.assert_allclose(rt.interpolate_pose(T, U, 1.0), U, atol=1e-12)
+    middle = rt.interpolate_pose(T, U, 0.5)
+    angle_deg = rt.rot_error_deg(T[:3, :3], U[:3, :3])
+    assert np.isclose(rt.rot_error_deg(T[:3, :3], middle[:3, :3]), angle_deg / 2, atol=1e-9)
+    assert np.isclose(rt.rot_error_deg(middle[:3, :3], U[:3, :3]), angle_deg / 2, atol=1e-9)
+    np.testing.assert_allclose(middle[:3, 3], (T[:3, 3] + U[:3, 3]) / 2, atol=1e-12)
+
+
+def test_interpolate_pose_turns_at_constant_speed():
+    start = np.eye(4)
+    end = rt.make_T(Rotation.from_rotvec([0, 0, np.radians(60)]).as_matrix())
+    for fraction in (0.1, 0.25, 0.7):
+        assert np.isclose(rt.rot_error_deg(np.eye(3), rt.interpolate_pose(start, end, fraction)[:3, :3]), 60 * fraction)
+
+
+def test_interpolate_pose_refuses_extrapolation():
+    with pytest.raises(ValueError, match='between 0 and 1'):
+        rt.interpolate_pose(np.eye(4), np.eye(4), 1.5)

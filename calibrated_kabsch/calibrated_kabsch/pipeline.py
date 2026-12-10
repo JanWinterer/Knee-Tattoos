@@ -6,6 +6,14 @@ splits the error into an estimation part (the method) and a tracking part (the c
 
 clean_points chooses which true positions that second estimate uses: 'seen' takes only the tattoos the
 tracker reported in each frame, 'all' takes every tattoo.
+
+Calibrations (CALIBRATIONS, chosen by RunConfig.calibration):
+    oracle             one pose: the median over trial.calib_frames, B0 from the true bone frames
+    multi_pose_oracle  one pose per entry of trial.calib_poses, B_k from the true bone frames, combined as
+                       RunConfig.multi_pose says (core/calibration/multi_pose/)
+
+run(..., calibration_trial=other) calibrates on another trial (same tattoo ids and coordinates, for example
+calibration holds recorded before the exam) and evaluates on this one.
 """
 from __future__ import annotations
 
@@ -20,6 +28,7 @@ import pandas as pd
 
 from calibrated_kabsch.core.calibration import Calibration, calibrate_oracle, median_snapshot
 from calibrated_kabsch.core.calibration import save as save_calibration
+from calibrated_kabsch.core.calibration.multi_pose import MultiPoseCalibration, MultiPoseConfig, calibrate_multi_pose
 from calibrated_kabsch.core.estimate import EstimatorConfig, PoseResult, estimate_frame, results_table, T_from_df
 from calibrated_kabsch.data.trial import Trial
 from calibrated_kabsch.evaluation import metrics
@@ -36,7 +45,32 @@ def oracle_from_trial(trial: Trial, points: dict, snapshot: dict | None = None) 
     return calibrate_oracle(snap, trial.segment_map, trial.truth.B_F[f0], trial.truth.B_T[f0], trial.side, f0)
 
 
-CALIBRATIONS = {'oracle': oracle_from_trial}
+def multi_pose_oracle_from_trial(trial: Trial, points: dict, config: RunConfig) -> MultiPoseCalibration:
+    """One calibration pose per entry of trial.calib_poses: the median over its frames, and the true bone
+    frames at its first frame. The pose fits use the run's robust settings."""
+    if trial.truth is None:
+        raise ValueError(f'multi-pose oracle calibration needs truth; trial {trial.name!r} has none')
+    if not trial.calib_poses:
+        raise ValueError(f'multi-pose calibration needs trial.calib_poses (frames of each calibration pose); '
+                         f'trial {trial.name!r} has none')
+    snapshots = [median_snapshot(points, frames) for frames in trial.calib_poses]
+    bone_frames = [{'FEMUR': trial.truth.B_F[frames[0]], 'TIBIA': trial.truth.B_T[frames[0]]}
+                   for frames in trial.calib_poses]
+    knee_deg = trial.truth.knee_deg
+    labels = [(f'{float(knee_deg[frames[0]]):.0f} deg, ' if knee_deg is not None else '') +
+              f'frames {frames[0]}-{frames[-1]}' for frames in trial.calib_poses]
+    estimator = config.estimator
+    return calibrate_multi_pose(snapshots, bone_frames, trial.segment_map, trial.side, config.multi_pose,
+                                pose_frames=trial.calib_poses, labels=labels, frame_source='oracle',
+                                robust=estimator.robust, min_markers=estimator.min_markers,
+                                min_spread_m=estimator.min_spread_m)
+
+
+# name -> function(trial, points, snapshot, run config) -> Calibration
+CALIBRATIONS = {
+    'oracle': lambda trial, points, snapshot, config: oracle_from_trial(trial, points, snapshot),
+    'multi_pose_oracle': lambda trial, points, snapshot, config: multi_pose_oracle_from_trial(trial, points, config),
+}
 
 
 @dataclass(frozen=True)
@@ -44,6 +78,7 @@ class RunConfig:
     calibration: str = 'oracle'
     estimator: EstimatorConfig = field(default_factory=EstimatorConfig)
     clean_points: str = 'seen'
+    multi_pose: MultiPoseConfig = field(default_factory=MultiPoseConfig)  # used by 'multi_pose_oracle' only
 
 
 @dataclass
@@ -82,22 +117,26 @@ def _estimate(points: dict, trial: Trial, calib: Calibration, config: EstimatorC
     return df, results
 
 
-def run(trial: Trial, config: RunConfig = RunConfig()) -> RunResult:
+def run(trial: Trial, config: RunConfig = RunConfig(), calibration_trial: Trial | None = None) -> RunResult:
+    """Calibrate (on calibration_trial if given, else on trial), estimate every frame of trial, and score it."""
+    source = calibration_trial if calibration_trial is not None else trial
+    if source.side != trial.side:
+        raise ValueError(f'calibration trial {source.name!r} is a {source.side} knee, trial {trial.name!r} a {trial.side} one')
     calibrate = CALIBRATIONS[config.calibration]
-    calib = calibrate(trial, trial.markers, trial.calib_snapshot)  # calibrate on the tracked points
+    calib = calibrate(source, source.markers, source.calib_snapshot, config)  # calibrate on the tracked points
     est, results = _estimate(trial.markers, trial, calib, config.estimator)
-    res = RunResult(trial=trial, config=config, calib=calib, estimates=est, results=results,
-                    label=trial.label(calib.label))
+    label = trial.label(calib.label) + (f' · calibrated on {source.name}' if source is not trial else '')
+    res = RunResult(trial=trial, config=config, calib=calib, estimates=est, results=results, label=label)
     t = trial.truth
     if t is None:
         return res
     T_true = t.T_FT[trial.frames]  # true pose of each estimated frame
-    if t.points is None:
+    if t.points is None or source.truth is None or source.truth.points is None:
         res.errors = {'total': metrics.pose_errors(T_from_df(est), T_true, trial.side)}
         return res
     clean = clean_points(trial, config.clean_points)
     # same calibration and estimate again, on the true tattoo positions, to split the error
-    calib_clean = calibrate(trial, clean, None)
+    calib_clean = calibrate(source, clean_points(source, config.clean_points), None, config)
     res.estimates_clean, _ = _estimate(clean, trial, calib_clean, config.estimator)
     res.errors = metrics.split_errors(T_from_df(res.estimates_clean), T_from_df(est), T_true, trial.side)
     res.marker_err_mm = metrics.marker_errors(trial.markers, t.points, trial.frames)
@@ -121,7 +160,10 @@ def write(result: RunResult, folder: str | Path, trial_folder: str | Path | None
     meta = {'trial': result.trial.name, 'trial_folder': str(trial_folder) if trial_folder else None,
             'created': datetime.now().astimezone().isoformat(timespec='seconds'), 'git_commit': _git_commit(),
             'label': result.label,
-            'calibration': {'method': c.method, 'frame_source': c.frame_source, 'calib_frame': c.calib_frame},
+            'calibration': {'method': c.method, 'frame_source': c.frame_source, 'calib_frame': c.calib_frame,
+                            **({'mode': c.mode_name, 'poses': list(c.poses.labels),
+                                'leave_one_out': {name: score.to_dict() for name, score in c.loo_scores.items()}}
+                               if isinstance(c, MultiPoseCalibration) else {})},
             'config': asdict(result.config),
             'status': result.estimates['status'].value_counts().to_dict()}
     (folder / 'run.json').write_text(json.dumps(meta, indent=1) + '\n')

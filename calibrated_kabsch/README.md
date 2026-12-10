@@ -30,6 +30,32 @@ The bone frames B0 currently come from the simulation's ground truth (the "oracl
 only measures how well the tattoos are tracked, so every such result is labelled TRACKING-ONLY. A real
 calibration from pointer touches on the bone is planned but not built yet.
 
+## Multi-pose calibration (optional)
+
+`core/calibration/multi_pose/` records the bone frames at several still poses (for example holds at
+0/30/60/90 deg) instead of one. Each pose k gives its own B0_k = inv(M_k) @ B_k; their spread is the
+cluster sliding over the bone, which no residual can show. During tracking, a first pass with the average
+B0 gives a knee pose. A second pass then uses the B0 the chosen mode gives for that pose:
+
+- `reference`: one pose, the single-pose baseline
+- `avg`
+- `nearest`
+- `weighted`: kernel over a distance
+- `interp`: over flexion
+- `auto`: picked from leave-one-pose-out scores
+
+There are four distances between knee poses (flexion, rotation angle, shank-tattoo displacement in mm,
+weighted clinical values). Every part is one file, and the registries in `config.py` turn names into
+objects. The bone frames come from the truth, so results are TRACKING-ONLY. The method, the results on
+synthetic data and their limits are in `docs/MULTI_POSE_CALIBRATION.md`.
+
+```
+python -m calibrated_kabsch run --trial <exam> --calibration multi_pose_oracle --calibration-trial <holds> \
+    --multi-pose-mode interp
+.venv/bin/python calibrated_kabsch/scripts/compare_multi_pose.py    # every variant, holds -> exam trials
+.venv/bin/python calibrated_kabsch/scripts/make_multi_pose_viewer.py # interactive page of the same comparison
+```
+
 ## Setup and tests
 
 ```
@@ -122,6 +148,7 @@ calibrated_kabsch/
       segment_fit.py         fit one segment, or report why it can't
       robust/                optional outlier gates and soft weights inside the segment fit
       calibration/           P0 and B0, one file per calibration method
+        multi_pose/            B0 per calibration pose: modes, distances, kernels, selectors
       estimate.py            one frame: fit both segments, then the knee pose
     data/                  turning each data source into a Trial; file formats
     sim/                   synthetic data with known truth (incl. the 6-DOF generator: motion_table,
@@ -200,7 +227,10 @@ those too:
 - A different fitting method (e.g. robust weights): add it to `FITTERS` in `core/segment_fit.py`, then
   choose it with `--fitter`.
 - A real calibration: a new file in `core/calibration/`, registered in `CALIBRATIONS` in `pipeline.py`.
-- A calibration that changes with flexion: a `Calibration` whose `reference()` uses the flexion. The
-  estimator stays the same.
+- A calibration that changes with the knee pose: a `Calibration` with `depends_on_pose = True` whose
+  `reference(seg, knee_pose)` uses the pose (see `core/calibration/multi_pose/`). The estimator then does
+  its second pass.
+- A multi-pose mode, distance, kernel or selector: one file in its folder under
+  `core/calibration/multi_pose/` and one registry entry in its `config.py`.
 - A new data source (e.g. a phantom): a module in `data/` that returns a `Trial`, plus a script.
 - A new figure: `report/`.

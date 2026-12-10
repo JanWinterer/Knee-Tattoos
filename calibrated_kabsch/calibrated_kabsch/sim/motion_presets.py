@@ -7,6 +7,9 @@
     screw_home  flexion 0 -> 90 -> 0 with internal rotation coupled to the first 20 deg of flexion, so the
                 tibia rotates externally in the last 20 deg of extension
     random      smooth random curves for all nine angles and shifts, within amplitude limits, from a seed
+    calibration_holds  still holds at 0, 30, 60 and 90 deg flexion joined by smooth moves, hip flexing by half
+                the knee flexion as in exam: the calibration poses of a multi-pose calibration
+                (core/calibration/multi_pose/); calibration_hold_frames gives each hold's frames
 
 ASSUMED: every amplitude in this file (stress sizes, the screw-home rotation, the random limits) is a
 choice made for testing the estimator, not a measured value. The exam stress sizes for rotation and
@@ -46,6 +49,11 @@ EXAM_PHASES = [  # (name, duration in s, flexion at start in deg, flexion at end
     ('hold', 0.5, 0.0, 0.0, None),
 ]
 EXAM_HIP_PER_KNEE = 0.5  # heel slide: the hip flexes by half the knee flexion, as in scenario.leg_poses
+
+# Calibration holds (plan choice C2 of docs/MULTI_POSE_CALIBRATION.md): ASSUMED test settings.
+CALIBRATION_HOLD_FLEXIONS_DEG = (0.0, 30.0, 60.0, 90.0)
+CALIBRATION_HOLD_S = 1.0  # duration of each still hold
+CALIBRATION_MOVE_S = 1.5  # duration of each move between holds
 
 # ASSUMED screw-home size: internal rotation reached after the first 20 deg of flexion.
 SCREW_HOME_DEG = 5.0
@@ -142,6 +150,81 @@ def exam(fps: float = 10.0, hip_per_knee: float = EXAM_HIP_PER_KNEE) -> pd.DataF
     return validate_motion_table(table)
 
 
+def calibration_hold_phases(flexions_deg=CALIBRATION_HOLD_FLEXIONS_DEG, hold_s: float = CALIBRATION_HOLD_S,
+                            move_s: float = CALIBRATION_MOVE_S) -> list[tuple]:
+    """Phases of the calibration holds: hold, move, hold, ..., hold.
+
+    Args:
+        flexions_deg: flexion of each hold, deg, in the order they are visited; the first must be 0.
+        hold_s, move_s: durations of each hold and each move, s.
+
+    Returns:
+        List of (name, duration in s, flexion at start in deg, flexion at end in deg, hold index or None).
+    """
+    flexions_deg = [float(value) for value in flexions_deg]
+    if not flexions_deg:
+        raise ValueError('calibration holds need at least one flexion')
+    if flexions_deg[0] != 0.0:
+        raise ValueError(f'the first calibration hold must be at 0 deg (row 0 is the reference pose of every '
+                         f'motion table), got {flexions_deg[0]:g} deg')
+    if hold_s <= 0 or move_s <= 0:
+        raise ValueError(f'hold and move durations must be above 0 s, got {hold_s} and {move_s}')
+    phases = []
+    for index, flexion in enumerate(flexions_deg):
+        if index > 0:
+            previous = flexions_deg[index - 1]
+            phases.append((f'move {previous:g} -> {flexion:g}', move_s, previous, flexion, None))
+        phases.append((f'hold at {flexion:g}', hold_s, flexion, flexion, index))
+    return phases
+
+
+def _phase_frame_counts(phases: list[tuple], fps: float) -> list[int]:
+    return [int(round(duration_s * fps)) for _name, duration_s, *_rest in phases]
+
+
+def calibration_holds(fps: float = 10.0, hip_per_knee: float = EXAM_HIP_PER_KNEE,
+                      flexions_deg=CALIBRATION_HOLD_FLEXIONS_DEG, hold_s: float = CALIBRATION_HOLD_S,
+                      move_s: float = CALIBRATION_MOVE_S) -> pd.DataFrame:
+    """Still holds at each flexion of flexions_deg, joined by smooth moves; no stress, no hand press.
+
+    Frame 0 is the extended rest pose when flexions_deg starts at 0, as in every other preset, so a trial
+    made from this motion shares its world coordinates and tattoo sites with the exam.
+
+    Args:
+        fps: frames per second.
+        hip_per_knee: hip flexion per degree of knee flexion; 0.5 as in exam (heel slide), 0 keeps the hip still.
+        flexions_deg, hold_s, move_s: see calibration_hold_phases.
+
+    Returns:
+        The validated motion table. calibration_hold_frames(...) with the same arguments gives the frames of
+        each hold.
+    """
+    phases = calibration_hold_phases(flexions_deg, hold_s, move_s)
+    flexion_parts = []
+    for (_name, duration_s, flexion_start, flexion_end, _hold), n_phase_frames in zip(phases,
+                                                                                      _phase_frame_counts(phases, fps)):
+        progress = np.arange(n_phase_frames) / (duration_s * fps)  # 0 at the first frame of the phase
+        flexion_parts.append(cosine_ease(flexion_start, flexion_end, progress))
+    flexion_deg = np.concatenate(flexion_parts)
+    table = empty_table(len(flexion_deg))
+    table['flexion_deg'] = flexion_deg
+    table['hip_flex_deg'] = hip_per_knee * flexion_deg
+    return validate_motion_table(table)
+
+
+def calibration_hold_frames(fps: float = 10.0, flexions_deg=CALIBRATION_HOLD_FLEXIONS_DEG,
+                            hold_s: float = CALIBRATION_HOLD_S, move_s: float = CALIBRATION_MOVE_S) -> list[list[int]]:
+    """Frames of each hold of calibration_holds(fps, ..., flexions_deg, hold_s, move_s), in hold order:
+    the Trial.calib_poses of a trial made from that motion."""
+    phases = calibration_hold_phases(flexions_deg, hold_s, move_s)
+    groups, first = [], 0
+    for (_name, _duration, _start, _end, hold), n_phase_frames in zip(phases, _phase_frame_counts(phases, fps)):
+        if hold is not None:
+            groups.append(list(range(first, first + n_phase_frames)))
+        first += n_phase_frames
+    return groups
+
+
 def screw_home(n_frames: int = 61, max_flexion_deg: float = 90.0) -> pd.DataFrame:
     """Flexion 0 -> max -> 0 with an ASSUMED screw-home rotation.
 
@@ -214,7 +297,8 @@ def random_motion(seed: int = 0, n_frames: int = 60, limits: dict | None = None)
     return validate_motion_table(table)
 
 
-PRESETS = {'knee_bend': knee_bend, 'exam': exam, 'screw_home': screw_home, 'random': random_motion}
+PRESETS = {'knee_bend': knee_bend, 'exam': exam, 'screw_home': screw_home, 'random': random_motion,
+           'calibration_holds': calibration_holds}
 
 
 def make_preset(name: str, seed: int = 0) -> pd.DataFrame:
