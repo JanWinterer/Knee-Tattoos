@@ -17,6 +17,7 @@ held_out:
              With 2 poses nothing can be held out and every score is empty.
     'all'    every pose (needs at least 2); end poses then test extrapolation.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -39,14 +40,19 @@ class LeaveOneOutScore:
     n_predicted: number of held-out poses the mode gave a frame for.
     per_pose: ((pose index, rotation deg, translation mm), ...) per predicted pose, mean over both segments.
     """
+
     rotation_deg: float
     translation_mm: float
     n_predicted: int
     per_pose: tuple = ()
 
     def to_dict(self) -> dict:
-        return {'rotation_deg': self.rotation_deg, 'translation_mm': self.translation_mm,
-                'n_predicted': self.n_predicted, 'per_pose': [list(row) for row in self.per_pose]}
+        return {
+            'rotation_deg': self.rotation_deg,
+            'translation_mm': self.translation_mm,
+            'n_predicted': self.n_predicted,
+            'per_pose': [list(row) for row in self.per_pose],
+        }
 
 
 def held_out_positions(poses: CalibrationPoses, held_out: str) -> list[int]:
@@ -77,14 +83,16 @@ def leave_one_out_scores(poses: CalibrationPoses, modes: dict, held_out: str = '
                 rotation.append(rot_error_deg(predicted[:3, :3], actual[:3, :3]))
                 translation.append(float(np.linalg.norm(predicted[:3, 3] - actual[:3, 3])) * 1000.0)
             else:  # both segments predicted
-                errors[name].append((int(poses.pose_index[position]), float(np.mean(rotation)),
-                                     float(np.mean(translation))))
+                errors[name].append(
+                    (int(poses.pose_index[position]), float(np.mean(rotation)), float(np.mean(translation)))
+                )
     scores = {}
     for name, rows in errors.items():
         if rows:
             rows_array = np.array([row[1:] for row in rows])
-            scores[name] = LeaveOneOutScore(float(rows_array[:, 0].mean()), float(rows_array[:, 1].mean()),
-                                            len(rows), tuple(rows))
+            scores[name] = LeaveOneOutScore(
+                float(rows_array[:, 0].mean()), float(rows_array[:, 1].mean()), len(rows), tuple(rows)
+            )
         else:
             scores[name] = LeaveOneOutScore(float('nan'), float('nan'), 0)
     return scores

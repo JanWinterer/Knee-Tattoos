@@ -16,6 +16,7 @@ choice made for testing the estimator, not a measured value. The exam stress siz
 varus/valgus are taken from sim/scenario.py STRESS_AMPLITUDE, which is itself a plausible guess.
 PRESET_NOTE says so and goes into the metadata of every output.
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -23,8 +24,14 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from calibrated_kabsch.sim.motion_table import (FILE_COLUMNS, HIP_COLUMNS, KNEE_COLUMNS, PRESS_COLUMN,
-                                                 read_motion_csv, validate_motion_table)
+from calibrated_kabsch.sim.motion_table import (
+    FILE_COLUMNS,
+    HIP_COLUMNS,
+    KNEE_COLUMNS,
+    PRESS_COLUMN,
+    read_motion_csv,
+    validate_motion_table,
+)
 from calibrated_kabsch.sim.scenario import STRESS_AMPLITUDE
 
 PRESET_NOTE = 'motion preset amplitudes are ASSUMED for testing, not measured'
@@ -35,8 +42,11 @@ KNEE_BEND_MAX_DEG = 90.0
 
 # ASSUMED drawer amplitude for the exam preset (mm); the rotation and varus amplitudes come from scenario.py.
 EXAM_DRAWER_MM = 5.0
-EXAM_STRESS_AMPLITUDE = {'ie_deg': STRESS_AMPLITUDE['ie'], 'varus_deg': STRESS_AMPLITUDE['varus'],
-                         'ap_mm': EXAM_DRAWER_MM}
+EXAM_STRESS_AMPLITUDE = {
+    'ie_deg': STRESS_AMPLITUDE['ie'],
+    'varus_deg': STRESS_AMPLITUDE['varus'],
+    'ap_mm': EXAM_DRAWER_MM,
+}
 EXAM_PHASES = [  # (name, duration in s, flexion at start in deg, flexion at end in deg, stressed column)
     ('reference hold', 1.0, 0.0, 0.0, None),
     ('flexion sweep 0 -> 90', 3.0, 0.0, 90.0, None),
@@ -60,8 +70,17 @@ SCREW_HOME_DEG = 5.0
 SCREW_HOME_RANGE_DEG = 20.0
 
 # ASSUMED limits of the random preset: the largest absolute value of each column.
-RANDOM_LIMITS = {'flexion_deg': 90.0, 'varus_deg': 5.0, 'ie_deg': 10.0, 'ml_mm': 3.0, 'ap_mm': 5.0,
-                 'pd_mm': 2.0, 'hip_flex_deg': 30.0, 'hip_add_deg': 5.0, 'hip_rot_deg': 5.0}
+RANDOM_LIMITS = {
+    'flexion_deg': 90.0,
+    'varus_deg': 5.0,
+    'ie_deg': 10.0,
+    'ml_mm': 3.0,
+    'ap_mm': 5.0,
+    'pd_mm': 2.0,
+    'hip_flex_deg': 30.0,
+    'hip_add_deg': 5.0,
+    'hip_rot_deg': 5.0,
+}
 RANDOM_WAVES = 3  # sine waves summed per column
 RANDOM_CYCLES = (0.5, 2.0)  # ASSUMED range of each wave's frequency, in cycles over the whole sequence
 
@@ -150,8 +169,9 @@ def exam(fps: float = 10.0, hip_per_knee: float = EXAM_HIP_PER_KNEE) -> pd.DataF
     return validate_motion_table(table)
 
 
-def calibration_hold_phases(flexions_deg=CALIBRATION_HOLD_FLEXIONS_DEG, hold_s: float = CALIBRATION_HOLD_S,
-                            move_s: float = CALIBRATION_MOVE_S) -> list[tuple]:
+def calibration_hold_phases(
+    flexions_deg=CALIBRATION_HOLD_FLEXIONS_DEG, hold_s: float = CALIBRATION_HOLD_S, move_s: float = CALIBRATION_MOVE_S
+) -> list[tuple]:
     """Phases of the calibration holds: hold, move, hold, ..., hold.
 
     Args:
@@ -165,8 +185,10 @@ def calibration_hold_phases(flexions_deg=CALIBRATION_HOLD_FLEXIONS_DEG, hold_s: 
     if not flexions_deg:
         raise ValueError('calibration holds need at least one flexion')
     if flexions_deg[0] != 0.0:
-        raise ValueError(f'the first calibration hold must be at 0 deg (row 0 is the reference pose of every '
-                         f'motion table), got {flexions_deg[0]:g} deg')
+        raise ValueError(
+            f'the first calibration hold must be at 0 deg (row 0 is the reference pose of every '
+            f'motion table), got {flexions_deg[0]:g} deg'
+        )
     if hold_s <= 0 or move_s <= 0:
         raise ValueError(f'hold and move durations must be above 0 s, got {hold_s} and {move_s}')
     phases = []
@@ -182,9 +204,13 @@ def _phase_frame_counts(phases: list[tuple], fps: float) -> list[int]:
     return [int(round(duration_s * fps)) for _name, duration_s, *_rest in phases]
 
 
-def calibration_holds(fps: float = 10.0, hip_per_knee: float = EXAM_HIP_PER_KNEE,
-                      flexions_deg=CALIBRATION_HOLD_FLEXIONS_DEG, hold_s: float = CALIBRATION_HOLD_S,
-                      move_s: float = CALIBRATION_MOVE_S) -> pd.DataFrame:
+def calibration_holds(
+    fps: float = 10.0,
+    hip_per_knee: float = EXAM_HIP_PER_KNEE,
+    flexions_deg=CALIBRATION_HOLD_FLEXIONS_DEG,
+    hold_s: float = CALIBRATION_HOLD_S,
+    move_s: float = CALIBRATION_MOVE_S,
+) -> pd.DataFrame:
     """Still holds at each flexion of flexions_deg, joined by smooth moves; no stress, no hand press.
 
     Frame 0 is the extended rest pose when flexions_deg starts at 0, as in every other preset, so a trial
@@ -201,8 +227,9 @@ def calibration_holds(fps: float = 10.0, hip_per_knee: float = EXAM_HIP_PER_KNEE
     """
     phases = calibration_hold_phases(flexions_deg, hold_s, move_s)
     flexion_parts = []
-    for (_name, duration_s, flexion_start, flexion_end, _hold), n_phase_frames in zip(phases,
-                                                                                      _phase_frame_counts(phases, fps)):
+    for (_name, duration_s, flexion_start, flexion_end, _hold), n_phase_frames in zip(
+        phases, _phase_frame_counts(phases, fps), strict=True
+    ):
         progress = np.arange(n_phase_frames) / (duration_s * fps)  # 0 at the first frame of the phase
         flexion_parts.append(cosine_ease(flexion_start, flexion_end, progress))
     flexion_deg = np.concatenate(flexion_parts)
@@ -212,13 +239,19 @@ def calibration_holds(fps: float = 10.0, hip_per_knee: float = EXAM_HIP_PER_KNEE
     return validate_motion_table(table)
 
 
-def calibration_hold_frames(fps: float = 10.0, flexions_deg=CALIBRATION_HOLD_FLEXIONS_DEG,
-                            hold_s: float = CALIBRATION_HOLD_S, move_s: float = CALIBRATION_MOVE_S) -> list[list[int]]:
+def calibration_hold_frames(
+    fps: float = 10.0,
+    flexions_deg=CALIBRATION_HOLD_FLEXIONS_DEG,
+    hold_s: float = CALIBRATION_HOLD_S,
+    move_s: float = CALIBRATION_MOVE_S,
+) -> list[list[int]]:
     """Frames of each hold of calibration_holds(fps, ..., flexions_deg, hold_s, move_s), in hold order:
     the Trial.calib_poses of a trial made from that motion."""
     phases = calibration_hold_phases(flexions_deg, hold_s, move_s)
     groups, first = [], 0
-    for (_name, _duration, _start, _end, hold), n_phase_frames in zip(phases, _phase_frame_counts(phases, fps)):
+    for (_name, _duration, _start, _end, hold), n_phase_frames in zip(
+        phases, _phase_frame_counts(phases, fps), strict=True
+    ):
         if hold is not None:
             groups.append(list(range(first, first + n_phase_frames)))
         first += n_phase_frames
@@ -292,13 +325,18 @@ def random_motion(seed: int = 0, n_frames: int = 60, limits: dict | None = None)
     for column in KNEE_COLUMNS + HIP_COLUMNS:  # fixed order, so the seed always means the same curves
         curve = smooth_random_curve(rng, n_frames)
         if column == 'flexion_deg':
-            curve = curve ** 2  # 0 at the first frame, never negative, largest value 1
+            curve = curve**2  # 0 at the first frame, never negative, largest value 1
         table[column] = limits.get(column, 0.0) * curve
     return validate_motion_table(table)
 
 
-PRESETS = {'knee_bend': knee_bend, 'exam': exam, 'screw_home': screw_home, 'random': random_motion,
-           'calibration_holds': calibration_holds}
+PRESETS = {
+    'knee_bend': knee_bend,
+    'exam': exam,
+    'screw_home': screw_home,
+    'random': random_motion,
+    'calibration_holds': calibration_holds,
+}
 
 
 def make_preset(name: str, seed: int = 0) -> pd.DataFrame:

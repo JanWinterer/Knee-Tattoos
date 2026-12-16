@@ -1,5 +1,6 @@
 """Multi-pose calibration through the pipeline, the command line and saved trials: the 'multi_pose_oracle'
 calibration, calibrating on another trial, run names, flag parsing and trial.json round trip of calib_poses."""
+
 import dataclasses
 import json
 
@@ -37,6 +38,7 @@ def _max_difference(a, b):
 
 # --- pipeline -----------------------------------------------------------------------------------------------------
 
+
 def test_multi_pose_oracle_runs_and_reports_the_poses(trial):
     config = pipeline.RunConfig(calibration='multi_pose_oracle', multi_pose=MultiPoseConfig(mode='interp'))
     result = pipeline.run(trial, config)
@@ -52,8 +54,9 @@ def test_multi_pose_oracle_runs_and_reports_the_poses(trial):
 def test_reference_mode_on_the_single_pose_window_equals_the_oracle(trial):
     """Pose 0 is the oracle's calibration window, so the 'reference' mode must give the oracle's estimates."""
     oracle = pipeline.run(trial)
-    reference = pipeline.run(trial, pipeline.RunConfig(calibration='multi_pose_oracle',
-                                                       multi_pose=MultiPoseConfig(mode='reference')))
+    reference = pipeline.run(
+        trial, pipeline.RunConfig(calibration='multi_pose_oracle', multi_pose=MultiPoseConfig(mode='reference'))
+    )
     assert _max_difference(oracle.estimates, reference.estimates) < 1e-9
     assert _max_difference(oracle.estimates_clean, reference.estimates_clean) < 1e-9
 
@@ -106,6 +109,7 @@ def test_run_json_lists_the_poses_and_scores(trial, tmp_path):
 
 # --- saved trials -------------------------------------------------------------------------------------------------
 
+
 def test_trial_json_keeps_calib_poses(trial, tmp_path):
     back = trial_io.load(trial_io.save(trial, tmp_path / 'with_poses'))
     assert back.calib_poses == trial.calib_poses
@@ -114,6 +118,7 @@ def test_trial_json_keeps_calib_poses(trial, tmp_path):
 
 
 # --- command line -------------------------------------------------------------------------------------------------
+
 
 def test_parse_frame_groups():
     assert cli.parse_frame_groups('0-2; 10-11;7') == [[0, 1, 2], [10, 11], [7]]
@@ -137,6 +142,7 @@ def test_run_names_keep_multi_pose_settings_apart(trial):
     def name(multi_pose, calibration_trial=None):
         config = pipeline.RunConfig(calibration='multi_pose_oracle', multi_pose=multi_pose)
         return cli.default_run_name(config, calibration_trial)
+
     weighted = name(MultiPoseConfig(mode='weighted'))
     assert weighted.startswith('multi_pose_oracle_weighted-flexion-gaussian-20-')
     assert weighted != name(MultiPoseConfig(mode='weighted', kernel_bandwidth=10.0))
@@ -153,8 +159,24 @@ def test_command_line_run_with_calibration_trial_and_poses(trial, tmp_path, monk
     evaluation = trial_io.save(dataclasses.replace(trial, calib_poses=None, name='exam'), tmp_path / 'exam')
     holds = trial_io.save(dataclasses.replace(trial, calib_poses=None, name='holds'), tmp_path / 'holds')
     groups = ';'.join(f'{frames[0]}-{frames[-1]}' for frames in trial.calib_poses)
-    cli.main(['run', '--trial', str(evaluation), '--calibration', 'multi_pose_oracle', '--multi-pose-mode', 'interp',
-              '--calibration-trial', str(holds), '--calib-poses', groups, '--no-report', '--name', 'cli_run'])
+    cli.main(
+        [
+            'run',
+            '--trial',
+            str(evaluation),
+            '--calibration',
+            'multi_pose_oracle',
+            '--multi-pose-mode',
+            'interp',
+            '--calibration-trial',
+            str(holds),
+            '--calib-poses',
+            groups,
+            '--no-report',
+            '--name',
+            'cli_run',
+        ]
+    )
     meta = json.loads((tmp_path / 'runs' / 'exam' / 'cli_run' / 'run.json').read_text())
     assert meta['calibration']['mode'] == 'interp' and len(meta['calibration']['poses']) == 3
     assert meta['label'].endswith('calibrated on holds')
@@ -165,14 +187,26 @@ def test_command_line_refuses_multi_pose_flags_without_multi_pose_calibration(tr
     with pytest.raises(SystemExit, match='not multi_pose_oracle'):
         cli.main(['run', '--trial', str(folder), '--multi-pose-mode', 'avg', '--no-report'])
     with pytest.raises(SystemExit, match='multi-pose settings'):
-        cli.main(['run', '--trial', str(folder), '--calibration', 'multi_pose_oracle', '--kernel-bandwidth', '-1',
-                  '--no-report'])
+        cli.main(
+            [
+                'run',
+                '--trial',
+                str(folder),
+                '--calibration',
+                'multi_pose_oracle',
+                '--kernel-bandwidth',
+                '-1',
+                '--no-report',
+            ]
+        )
 
 
 # --- comparison script --------------------------------------------------------------------------------------------
 
+
 def test_comparison_script_variants_are_valid_and_distinct():
     import importlib.util
+
     path = paths.REPO / 'calibrated_kabsch' / 'scripts' / 'compare_multi_pose.py'
     spec = importlib.util.spec_from_file_location('compare_multi_pose', path)
     script = importlib.util.module_from_spec(spec)
@@ -180,5 +214,11 @@ def test_comparison_script_variants_are_valid_and_distinct():
     variants = script.build_variants()
     assert len({json.dumps(config.to_dict(), sort_keys=True) for config in variants.values()}) == len(variants)
     assert set(script.FIGURE_VARIANTS) <= set(variants)
-    assert {config.mode for config in variants.values()} == {'reference', 'avg', 'nearest', 'weighted', 'interp',
-                                                            'auto'}
+    assert {config.mode for config in variants.values()} == {
+        'reference',
+        'avg',
+        'nearest',
+        'weighted',
+        'interp',
+        'auto',
+    }

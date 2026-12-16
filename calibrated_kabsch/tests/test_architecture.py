@@ -2,6 +2,7 @@
 
 core/ may import nothing else from the package, so it cannot reach ground truth.
 """
+
 import ast
 from pathlib import Path
 
@@ -56,8 +57,13 @@ def test_no_reference_prototypes():
     """Copy and adapt from docs/reference_prototypes, never import it (citing it in a docstring is fine)."""
     for path in MODULES:
         for node in ast.walk(ast.parse(path.read_text())):
-            names = [node.module or ''] if isinstance(node, ast.ImportFrom) else \
-                [a.name for a in node.names] if isinstance(node, ast.Import) else []
+            names = (
+                [node.module or '']
+                if isinstance(node, ast.ImportFrom)
+                else [a.name for a in node.names]
+                if isinstance(node, ast.Import)
+                else []
+            )
             assert not any('reference_prototypes' in n or n.startswith('docs') for n in names), path
 
 
@@ -66,3 +72,19 @@ def test_core_never_mentions_truth_objects():
         tree = ast.parse(path.read_text())
         names = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
         assert not names & {'Truth', 'Trial'}, path
+
+
+# Entry points that may print; every other module logs (logging.getLogger(__name__)).
+PRINT_ALLOWED = {'cli.py'}
+LIBRARY_MODULES = [p for p in MODULES if str(p.relative_to(PKG)) not in PRINT_ALLOWED]
+
+
+@pytest.mark.parametrize('path', LIBRARY_MODULES, ids=lambda p: str(p.relative_to(PKG)))
+def test_no_print_in_library_modules(path):
+    """Bare print() calls in calibrated_kabsch only; marker_tracking prints only in its main() entry points."""
+    calls = [
+        node.lineno
+        for node in ast.walk(ast.parse(path.read_text()))
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == 'print'
+    ]
+    assert not calls, f'{path.relative_to(PKG)}: print() on lines {calls}; use logging'

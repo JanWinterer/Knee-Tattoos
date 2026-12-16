@@ -9,6 +9,7 @@ This is the only place that calls tracker.start() and tracker.detect(), so
 every tracker is held to the same rules. A detection that breaks them is a bug
 in the tracker and raises TrackerError, instead of ending up in a CSV.
 """
+
 import math
 import numbers
 from collections import Counter
@@ -35,8 +36,9 @@ def check_detection(detection, tracker, width, height):
         raise TrackerError(f'{who}: marker {marker_id} has a non-finite centre ({u}, {v})')
     # Pixel centres run from 0 to width - 1, so the image itself spans -0.5 .. width - 0.5.
     if not (-0.5 <= u <= width - 0.5 and -0.5 <= v <= height - 0.5):
-        raise TrackerError(f'{who}: marker {marker_id} centre ({u:.1f}, {v:.1f}) is outside the '
-                           f'{width} x {height} image')
+        raise TrackerError(
+            f'{who}: marker {marker_id} centre ({u:.1f}, {v:.1f}) is outside the {width} x {height} image'
+        )
 
     undeclared = sorted(set(detection.extra) - set(tracker.extra_columns))
     if undeclared:
@@ -57,8 +59,7 @@ def check_detections(detections, tracker, width, height):
     Returns (kept detections, dropped ids).
     """
     if not isinstance(detections, (list, tuple)):
-        raise TrackerError(f'tracker {tracker.name!r}: detect() must return a list, '
-                           f'got {type(detections).__name__}')
+        raise TrackerError(f'tracker {tracker.name!r}: detect() must return a list, got {type(detections).__name__}')
     checked = [check_detection(d, tracker, width, height) for d in detections]
     count = Counter(d.marker_id for d in checked)
     dropped_ids = sorted(marker_id for marker_id, n in count.items() if n > 1)

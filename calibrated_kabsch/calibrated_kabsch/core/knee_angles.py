@@ -12,6 +12,7 @@ signs are chosen so that positive means the same thing on both legs:
     flexion_deg = -a    varus_deg = s * b    ie_deg = s * c (internal rotation positive)
     ml_mm = s * q1 (lateral shift)    ap_mm = q2 (anterior drawer)    pd_mm = -q3 (distraction)
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -63,9 +64,15 @@ def decompose(T_FT: np.ndarray, side: str) -> dict:
     return out
 
 
-def compose(flexion_deg: float = 0.0, varus_deg: float = 0.0, ie_deg: float = 0.0,
-            ml_mm: float = 0.0, ap_mm: float = 0.0, pd_mm: float = 0.0,
-            side: str = 'right') -> np.ndarray:
+def compose(
+    flexion_deg: float = 0.0,
+    varus_deg: float = 0.0,
+    ie_deg: float = 0.0,
+    ml_mm: float = 0.0,
+    ap_mm: float = 0.0,
+    pd_mm: float = 0.0,
+    side: str = 'right',
+) -> np.ndarray:
     """T_FT from the six clinical values. The exact inverse of decompose."""
     s = side_sign(side)
     angles = np.radians([-flexion_deg, s * varus_deg, s * ie_deg])  # undo the clinical signs: a, b, c

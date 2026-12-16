@@ -26,6 +26,7 @@ Multi-pose calibration (core/calibration/multi_pose/, docs/MULTI_POSE_CALIBRATIO
 
 Results go to output/calibrated_kabsch/runs/<trial>/<run>/.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -60,10 +61,15 @@ def robust_run_label(robust: RobustConfig) -> str | None:
     return f'robust-{"+".join(robust.parts_on)}-{settings_hash}'
 
 
-def robust_config_from_arguments(preset: str | None = None, config_path: str | Path | None = None,
-                                 pregate: bool | None = None, pregate_factor: float | None = None,
-                                 residual_gate: bool | None = None, residual_gate_factor: float | None = None,
-                                 weights: str | None = None) -> RobustConfig:
+def robust_config_from_arguments(
+    preset: str | None = None,
+    config_path: str | Path | None = None,
+    pregate: bool | None = None,
+    pregate_factor: float | None = None,
+    residual_gate: bool | None = None,
+    residual_gate_factor: float | None = None,
+    weights: str | None = None,
+) -> RobustConfig:
     """Robust settings from the command line.
 
     Start from the preset or the JSON file (not both; neither gives every part off), then apply each part
@@ -79,9 +85,13 @@ def robust_config_from_arguments(preset: str | None = None, config_path: str | P
         robust = get_preset(preset)
     if config_path is not None:
         robust = RobustConfig.from_json(config_path)
-    overrides = {'use_distance_pregate': pregate, 'pregate_factor': pregate_factor,
-                 'use_residual_gate': residual_gate, 'residual_gate_factor': residual_gate_factor,
-                 'weight_function': weights}
+    overrides = {
+        'use_distance_pregate': pregate,
+        'pregate_factor': pregate_factor,
+        'use_residual_gate': residual_gate,
+        'residual_gate_factor': residual_gate_factor,
+        'weight_function': weights,
+    }
     given = {name: value for name, value in overrides.items() if value is not None}
     return dataclasses.replace(robust, **given)  # replace() runs the validation again
 
@@ -94,9 +104,15 @@ def describe_robust(robust: RobustConfig) -> str:
 
 
 # command-line flag (argparse name) -> MultiPoseConfig field
-MULTI_POSE_FLAGS = {'multi_pose_mode': 'mode', 'pose_distance': 'distance', 'kernel': 'kernel',
-                    'kernel_bandwidth': 'kernel_bandwidth', 'inverse_distance_power': 'inverse_distance_power',
-                    'selector': 'selector', 'selector_metric': 'selector_metric'}
+MULTI_POSE_FLAGS = {
+    'multi_pose_mode': 'mode',
+    'pose_distance': 'distance',
+    'kernel': 'kernel',
+    'kernel_bandwidth': 'kernel_bandwidth',
+    'inverse_distance_power': 'inverse_distance_power',
+    'selector': 'selector',
+    'selector_metric': 'selector_metric',
+}
 
 
 def multi_pose_config_from_arguments(config_path: str | Path | None = None, **flags) -> MultiPoseConfig:
@@ -164,9 +180,16 @@ def default_run_name(config: pipeline.RunConfig, calibration_trial: Trial | None
     return '_'.join(parts)
 
 
-def run_trial(trial: Trial, trial_folder: str | Path | None, config: pipeline.RunConfig = pipeline.RunConfig(),
-              run_name: str | None = None, report: bool = True, notes=None, quiet: bool = False,
-              calibration_trial: Trial | None = None):
+def run_trial(
+    trial: Trial,
+    trial_folder: str | Path | None,
+    config: pipeline.RunConfig = pipeline.RunConfig(),
+    run_name: str | None = None,
+    report: bool = True,
+    notes=None,
+    quiet: bool = False,
+    calibration_trial: Trial | None = None,
+):
     """Run, write the numbers and the standard report. Returns (RunResult, run folder).
 
     calibration_trial: calibrate on this trial instead of trial (see pipeline.run)."""
@@ -200,8 +223,9 @@ def resolve_trial(arg: str) -> Path:
 
 
 def main(argv=None) -> None:
-    ap = argparse.ArgumentParser(prog='python -m calibrated_kabsch', description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        prog='python -m calibrated_kabsch', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     sub = ap.add_subparsers(dest='cmd', required=True)
     r = sub.add_parser('run', help='run calibrated_kabsch on a saved trial')
     r.add_argument('--trial', required=True, help='trial name (in output/calibrated_kabsch/trials) or folder')
@@ -211,17 +235,26 @@ def main(argv=None) -> None:
     r.add_argument('--name', help='run name (default from the settings, e.g. oracle)')
     r.add_argument('--no-report', action='store_true', help='numbers only, no figures')
     robust = r.add_argument_group('robust per-segment fit (every part off unless given; docs/ROBUST_FIT.md)')
-    robust.add_argument('--pregate', action=argparse.BooleanOptionalAction, default=None,
-                        help='distance pre-gate on (or --no-pregate: off, over a preset)')
+    robust.add_argument(
+        '--pregate',
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help='distance pre-gate on (or --no-pregate: off, over a preset)',
+    )
     robust.add_argument('--pregate-factor', type=float, help='pre-gate threshold in robust scale units')
-    robust.add_argument('--residual-gate', action=argparse.BooleanOptionalAction, default=None,
-                        help='residual gate on (or --no-residual-gate: off, over a preset)')
+    robust.add_argument(
+        '--residual-gate',
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help='residual gate on (or --no-residual-gate: off, over a preset)',
+    )
     robust.add_argument('--residual-gate-factor', type=float, help='residual gate threshold in robust scale units')
     robust.add_argument('--weights', choices=('none', 'huber', 'tukey'), help='soft weights')
     robust.add_argument('--robust-preset', choices=list(ROBUST_PRESETS), help='start from a named preset')
     robust.add_argument('--robust-config', help='start from a JSON settings file (RobustConfig.to_json)')
-    multi = r.add_argument_group('multi-pose calibration (--calibration multi_pose_oracle; '
-                                 'docs/MULTI_POSE_CALIBRATION.md)')
+    multi = r.add_argument_group(
+        'multi-pose calibration (--calibration multi_pose_oracle; docs/MULTI_POSE_CALIBRATION.md)'
+    )
     multi.add_argument('--multi-pose-mode', choices=list(MODES) + [AUTO], help='how the calibration poses are used')
     multi.add_argument('--pose-distance', choices=list(DISTANCES), help='distance between knee poses')
     multi.add_argument('--kernel', choices=list(KERNELS), help='weights of the weighted mode')
@@ -242,10 +275,17 @@ def main(argv=None) -> None:
         return
     folder = resolve_trial(a.trial)
     try:
-        robust = robust_config_from_arguments(a.robust_preset, a.robust_config, a.pregate, a.pregate_factor,
-                                              a.residual_gate, a.residual_gate_factor, a.weights)
+        robust = robust_config_from_arguments(
+            a.robust_preset,
+            a.robust_config,
+            a.pregate,
+            a.pregate_factor,
+            a.residual_gate,
+            a.residual_gate_factor,
+            a.weights,
+        )
     except ValueError as error:
-        raise SystemExit(f'robust fit settings: {error}')
+        raise SystemExit(f'robust fit settings: {error}') from error
     flags = {name: getattr(a, name) for name in MULTI_POSE_FLAGS}
     multi_pose_given = any(value is not None for value in flags.values()) or a.multi_pose_config or a.calib_poses
     if multi_pose_given and a.calibration != 'multi_pose_oracle':
@@ -253,18 +293,22 @@ def main(argv=None) -> None:
     try:
         multi_pose = multi_pose_config_from_arguments(a.multi_pose_config, **flags)
     except ValueError as error:
-        raise SystemExit(f'multi-pose settings: {error}')
+        raise SystemExit(f'multi-pose settings: {error}') from error
     trial = trial_io.load(folder)
     calibration_trial = trial_io.load(resolve_trial(a.calibration_trial)) if a.calibration_trial else None
     if a.calib_poses:
         try:
             groups = parse_frame_groups(a.calib_poses)
         except ValueError as error:
-            raise SystemExit(f'--calib-poses: {error}')
+            raise SystemExit(f'--calib-poses: {error}') from error
         if calibration_trial is not None:
             calibration_trial = dataclasses.replace(calibration_trial, calib_poses=groups)
         else:
             trial = dataclasses.replace(trial, calib_poses=groups)
-    config = pipeline.RunConfig(calibration=a.calibration, estimator=EstimatorConfig(fitter=a.fitter, robust=robust),
-                                clean_points=a.clean_points, multi_pose=multi_pose)
+    config = pipeline.RunConfig(
+        calibration=a.calibration,
+        estimator=EstimatorConfig(fitter=a.fitter, robust=robust),
+        clean_points=a.clean_points,
+        multi_pose=multi_pose,
+    )
     run_trial(trial, folder, config, a.name, report=not a.no_report, calibration_trial=calibration_trial)

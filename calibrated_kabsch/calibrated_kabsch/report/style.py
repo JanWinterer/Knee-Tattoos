@@ -1,4 +1,5 @@
 """Colours, axis style and DOF labels shared by all figures."""
+
 from __future__ import annotations
 
 import matplotlib
@@ -13,10 +14,18 @@ BLUE, ORANGE, AQUA = '#257de0', '#f47230', '#00b894'
 TRUTH = '#8a8a8a'
 TEXT, TEXT_2, GRID = '#191919', '#666666', '#e6e6e6'
 
-LABELS = {'flexion_deg': 'Flexion', 'varus_deg': 'Varus (+) / valgus', 'ie_deg': 'Internal (+) / external rot.',
-          'ml_mm': 'Lateral (+) shift', 'ap_mm': 'Anterior (+) drawer', 'pd_mm': 'Distraction (+)'}
+LABELS = {
+    'flexion_deg': 'Flexion',
+    'varus_deg': 'Varus (+) / valgus',
+    'ie_deg': 'Internal (+) / external rot.',
+    'ml_mm': 'Lateral (+) shift',
+    'ap_mm': 'Anterior (+) drawer',
+    'pd_mm': 'Distraction (+)',
+}
 UNITS = {k: ('deg' if k.endswith('_deg') else 'mm') for k in knee_angles.DOF}
-SOURCES = [(src, name, {'estimation': BLUE, 'tracking': ORANGE, 'total': AQUA}[src]) for src, name in SOURCE_NAMES.items()]
+SOURCES = [
+    (src, name, {'estimation': BLUE, 'tracking': ORANGE, 'total': AQUA}[src]) for src, name in SOURCE_NAMES.items()
+]
 
 
 def style_axis(ax, ylabel: str = '') -> None:

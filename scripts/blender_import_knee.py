@@ -4,6 +4,7 @@ Normally run by run_knee_bend.py.
 
 Frame n = SKEL pose n. Skin and bones are animated with shape keys, one per pose.
 """
+
 import argparse
 import os
 import sys
@@ -17,6 +18,7 @@ LEG = {'right': (1, 2), 'left': (6, 7)}  # SKEL bone labels (femur, tibia) of ea
 
 # ---------------------------------------------------------------- 1. input
 
+
 def read_arguments():
     """Arguments after '--' are for this script."""
     parser = argparse.ArgumentParser()
@@ -24,7 +26,7 @@ def read_arguments():
     parser.add_argument('blend', help='output .blend file')
     parser.add_argument('--visual', action='store_true', help='smooth animation for viewing')
     parser.add_argument('--force', action='store_true', help='overwrite an existing .blend')
-    return parser.parse_args(sys.argv[sys.argv.index('--') + 1:])
+    return parser.parse_args(sys.argv[sys.argv.index('--') + 1 :])
 
 
 def to_blender(v):
@@ -33,6 +35,7 @@ def to_blender(v):
 
 
 # ---------------------------------------------------------------- 2. meshes
+
 
 def make_material(name, color, alpha=1.0):
     mat = bpy.data.materials.new(name)
@@ -73,6 +76,7 @@ def color_bones(bones, bone_label, bone_faces, femur, tibia):
 
 # ---------------------------------------------------------------- 3. animation
 
+
 def make_keyframes(n_poses, visual):
     """List of (frame, pose) and how to interpolate between them."""
     last = n_poses - 1
@@ -97,6 +101,7 @@ def animate(obj, keyframes, interpolation):
 
 
 # ---------------------------------------------------------------- 4. camera and lights
+
 
 def add_camera_and_lights(scene, points, mirror=1):
     """Camera and three lights aimed at the leg. mirror=-1 flips them for the left leg."""
@@ -135,6 +140,7 @@ def add_camera_and_lights(scene, points, mirror=1):
 
 # ---------------------------------------------------------------- 5. check
 
+
 def check_frames(scene, skin, skin_verts, keyframes):
     """True if the skin at every keyframe matches its SKEL pose."""
     worst = 0.0
@@ -148,6 +154,7 @@ def check_frames(scene, skin, skin_verts, keyframes):
 
 
 # ---------------------------------------------------------------- main
+
 
 def main():
     args = read_arguments()
@@ -166,12 +173,19 @@ def main():
     scene = bpy.context.scene
 
     # meshes
-    skin = make_animated_mesh('Skin', skin_verts, d['skin_faces'],
-                              [make_material('Skin', (0.93, 0.62, 0.52), alpha=0.3)])
-    bones = make_animated_mesh('Bones', bone_verts, d['bone_faces'],
-                               [make_material('Femur', (0.93, 0.84, 0.64)),
-                                make_material('Tibia', (0.70, 0.82, 0.95)),
-                                make_material('Foot bones', (0.85, 0.85, 0.82))])
+    skin = make_animated_mesh(
+        'Skin', skin_verts, d['skin_faces'], [make_material('Skin', (0.93, 0.62, 0.52), alpha=0.3)]
+    )
+    bones = make_animated_mesh(
+        'Bones',
+        bone_verts,
+        d['bone_faces'],
+        [
+            make_material('Femur', (0.93, 0.84, 0.64)),
+            make_material('Tibia', (0.70, 0.82, 0.95)),
+            make_material('Foot bones', (0.85, 0.85, 0.82)),
+        ],
+    )
     color_bones(bones, d['bone_label'], d['bone_faces'], femur, tibia)
 
     # animation

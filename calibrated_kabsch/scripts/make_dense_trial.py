@@ -5,6 +5,7 @@
 
 This is a test case, not a proposed tattoo layout. Its error comes from SKEL's skin deformation.
 """
+
 import argparse
 
 from calibrated_kabsch import paths

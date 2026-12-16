@@ -7,7 +7,9 @@ For the 6-DOF generator, pose it with a motion table (flexion and hip angles onl
     python calibrated_kabsch/scripts/make_standin_npz.py --motion exam [--side right] [--seed 0] [--rigid-beyond-mm 200]
         -> output/skel6dof/skel_export_exam_standin_right.npz
 """
+
 import argparse
+import logging
 
 from calibrated_kabsch.paths import REPO
 from calibrated_kabsch.sim.motion_presets import load_motion
@@ -19,9 +21,11 @@ if __name__ == '__main__':
     ap.add_argument('--out')
     ap.add_argument('--motion', help='motion preset name or motion CSV (sim/motion_presets.py)')
     ap.add_argument('--seed', type=int, default=0, help='seed of the random motion preset')
-    ap.add_argument('--rigid-beyond-mm', type=float,
-                    help='skin further than this from the knee gets skin weight exactly 0 or 1')
+    ap.add_argument(
+        '--rigid-beyond-mm', type=float, help='skin further than this from the knee gets skin weight exactly 0 or 1'
+    )
     a = ap.parse_args()
+    logging.basicConfig(level=logging.INFO, format='%(message)s')  # library progress messages
     motion_table, out = None, a.out
     if a.motion:
         motion_table, motion_name = load_motion(a.motion, a.seed)

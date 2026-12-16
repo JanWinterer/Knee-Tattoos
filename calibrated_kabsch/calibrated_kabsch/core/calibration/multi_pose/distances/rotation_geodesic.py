@@ -7,6 +7,7 @@ Flexion, varus/valgus and internal/external rotation count together, by the sing
 knee orientation into the other. Translations are ignored. The angle is the same whichever frame it is
 measured in (the distance is bi-invariant).
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass

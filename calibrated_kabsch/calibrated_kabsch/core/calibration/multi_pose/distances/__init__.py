@@ -12,6 +12,7 @@ Interface:  name: str
 A knee pose is T_FT, the tibia frame in femur coordinates. The kernels (../kernels/) take the distances in
 these units, so a kernel bandwidth is in the units of the distance it is used with.
 """
+
 from calibrated_kabsch.core.calibration.multi_pose.distances.flexion import FlexionDistance
 from calibrated_kabsch.core.calibration.multi_pose.distances.point_displacement import PointDisplacementDistance
 from calibrated_kabsch.core.calibration.multi_pose.distances.rotation_geodesic import RotationGeodesicDistance

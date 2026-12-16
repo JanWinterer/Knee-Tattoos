@@ -16,6 +16,7 @@ its position now, G the true bone motion since calibration, M the fitted motion)
     skin motion       absorbed into          residual: what the fit cannot
     vs the bone       the pose = error       explain, the only thing a gate sees
 """
+
 from __future__ import annotations
 
 import base64
@@ -41,21 +42,28 @@ KEPT, DOWN_WEIGHTED, PREGATE, RESIDUAL_GATE, WEIGHT_ZERO, NOT_SEEN = 0, 1, 2, 3,
 # Display threshold, not a method setting: Tukey gives a weight below 1 to every non-zero residual, so only
 # weights below this count as 'down-weighted' on the page (the exact weight is shown as well).
 DOWN_WEIGHTED_BELOW = 0.9
-REASONS = ['kept (weight 0.9 or more)', 'down-weighted (weight below 0.9)', 'dropped by the distance pre-gate',
-           'dropped by the residual gate', 'weight 0 (Tukey)', 'not seen']
+REASONS = [
+    'kept (weight 0.9 or more)',
+    'down-weighted (weight below 0.9)',
+    'dropped by the distance pre-gate',
+    'dropped by the residual gate',
+    'weight 0 (Tukey)',
+    'not seen',
+]
 
 
 @dataclass
 class Scenario:
     """One data scenario: the markers, the calibration made from them, one RunResult per preset, and the
     (frame, id) pairs that were deliberately corrupted (empty if none)."""
+
     key: str
     name: str
     note: str
-    skin: str                      # 'sta' or 'no_sta': which skin mesh to draw
-    markers: dict                  # {frame: {id: (3,)}} in SKEL world
+    skin: str  # 'sta' or 'no_sta': which skin mesh to draw
+    markers: dict  # {frame: {id: (3,)}} in SKEL world
     calib: Calibration
-    results: dict                  # preset name -> pipeline.RunResult
+    results: dict  # preset name -> pipeline.RunResult
     corrupted: set = field(default_factory=set)
 
 
@@ -84,7 +92,9 @@ def marker_array(markers: dict, frames: list[int], ids: list[int]) -> np.ndarray
 
 def calibration_points(calib: Calibration, ids: list[int], segments: list[str]) -> np.ndarray:
     """(K, 3) P0 of each tattoo, NaN if it is not in the calibration."""
-    return np.array([calib.P0[seg].get(marker_id, np.full(3, np.nan)) for marker_id, seg in zip(ids, segments)])
+    return np.array(
+        [calib.P0[seg].get(marker_id, np.full(3, np.nan)) for marker_id, seg in zip(ids, segments, strict=True)]
+    )
 
 
 def carried(transforms: np.ndarray, points: np.ndarray) -> np.ndarray:
@@ -99,7 +109,7 @@ def segment_motions(results: list, B0: np.ndarray, seg: str) -> np.ndarray:
 
 def rms_over_tattoos(vectors_m: np.ndarray, mask: np.ndarray) -> np.ndarray:
     """(P,) rms length in mm of the (P, K, 3) vectors over the tattoos in mask (P, K); NaN if none."""
-    squared_mm = np.sum(vectors_m ** 2, axis=2) * 1e6
+    squared_mm = np.sum(vectors_m**2, axis=2) * 1e6
     squared_mm = np.where(mask, squared_mm, np.nan)
     with np.errstate(invalid='ignore'):
         counts = mask.sum(axis=1)
@@ -112,7 +122,7 @@ def weights_and_reasons(results: list, ids: list[int], segments: list[str], seen
     weights = np.zeros((n_frames, len(ids)))
     reasons = np.full((n_frames, len(ids)), NOT_SEEN, dtype=np.uint8)
     for p, result in enumerate(results):
-        for k, (marker_id, seg) in enumerate(zip(ids, segments)):
+        for k, (marker_id, seg) in enumerate(zip(ids, segments, strict=True)):
             if not seen[p, k]:
                 continue
             info = result.robust_info.get(seg)
@@ -145,8 +155,9 @@ def knee_pose_errors(T_true: np.ndarray, T_est: np.ndarray) -> tuple[np.ndarray,
     return rotation_deg, translation_mm
 
 
-def detection_counts(corrupted: set, frames: list[int], ids: list[int], weights: np.ndarray,
-                     reasons: np.ndarray) -> dict | None:
+def detection_counts(
+    corrupted: set, frames: list[int], ids: list[int], weights: np.ndarray, reasons: np.ndarray
+) -> dict | None:
     """How the corrupted (frame, id) pairs ended up: weight 0, weight below DOWN_WEIGHTED_BELOW, or more; and
     how many uncorrupted tattoo-frames got weight 0. None when nothing was corrupted."""
     if not corrupted:
@@ -155,12 +166,14 @@ def detection_counts(corrupted: set, frames: list[int], ids: list[int], weights:
     seen = reasons != NOT_SEEN
     dropped = seen & (weights == 0.0)
     lowered = seen & (weights > 0.0) & (weights < DOWN_WEIGHTED_BELOW)
-    return {'corrupted': int((is_corrupted & seen).sum()),
-            'dropped': int((is_corrupted & dropped).sum()),
-            'down_weighted': int((is_corrupted & lowered).sum()),
-            'full_weight': int((is_corrupted & seen & ~dropped & ~lowered).sum()),
-            'false_drops': int((~is_corrupted & dropped).sum()),
-            'clean_seen': int((~is_corrupted & seen).sum())}
+    return {
+        'corrupted': int((is_corrupted & seen).sum()),
+        'dropped': int((is_corrupted & dropped).sum()),
+        'down_weighted': int((is_corrupted & lowered).sum()),
+        'full_weight': int((is_corrupted & seen & ~dropped & ~lowered).sum()),
+        'false_drops': int((~is_corrupted & dropped).sum()),
+        'clean_seen': int((~is_corrupted & seen).sum()),
+    }
 
 
 def run_payload(result, frames, ids, segments, P0, Q, G, B0, T_true, seen, corrupted) -> dict:
@@ -169,10 +182,11 @@ def run_payload(result, frames, ids, segments, P0, Q, G, B0, T_true, seen, corru
     estimates = result.estimates
     M = {seg: segment_motions(results, B0[seg], seg) for seg in SEGMENTS}
     segment_of_tattoo = np.array(segments)
-    M_per_tattoo = np.where((segment_of_tattoo == 'FEMUR')[None, :, None],
-                            carried(M['FEMUR'], P0), carried(M['TIBIA'], P0))  # (P, K, 3) M P0
+    M_per_tattoo = np.where(
+        (segment_of_tattoo == 'FEMUR')[None, :, None], carried(M['FEMUR'], P0), carried(M['TIBIA'], P0)
+    )  # (P, K, 3) M P0
     residual_mm = np.linalg.norm(Q - M_per_tattoo, axis=2) * 1000.0
-    absorbed = M_per_tattoo - G                                                # (P, K, 3) pose error at the tattoo
+    absorbed = M_per_tattoo - G  # (P, K, 3) pose error at the tattoo
     weights, reasons = weights_and_reasons(results, ids, segments, seen)
     T_est = np.stack([r.T_FT for r in results])
     rotation_error_deg, translation_error_mm = knee_pose_errors(T_true, T_est)
@@ -181,16 +195,25 @@ def run_payload(result, frames, ids, segments, P0, Q, G, B0, T_true, seen, corru
     for seg in SEGMENTS:
         in_segment = (segment_of_tattoo == seg)[None, :] & seen
         kept = in_segment & (weights > 0.0)
-        decomposition[seg] = {'absorbed': rounded(rms_over_tattoos(absorbed, in_segment), 2),
-                              'residual': rounded(rms_over_tattoos(Q - M_per_tattoo, kept), 2)}
+        decomposition[seg] = {
+            'absorbed': rounded(rms_over_tattoos(absorbed, in_segment), 2),
+            'residual': rounded(rms_over_tattoos(Q - M_per_tattoo, kept), 2),
+        }
     # robust scale of the residuals in the last reweighting iteration (NaN when the loop did not run)
-    scale_mm = {seg: rounded([r.robust_info[seg].scale_mm if r.robust_info.get(seg) is not None else np.nan
-                              for r in results], 2) for seg in SEGMENTS}
+    scale_mm = {
+        seg: rounded(
+            [r.robust_info[seg].scale_mm if r.robust_info.get(seg) is not None else np.nan for r in results], 2
+        )
+        for seg in SEGMENTS
+    }
     summary = {}
     for dof in knee_angles.DOF:
         absolute = errors[dof].abs()
-        summary[dof] = {'median': float(absolute.median()), 'p95': float(absolute.quantile(0.95)),
-                        'max': float(absolute.max())}
+        summary[dof] = {
+            'median': float(absolute.median()),
+            'p95': float(absolute.quantile(0.95)),
+            'max': float(absolute.max()),
+        }
     return {
         'err': {dof: rounded(errors[dof], 3) for dof in knee_angles.DOF},
         'est': {dof: rounded(estimates[dof], 3) for dof in knee_angles.DOF},
@@ -198,15 +221,22 @@ def run_payload(result, frames, ids, segments, P0, Q, G, B0, T_true, seen, corru
         'T_FT': b64(T_est[:, :3, :].reshape(len(frames), 12), np.float32),
         'M_F': b64(M['FEMUR'][:, :3, :].reshape(len(frames), 12), np.float32),
         'M_T': b64(M['TIBIA'][:, :3, :].reshape(len(frames), 12), np.float32),
-        'weight': b64(weights, np.float32), 'reason': b64(reasons, np.uint8),
+        'weight': b64(weights, np.float32),
+        'reason': b64(reasons, np.uint8),
         'residual_mm': b64(residual_mm, np.float32),
-        'rot_err_deg': rounded(rotation_error_deg, 3), 'trans_err_mm': rounded(translation_error_mm, 2),
-        'decomposition': decomposition, 'scale_mm': scale_mm, 'summary': summary,
-        'counts': {'frames_ok': int((estimates['status'] == 'OK').sum()),
-                   'rejected_femur': int(estimates['n_rejected_femur'].sum()),
-                   'rejected_tibia': int(estimates['n_rejected_tibia'].sum()),
-                   'failures': {status: int(count) for status, count in estimates['status'].value_counts().items()
-                                if status != 'OK'}},
+        'rot_err_deg': rounded(rotation_error_deg, 3),
+        'trans_err_mm': rounded(translation_error_mm, 2),
+        'decomposition': decomposition,
+        'scale_mm': scale_mm,
+        'summary': summary,
+        'counts': {
+            'frames_ok': int((estimates['status'] == 'OK').sum()),
+            'rejected_femur': int(estimates['n_rejected_femur'].sum()),
+            'rejected_tibia': int(estimates['n_rejected_tibia'].sum()),
+            'failures': {
+                status: int(count) for status, count in estimates['status'].value_counts().items() if status != 'OK'
+            },
+        },
         'detection': detection_counts(corrupted, frames, ids, weights, reasons),
     }
 
@@ -220,8 +250,9 @@ def scenario_payload(scenario: Scenario, frames, ids, segments, truth_frames, T_
     segment_of_tattoo = np.array(segments)
     # G P0: where each tattoo would be if it moved exactly with its true bone since calibration
     G_motion = {seg: truth_frames[seg] @ inv_T(B0[seg]) for seg in SEGMENTS}
-    G = np.where((segment_of_tattoo == 'FEMUR')[None, :, None],
-                 carried(G_motion['FEMUR'], P0), carried(G_motion['TIBIA'], P0))
+    G = np.where(
+        (segment_of_tattoo == 'FEMUR')[None, :, None], carried(G_motion['FEMUR'], P0), carried(G_motion['TIBIA'], P0)
+    )
     skin_motion = Q - G
     pregate_change_mm = np.full((len(frames), len(ids)), np.nan)
     for seg in SEGMENTS:
@@ -231,15 +262,24 @@ def scenario_payload(scenario: Scenario, frames, ids, segments, truth_frames, T_
             if len(seen_columns) >= 2:
                 pregate_change_mm[p, seen_columns] = median_distance_changes_mm(P0[seen_columns], Q[p, seen_columns])
     corrupted = np.array([[(frame, marker_id) in scenario.corrupted for marker_id in ids] for frame in frames])
-    runs = {name: run_payload(result, frames, ids, segments, P0, Q, G, B0, T_true, seen, scenario.corrupted)
-            for name, result in scenario.results.items()}
+    runs = {
+        name: run_payload(result, frames, ids, segments, P0, Q, G, B0, T_true, seen, scenario.corrupted)
+        for name, result in scenario.results.items()
+    }
     return {
-        'key': scenario.key, 'name': scenario.name, 'note': scenario.note, 'skin': scenario.skin,
-        'Q': b64(Q, np.float32), 'GP0': b64(G, np.float32), 'P0': rounded(P0, 6),
+        'key': scenario.key,
+        'name': scenario.name,
+        'note': scenario.note,
+        'skin': scenario.skin,
+        'Q': b64(Q, np.float32),
+        'GP0': b64(G, np.float32),
+        'P0': rounded(P0, 6),
         'corrupted': b64(corrupted, np.uint8),
         'skin_motion_mm': b64(np.linalg.norm(skin_motion, axis=2) * 1000.0, np.float32),
-        'skin_motion_rms': {seg: rounded(rms_over_tattoos(skin_motion, (segment_of_tattoo == seg)[None, :] & seen), 2)
-                            for seg in SEGMENTS},
+        'skin_motion_rms': {
+            seg: rounded(rms_over_tattoos(skin_motion, (segment_of_tattoo == seg)[None, :] & seen), 2)
+            for seg in SEGMENTS
+        },
         'pregate_change_mm': b64(pregate_change_mm, np.float32),
         'runs': runs,
     }
@@ -250,8 +290,18 @@ def mat12_list(transforms: np.ndarray) -> list:
     return [rounded(T[:3, :].ravel(), 6) for T in transforms]
 
 
-def build_payload(npz: dict, side: str, ids: list[int], segments: list[str], truth, scenarios: list[Scenario],
-                  presets: dict[str, RobustConfig], phases: list[dict], label: str, notes: list[str]) -> dict:
+def build_payload(
+    npz: dict,
+    side: str,
+    ids: list[int],
+    segments: list[str],
+    truth,
+    scenarios: list[Scenario],
+    presets: dict[str, RobustConfig],
+    phases: list[dict],
+    label: str,
+    notes: list[str],
+) -> dict:
     """The page's data.
 
     Args:
@@ -273,19 +323,35 @@ def build_payload(npz: dict, side: str, ids: list[int], segments: list[str], tru
     first = scenarios[0]
     P0_first = calibration_points(first.calib, ids, segments)
     height_mm = (P0_first - knee0)[:, 1] * 1000.0  # SKEL world y is up; leg straight at the calibration pose
-    skin = {'nv': int(np.asarray(npz['skin_verts']).shape[1]), 'faces': b64(npz['skin_faces'], np.uint32),
-            'sta': b64(npz['skin_verts'], np.float32),
-            'no_sta': b64(npz.get('skin_verts_no_sta', npz['skin_verts']), np.float32)}
+    skin = {
+        'nv': int(np.asarray(npz['skin_verts']).shape[1]),
+        'faces': b64(npz['skin_faces'], np.uint32),
+        'sta': b64(npz['skin_verts'], np.float32),
+        'no_sta': b64(npz.get('skin_verts_no_sta', npz['skin_verts']), np.float32),
+    }
     return {
-        'label': label, 'notes': notes, 'side': side, 'n': len(frames), 'knee0': rounded(knee0, 4),
-        'phases': phases, 'reasons': REASONS, 'down_weighted_below': DOWN_WEIGHTED_BELOW,
+        'label': label,
+        'notes': notes,
+        'side': side,
+        'n': len(frames),
+        'knee0': rounded(knee0, 4),
+        'phases': phases,
+        'reasons': REASONS,
+        'down_weighted_below': DOWN_WEIGHTED_BELOW,
         'dof': list(knee_angles.DOF),
-        'truth': {'dof': {k: rounded(v, 3) for k, v in knee_angles.decompose(truth.T_FT, side).items()},
-                  'B_F': mat12_list(truth.B_F), 'B_T': mat12_list(truth.B_T), 'T_FT': mat12_list(truth.T_FT)},
-        'presets': [{'key': name, 'parts': list(config.parts_on), 'settings': config.to_dict()}
-                    for name, config in presets.items()],
+        'truth': {
+            'dof': {k: rounded(v, 3) for k, v in knee_angles.decompose(truth.T_FT, side).items()},
+            'B_F': mat12_list(truth.B_F),
+            'B_T': mat12_list(truth.B_T),
+            'T_FT': mat12_list(truth.T_FT),
+        },
+        'presets': [
+            {'key': name, 'parts': list(config.parts_on), 'settings': config.to_dict()}
+            for name, config in presets.items()
+        ],
         'tattoos': {'ids': ids, 'seg': segments, 'height_mm': rounded(height_mm, 0)},
-        'skin': skin, 'bones': bones_payload(npz, world_frames, side),
+        'skin': skin,
+        'bones': bones_payload(npz, world_frames, side),
         'scenarios': [scenario_payload(s, frames, ids, segments, truth_frames, truth.T_FT) for s in scenarios],
     }
 

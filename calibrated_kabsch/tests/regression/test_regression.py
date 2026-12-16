@@ -1,12 +1,12 @@
 """Today's oracle and multi-pose results stay unchanged (regression_cases.py).
 
 Locally the new estimates.csv must equal the recorded one byte for byte. With CI=true (GitHub Actions sets
-it) numeric columns may differ by at most 1e-9 absolute, because Linux and macOS math libraries can differ
-in the last bits; every other column must still match exactly.
+it) numeric columns pass np.testing.assert_allclose(rtol=1e-9, atol=1e-12), because Linux and macOS math
+libraries can differ in the last bits; every other column must still match exactly.
 
-Limit of the CI mode: columns whose values sit far below 1e-9 (rms_*_mm near 1e-14, off-diagonal
-rotation entries near 1e-16) can change by up to 1e-9 unnoticed there. The byte-exact local run is the
-real guard; run make regression on the Mac before every milestone commit.
+The relative part scales with each value; the absolute floor of 1e-12 only matters for values near zero
+(rms_*_mm near 1e-14, off-diagonal rotation entries near 1e-16), which may move by up to 1e-12 in CI.
+The byte-exact local run is the real guard; run make regression on the Mac before every milestone commit.
 """
 
 import io
@@ -17,7 +17,8 @@ import pandas as pd
 import pytest
 import regression_cases
 
-CI_ATOL = 1e-9
+CI_RTOL = 1e-9
+CI_ATOL = 1e-12
 ON_CI = os.environ.get('CI', '').lower() == 'true'
 
 
@@ -42,5 +43,5 @@ def test_estimates_unchanged(cases, trial_name, run_name):
     exact = [c for c in expected.columns if c not in numeric]
     pd.testing.assert_frame_equal(actual[exact], expected[exact], check_exact=True)
     np.testing.assert_allclose(
-        actual[numeric].to_numpy(float), expected[numeric].to_numpy(float), rtol=0.0, atol=CI_ATOL, equal_nan=True
+        actual[numeric].to_numpy(float), expected[numeric].to_numpy(float), rtol=CI_RTOL, atol=CI_ATOL, equal_nan=True
     )

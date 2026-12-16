@@ -17,6 +17,8 @@ Additions for the 6-DOF generator (sim/skel6dof.py):
   rigid with its bone, as many SKEL vertices are. Off by default.
 - dtype: float32 like SKEL by default; tests use float64 to check exactness to 1e-9.
 """
+
+import logging
 from pathlib import Path
 
 import numpy as np
@@ -26,12 +28,37 @@ from scipy.spatial.transform import Rotation
 from calibrated_kabsch.paths import REPO
 from calibrated_kabsch.sim.motion_table import HIP_COLUMNS, MOTION_COLUMNS, motion_table_array, validate_motion_table
 
+logger = logging.getLogger(__name__)
+
 N_POSES, MAX_DEG = 46, 90.0
 FEMUR_LEN, TIBIA_LEN = 0.42, 0.40
 HIP_HEIGHT = 0.90
-JOINT_NAMES = ['pelvis', 'femur_r', 'tibia_r', 'talus_r', 'calcn_r', 'toes_r', 'femur_l', 'tibia_l', 'talus_l',
-               'calcn_l', 'toes_l', 'lumbar_body', 'thorax', 'head', 'scapula_r', 'humerus_r', 'ulna_r',
-               'radius_r', 'hand_r', 'scapula_l', 'humerus_l', 'ulna_l', 'radius_l', 'hand_l']
+JOINT_NAMES = [
+    'pelvis',
+    'femur_r',
+    'tibia_r',
+    'talus_r',
+    'calcn_r',
+    'toes_r',
+    'femur_l',
+    'tibia_l',
+    'talus_l',
+    'calcn_l',
+    'toes_l',
+    'lumbar_body',
+    'thorax',
+    'head',
+    'scapula_r',
+    'humerus_r',
+    'ulna_r',
+    'radius_r',
+    'hand_r',
+    'scapula_l',
+    'humerus_l',
+    'ulna_l',
+    'radius_l',
+    'hand_l',
+]
 
 
 def tube(y0: float, y1: float, r0: float, r1: float, n_around: int = 48, n_along: int = 36):
@@ -40,7 +67,9 @@ def tube(y0: float, y1: float, r0: float, r1: float, n_around: int = 48, n_along
     t = np.linspace(0, 1, n_along)
     y = y0 + (y1 - y0) * t
     r = r0 + (r1 - r0) * t
-    V = np.stack([np.outer(r, np.cos(a)), np.repeat(y[:, None], n_around, 1), np.outer(r, np.sin(a))], -1).reshape(-1, 3)
+    V = np.stack([np.outer(r, np.cos(a)), np.repeat(y[:, None], n_around, 1), np.outer(r, np.sin(a))], -1).reshape(
+        -1, 3
+    )
     F = []
     for i in range(n_along - 1):
         for j in range(n_around):
@@ -53,7 +82,11 @@ def ball(c, r, n=16):
     """UV sphere. Returns verts, faces."""
     th = np.linspace(0, np.pi, n)[1:-1]
     ph = np.linspace(0, 2 * np.pi, 2 * n, endpoint=False)
-    V = [[0, r, 0]] + [[r * np.sin(t) * np.cos(p), r * np.cos(t), r * np.sin(t) * np.sin(p)] for t in th for p in ph] + [[0, -r, 0]]
+    V = (
+        [[0, r, 0]]
+        + [[r * np.sin(t) * np.cos(p), r * np.cos(t), r * np.sin(t) * np.sin(p)] for t in th for p in ph]
+        + [[0, -r, 0]]
+    )
     V = np.array(V) + c
     m, F = len(ph), []
     for j in range(m):
@@ -110,8 +143,9 @@ def hip_rotations(hip_angles_deg: np.ndarray, side: str) -> np.ndarray:
     mirror = 1.0 if side == 'right' else -1.0  # the left leg is the mirror image in x
     hip_angles_rad = np.radians(np.asarray(hip_angles_deg, dtype=float))
     # intrinsic x, then z, then y: matrix = Rx(-flexion) @ Rz(mirror * adduction) @ Ry(mirror * rotation)
-    euler_angles = np.column_stack([-hip_angles_rad[:, 0], mirror * hip_angles_rad[:, 1],
-                                    mirror * hip_angles_rad[:, 2]])
+    euler_angles = np.column_stack(
+        [-hip_angles_rad[:, 0], mirror * hip_angles_rad[:, 1], mirror * hip_angles_rad[:, 2]]
+    )
     return Rotation.from_euler('XZY', euler_angles).as_matrix()
 
 
@@ -129,8 +163,13 @@ def carry_about(points: np.ndarray, pivot: np.ndarray, rotation: np.ndarray) -> 
     return (points - pivot) @ rotation.T + pivot
 
 
-def make_standin_npz(side: str = 'right', out: str | Path | None = None, motion: pd.DataFrame | None = None,
-                     rigid_beyond_m: float | None = None, dtype: type = np.float32) -> Path:
+def make_standin_npz(
+    side: str = 'right',
+    out: str | Path | None = None,
+    motion: pd.DataFrame | None = None,
+    rigid_beyond_m: float | None = None,
+    dtype: type = np.float32,
+) -> Path:
     """Write the stand-in npz and return its path.
 
     Args:
@@ -161,8 +200,8 @@ def make_standin_npz(side: str = 'right', out: str | Path | None = None, motion:
         knee_deg = motion['flexion_deg'].to_numpy(dtype=float)
         hip_angles_deg = motion[list(HIP_COLUMNS)].to_numpy(dtype=float)
     n_poses = len(knee_deg)
-    R = Rotation.from_euler('x', np.radians(knee_deg)[:, None]).as_matrix()     # +x rotation swings the ankle posterior
-    hip_rotation = hip_rotations(hip_angles_deg, side)                        # (P,3,3), identity without a motion
+    R = Rotation.from_euler('x', np.radians(knee_deg)[:, None]).as_matrix()  # +x rotation swings the ankle posterior
+    hip_rotation = hip_rotations(hip_angles_deg, side)  # (P,3,3), identity without a motion
 
     # skin: thigh and shank tubes plus a knee cap, in the rest pose (centred on the leg axis)
     thigh_V, thigh_F = tube(knee[1] - 0.01, hip[1] - 0.03, 0.068, 0.085)
@@ -174,13 +213,20 @@ def make_standin_npz(side: str = 'right', out: str | Path | None = None, motion:
     label = np.where(height >= 0, fi, ti).astype(np.int32)
     w_T = np.where(height >= 0, 0.5 * np.exp(-height / 0.035), 1 - 0.5 * np.exp(height / 0.035))  # tibia weight
     if rigid_beyond_m is not None:
-        w_T[height >= rigid_beyond_m] = 0.0   # far up the thigh: moves with the femur only
+        w_T[height >= rigid_beyond_m] = 0.0  # far up the thigh: moves with the femur only
         w_T[height <= -rigid_beyond_m] = 1.0  # far down the shank: moves with the tibia only
 
     # bones: femur shaft + condyles, tibia shaft + plateau, both rigid
-    f_parts = [tube(knee[1] + 0.03, hip[1] - 0.02, 0.016, 0.014, 16, 8), ball([-0.022, knee[1] + 0.012, 0], 0.022, 10),
-               ball([0.022, knee[1] + 0.012, 0], 0.022, 10), ball([0, hip[1], 0], 0.024, 10)]
-    t_parts = [tube(ankle[1] + 0.02, knee[1] - 0.03, 0.012, 0.016, 16, 8), tube(knee[1] - 0.03, knee[1] - 0.012, 0.036, 0.036, 24, 2)]
+    f_parts = [
+        tube(knee[1] + 0.03, hip[1] - 0.02, 0.016, 0.014, 16, 8),
+        ball([-0.022, knee[1] + 0.012, 0], 0.022, 10),
+        ball([0.022, knee[1] + 0.012, 0], 0.022, 10),
+        ball([0, hip[1], 0], 0.024, 10),
+    ]
+    t_parts = [
+        tube(ankle[1] + 0.02, knee[1] - 0.03, 0.012, 0.016, 16, 8),
+        tube(knee[1] - 0.03, knee[1] - 0.012, 0.036, 0.036, 24, 2),
+    ]
     fV, fF = merge(f_parts)
     tV, tF = merge(t_parts)
     bone0, bone_F = merge([(fV, fF), (tV, tF)])
@@ -194,16 +240,16 @@ def make_standin_npz(side: str = 'right', out: str | Path | None = None, motion:
     is_tibia_bone = (bone_label == ti)[:, None]
     for p in range(n_poses):
         # Knee flexion first, in the leg's rest position; then the hip turns the whole leg about the hip centre.
-        fem = carry_about(skin0, hip, hip_rotation[p])                    # every vertex carried by the femur
+        fem = carry_about(skin0, hip, hip_rotation[p])  # every vertex carried by the femur
         tib = carry_about(carry_about(skin0, knee, R[p]), hip, hip_rotation[p])  # every vertex carried by the tibia
-        skin[p] = (1 - w_T)[:, None] * fem + w_T[:, None] * tib           # blend near the knee
+        skin[p] = (1 - w_T)[:, None] * fem + w_T[:, None] * tib  # blend near the knee
         bones_femur_carried = carry_about(bone0, hip, hip_rotation[p])
         bones_tibia_carried = carry_about(carry_about(bone0, knee, R[p]), hip, hip_rotation[p])
         bones[p] = np.where(is_tibia_bone, bones_tibia_carried, bones_femur_carried)
-        knee_now = carry_about(knee[None], hip, hip_rotation[p])[0]       # the knee centre moves with the femur
+        knee_now = carry_about(knee[None], hip, hip_rotation[p])[0]  # the knee centre moves with the femur
         bone_T[p, fi, :3, :3] = hip_rotation[p]
         bone_T[p, fi, :3, 3] = hip
-        bone_T[p, ti, :3, :3] = hip_rotation[p] @ R[p]                    # tibia orientation = hip, then knee
+        bone_T[p, ti, :3, :3] = hip_rotation[p] @ R[p]  # tibia orientation = hip, then knee
         bone_T[p, ti, :3, 3] = knee_now
         joints[p, fi], joints[p, ti] = hip, knee_now
         joints[p, ti + 1] = carry_about(carry_about(ankle[None], knee, R[p]), hip, hip_rotation[p])[0]
@@ -211,7 +257,7 @@ def make_standin_npz(side: str = 'right', out: str | Path | None = None, motion:
     out = Path(out or REPO / f'output/standin/knee_bend_anim_standin_{side}.npz')
     out.parent.mkdir(parents=True, exist_ok=True)
     names = [f'p{i}' for i in range(46)]
-    names[0] = f'knee_angle_{side[0]}'                                   # same column name as SKEL
+    names[0] = f'knee_angle_{side[0]}'  # same column name as SKEL
     # same hip column names as SKEL (columns 1-3 here, a different place than in SKEL, which is fine
     # because every reader looks the columns up by name)
     names[1:4] = [f'hip_flexion_{side[0]}', f'hip_adduction_{side[0]}', f'hip_rotation_{side[0]}']
@@ -222,17 +268,32 @@ def make_standin_npz(side: str = 'right', out: str | Path | None = None, motion:
     if motion is not None:
         extra = {'motion_table': motion_table_array(motion).astype(dtype), 'motion_columns': np.array(MOTION_COLUMNS)}
     np.savez_compressed(
-        out, knee_deg=knee_deg.astype(dtype), poses=poses,
-        pose_param_names=np.array(names), gender=np.array('standin'), side=np.array(side),
-        betas=np.zeros(10, dtype), trans=np.zeros((n_poses, 3), dtype),
-        skin_verts=skin.astype(dtype), skin_faces=skin_F.astype(np.int32),
-        skin_vert_ids=np.arange(len(skin0), dtype=np.int32), skin_label=label,
-        bone_verts=bones.astype(dtype), bone_faces=bone_F.astype(np.int32),
-        bone_vert_ids=np.arange(len(bone0), dtype=np.int32), bone_label=bone_label,
-        joints=joints.astype(dtype), joint_names=np.array(JOINT_NAMES), bone_transforms=bone_T.astype(dtype),
+        out,
+        knee_deg=knee_deg.astype(dtype),
+        poses=poses,
+        pose_param_names=np.array(names),
+        gender=np.array('standin'),
+        side=np.array(side),
+        betas=np.zeros(10, dtype),
+        trans=np.zeros((n_poses, 3), dtype),
+        skin_verts=skin.astype(dtype),
+        skin_faces=skin_F.astype(np.int32),
+        skin_vert_ids=np.arange(len(skin0), dtype=np.int32),
+        skin_label=label,
+        bone_verts=bones.astype(dtype),
+        bone_faces=bone_F.astype(np.int32),
+        bone_vert_ids=np.arange(len(bone0), dtype=np.int32),
+        bone_label=bone_label,
+        joints=joints.astype(dtype),
+        joint_names=np.array(JOINT_NAMES),
+        bone_transforms=bone_T.astype(dtype),
         units=np.array('metres; angles in poses = radians, knee_deg = degrees'),
         coordinate_system=np.array('SKEL world: y up, x = subject left (right leg is -x), z = forward'),
-        skin_w_tibia_chain=w_T.astype(dtype), skin_w_femur=(1.0 - w_T).astype(dtype), **extra)
-    print(f'Wrote {out}: {len(skin0)} skin verts, {len(bone0)} bone verts, {n_poses} poses (STAND-IN, not SKEL)')
+        skin_w_tibia_chain=w_T.astype(dtype),
+        skin_w_femur=(1.0 - w_T).astype(dtype),
+        **extra,
+    )
+    logger.info(
+        'Wrote %s: %d skin verts, %d bone verts, %d poses (STAND-IN, not SKEL)', out, len(skin0), len(bone0), n_poses
+    )
     return out
-

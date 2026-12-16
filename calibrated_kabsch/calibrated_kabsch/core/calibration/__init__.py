@@ -5,6 +5,7 @@ Each method returns a Calibration (base.py):
     multi_pose/   several poses; B0 depends on the current knee pose (MultiPoseCalibration). Import it from
                   calibrated_kabsch.core.calibration.multi_pose.
 """
+
 from calibrated_kabsch.core.calibration.base import FRAME_SOURCES, Calibration, load, median_snapshot, save
 from calibrated_kabsch.core.calibration.oracle import calibrate_oracle
 

@@ -14,7 +14,9 @@ measurement of real soft tissue.
 
 Output: output/skel6dof/trials/<trial>/ and output/skel6dof/runs/<trial>/oracle/ (tables and figures).
 """
+
 import argparse
+import logging
 from pathlib import Path
 
 import numpy as np
@@ -49,16 +51,30 @@ def layout_trial(npz_path: Path, folder: Path, n_per_segment: int) -> Trial:
     T_cam_world = inv_T(scene['T_world_cam'])  # world -> camera
     centres_cam = apply_T(T_cam_world, scene['centres'])  # (P, K, 3) true tattoo centres, camera frame
     marker_ids = [int(marker_id) for marker_id in scene['ids']]
-    markers = {frame: {marker_id: centres_cam[frame, k] for k, marker_id in enumerate(marker_ids)}
-               for frame in range(len(centres_cam))}
+    markers = {
+        frame: {marker_id: centres_cam[frame, k] for k, marker_id in enumerate(marker_ids)}
+        for frame in range(len(centres_cam))
+    }
     T_cam_femur, T_cam_tibia = T_cam_world @ scene['B_F'], T_cam_world @ scene['B_T']  # true frames, camera
-    truth = Truth(T_FT=inv_T(T_cam_femur) @ T_cam_tibia, B_F=T_cam_femur, B_T=T_cam_tibia, points=markers,
-                  knee_deg=np.asarray(scene['knee_deg'], dtype=float))
+    truth = Truth(
+        T_FT=inv_T(T_cam_femur) @ T_cam_tibia,
+        B_F=T_cam_femur,
+        B_T=T_cam_tibia,
+        points=markers,
+        knee_deg=np.asarray(scene['knee_deg'], dtype=float),
+    )
     side = str(scene['side'])
-    return Trial(name=folder.name, markers=markers, segment_map=read_segment_map(folder / 'segment_map.csv'),
-                 side=side, fps=10.0, source=source_name(npz_path, side) + ', tattoo layout',
-                 notes=[LAYOUT_NOTE, skin_note(npz_path)], truth=truth,
-                 extras={'kind': 'skel6dof_layout', 'npz': str(npz_path)})
+    return Trial(
+        name=folder.name,
+        markers=markers,
+        segment_map=read_segment_map(folder / 'segment_map.csv'),
+        side=side,
+        fps=10.0,
+        source=source_name(npz_path, side) + ', tattoo layout',
+        notes=[LAYOUT_NOTE, skin_note(npz_path)],
+        truth=truth,
+        extras={'kind': 'skel6dof_layout', 'npz': str(npz_path)},
+    )
 
 
 def run_and_report(trial: Trial, trial_folder: Path) -> Path:
@@ -85,6 +101,7 @@ def main() -> None:
     parser.add_argument('--n-per-segment', type=int, default=12, help='dense trial: markers per segment')
     parser.add_argument('--layout-per-segment', type=int, default=8, help='layout trial: tattoos per segment')
     args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format='%(message)s')  # library progress messages
     npz_path = Path(args.npz).resolve()
 
     dense = dense_trial(npz_path, n_per_segment=args.n_per_segment)
@@ -95,9 +112,11 @@ def main() -> None:
         trial = layout_trial(npz_path, layout_folder, args.layout_per_segment)
     except ValueError as error:
         # sim/tattoo_layout.py keeps its camera fixed and needs every tattoo visible in every frame
-        print(f'Layout trial not possible for this motion: {error}. The layout camera is fixed at the pose-0 '
-              'knee; motions that move the hip far (e.g. the exam heel slide) take the thigh out of view. '
-              'Try the exam with the hip still: scripts/write_motion_preset.py exam --hip-per-knee 0.')
+        print(
+            f'Layout trial not possible for this motion: {error}. The layout camera is fixed at the pose-0 '
+            'knee; motions that move the hip far (e.g. the exam heel slide) take the thigh out of view. '
+            'Try the exam with the hip still: scripts/write_motion_preset.py exam --hip-per-knee 0.'
+        )
         return
     run_and_report(trial, layout_folder)
 

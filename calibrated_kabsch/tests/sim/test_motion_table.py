@@ -1,13 +1,20 @@
 """Motion table loader (sim/motion_table.py) and presets (sim/motion_presets.py)."""
+
 import numpy as np
 import pandas as pd
 import pytest
 
 from calibrated_kabsch.data import io
 from calibrated_kabsch.sim import motion_presets, standin
-from calibrated_kabsch.sim.motion_table import (FILE_COLUMNS, MOTION_COLUMNS, motion_table_array,
-                                                 motion_table_from_array, read_motion_csv, validate_motion_table,
-                                                 write_motion_csv)
+from calibrated_kabsch.sim.motion_table import (
+    FILE_COLUMNS,
+    MOTION_COLUMNS,
+    motion_table_array,
+    motion_table_from_array,
+    read_motion_csv,
+    validate_motion_table,
+    write_motion_csv,
+)
 
 
 def small_table() -> pd.DataFrame:
@@ -31,14 +38,17 @@ def test_hand_press_is_optional_and_defaults_to_zero():
     assert validate_motion_table(table)['hand_press'].tolist() == [0.0, 0.0, 0.0]
 
 
-@pytest.mark.parametrize('break_table, message', [
-    (lambda t: t.drop(columns='ap_mm'), 'missing the columns'),
-    (lambda t: t.assign(ml_mm=[0.0, np.nan, 1.0]), 'non-finite'),
-    (lambda t: t.assign(frame=[0, 2, 2]), 'increase strictly'),
-    (lambda t: t.assign(hand_press=[0.0, 0.5, 1.0]), 'hand_press must be 0 or 1'),
-    (lambda t: t.assign(ie_deg=[3.0, 0.0, 0.0]), 'Row 0 is the reference pose'),
-    (lambda t: t.assign(hand_press=[1.0, 0.0, 0.0]), 'Row 0 is the reference pose'),
-])
+@pytest.mark.parametrize(
+    'break_table, message',
+    [
+        (lambda t: t.drop(columns='ap_mm'), 'missing the columns'),
+        (lambda t: t.assign(ml_mm=[0.0, np.nan, 1.0]), 'non-finite'),
+        (lambda t: t.assign(frame=[0, 2, 2]), 'increase strictly'),
+        (lambda t: t.assign(hand_press=[0.0, 0.5, 1.0]), 'hand_press must be 0 or 1'),
+        (lambda t: t.assign(ie_deg=[3.0, 0.0, 0.0]), 'Row 0 is the reference pose'),
+        (lambda t: t.assign(hand_press=[1.0, 0.0, 0.0]), 'Row 0 is the reference pose'),
+    ],
+)
 def test_invalid_tables_are_rejected_with_a_clear_message(break_table, message):
     with pytest.raises(ValueError, match=message):
         validate_motion_table(break_table(small_table()))
@@ -128,7 +138,7 @@ def test_calibration_holds_stay_still_at_each_flexion():
     groups = motion_presets.calibration_hold_frames()
     assert len(groups) == len(motion_presets.CALIBRATION_HOLD_FLEXIONS_DEG)
     assert groups[0][0] == 0 and groups[-1][-1] == len(table) - 1  # starts and ends in a hold
-    for frames, flexion in zip(groups, motion_presets.CALIBRATION_HOLD_FLEXIONS_DEG):
+    for frames, flexion in zip(groups, motion_presets.CALIBRATION_HOLD_FLEXIONS_DEG, strict=True):
         assert len(frames) == round(motion_presets.CALIBRATION_HOLD_S * 10)
         assert np.allclose(table.loc[frames, 'flexion_deg'], flexion)
         assert np.allclose(table.loc[frames, 'hip_flex_deg'], 0.5 * flexion)  # heel slide as in exam
@@ -145,8 +155,7 @@ def test_calibration_holds_frame_zero_is_the_exam_rest_pose():
 
 def test_calibration_holds_settings_can_change():
     flexions = (0.0, 45.0)
-    table = motion_presets.calibration_holds(fps=20.0, hip_per_knee=0.0, flexions_deg=flexions, hold_s=0.5,
-                                             move_s=1.0)
+    table = motion_presets.calibration_holds(fps=20.0, hip_per_knee=0.0, flexions_deg=flexions, hold_s=0.5, move_s=1.0)
     groups = motion_presets.calibration_hold_frames(fps=20.0, flexions_deg=flexions, hold_s=0.5, move_s=1.0)
     assert [len(frames) for frames in groups] == [10, 10] and len(table) == 40
     assert np.allclose(table.loc[groups[1], 'flexion_deg'], 45.0) and not table['hip_flex_deg'].any()

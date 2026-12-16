@@ -4,6 +4,7 @@ The page gets the SKEL skin and bone meshes per pose, the true and estimated bon
 tracked points, the camera, the rendered frames and the numbers. Coordinates are SKEL world (metres, y up),
 which three.js also uses. Needs OpenCV for the JPEG frames.
 """
+
 from __future__ import annotations
 
 import base64
@@ -24,9 +25,19 @@ from calibrated_kabsch.evaluation.metrics import SOURCE_NAMES
 
 TEMPLATE = Path(__file__).parent / 'templates' / 'skel_viewer.html'
 
-BONE_NAMES = {1: 'femur', 2: 'tibia + fibula', 3: 'talus', 4: 'calcaneus', 5: 'toes',
-              6: 'femur', 7: 'tibia + fibula', 8: 'talus', 9: 'calcaneus', 10: 'toes'}
-DRIFT_STEP_MM = 0.25            # skin drift sent as uint8 in 0.25 mm steps (saturates at 63.75 mm)
+BONE_NAMES = {
+    1: 'femur',
+    2: 'tibia + fibula',
+    3: 'talus',
+    4: 'calcaneus',
+    5: 'toes',
+    6: 'femur',
+    7: 'tibia + fibula',
+    8: 'talus',
+    9: 'calcaneus',
+    10: 'toes',
+}
+DRIFT_STEP_MM = 0.25  # skin drift sent as uint8 in 0.25 mm steps (saturates at 63.75 mm)
 IMAGE_MAX_H = 560
 
 
@@ -73,14 +84,20 @@ def bones_payload(npz: dict, W: dict, side: str) -> list:
     L = np.asarray(npz['bone_label'])
     out = []
     for b in sorted(int(x) for x in np.unique(L)):
-        idx = np.flatnonzero(L == b)
+        idx = np.flatnonzero(b == L)
         remap = np.full(len(L), -1)
         remap[idx] = np.arange(len(idx))  # renumber this bone's vertices from 0
         f = remap[F[np.all(L[F] == b, axis=1)]]  # faces whose three vertices all belong to this bone
-        out.append({'label': b, 'name': BONE_NAMES.get(b, str(b)),
-                    'seg': 'FEMUR' if b == fi else 'TIBIA' if b == ti else None,
-                    'pos': b64(local_points(W[b][0], V[0, idx]), np.float32), 'faces': b64(f, np.uint32),
-                    'frames': [mat12(T) for T in W[b]]})
+        out.append(
+            {
+                'label': b,
+                'name': BONE_NAMES.get(b, str(b)),
+                'seg': 'FEMUR' if b == fi else 'TIBIA' if b == ti else None,
+                'pos': b64(local_points(W[b][0], V[0, idx]), np.float32),
+                'faces': b64(f, np.uint32),
+                'frames': [mat12(T) for T in W[b]],
+            }
+        )
     return out
 
 
@@ -91,13 +108,19 @@ def skin_payload(npz: dict, W: dict) -> dict:
     for b in np.unique(lab):
         m = lab == b
         drift[:, m] = drift_against(W[int(b)], V[:, m])
-    return {'nv': int(V.shape[1]), 'pos': b64(V, np.float32), 'faces': b64(npz['skin_faces'], np.uint32),
-            'drift': b64(np.clip(np.round(drift / DRIFT_STEP_MM), 0, 255), np.uint8), 'drift_step_mm': DRIFT_STEP_MM}
+    return {
+        'nv': int(V.shape[1]),
+        'pos': b64(V, np.float32),
+        'faces': b64(npz['skin_faces'], np.uint32),
+        'drift': b64(np.clip(np.round(drift / DRIFT_STEP_MM), 0, 255), np.uint8),
+        'drift_step_mm': DRIFT_STEP_MM,
+    }
 
 
 def image_payload(folder: Path, det: pd.DataFrame, cam: dict, axes: dict, n: int) -> dict:
     """Cropped colour renders as JPEG data URIs, plus tattoo marks and bone axes in crop pixels."""
     import cv2
+
     u0, u1 = int(det['u_px'].min() - 70), int(det['u_px'].max() + 70)
     v0, v1 = int(det['v_px'].min() - 70), int(det['v_px'].max() + 70)
     u0, v0, u1, v1 = max(u0, 0), max(v0, 0), min(u1, cam['width']), min(v1, cam['height'])
@@ -106,26 +129,49 @@ def image_payload(folder: Path, det: pd.DataFrame, cam: dict, axes: dict, n: int
     imgs, marks = [], []
     for p in range(n):
         img = cv2.imread(str(folder / RENDER_DIR / 'color' / f'{p:06d}.png'))[v0:v1, u0:u1]
-        ok, jpg = cv2.imencode('.jpg', cv2.resize(img, (w, h), interpolation=cv2.INTER_AREA), [cv2.IMWRITE_JPEG_QUALITY, 82])
+        ok, jpg = cv2.imencode(
+            '.jpg', cv2.resize(img, (w, h), interpolation=cv2.INTER_AREA), [cv2.IMWRITE_JPEG_QUALITY, 82]
+        )
         imgs.append('data:image/jpeg;base64,' + base64.b64encode(jpg.tobytes()).decode())
         g = det[det['frame'] == p]
-        marks.append([[round((u - u0) * s, 1), round((v - v0) * s, 1), int(k)]
-                      for u, v, k in zip(g['u_px'], g['v_px'], g['valid'])])
-    to_crop = lambda uv: None if uv is None else [[round((a - u0) * s, 1), round((b - v0) * s, 1)] for a, b in uv]
-    return {'w': w, 'h': h, 'frames': imgs, 'marks': marks,
-            'axes': [{k: to_crop(v[p]) for k, v in axes.items()} for p in range(n)]}
+        marks.append(
+            [
+                [round((u - u0) * s, 1), round((v - v0) * s, 1), int(k)]
+                for u, v, k in zip(g['u_px'], g['v_px'], g['valid'], strict=True)
+            ]
+        )
+
+    def to_crop(uv: list | None) -> list | None:
+        """Pixel pairs into the cropped, scaled frame; None stays None."""
+        return None if uv is None else [[round((a - u0) * s, 1), round((b - v0) * s, 1)] for a, b in uv]
+
+    return {
+        'w': w,
+        'h': h,
+        'frames': imgs,
+        'marks': marks,
+        'axes': [{k: to_crop(v[p]) for k, v in axes.items()} for p in range(n)],
+    }
 
 
 def projected_axes(truth: dict, B_est: dict, cam: dict, n: int, axis_m: float = 0.15) -> dict:
     """Bone long axes (origin to +/- axis_m along Z) projected to pixels; camera-frame inputs."""
+
     def proj(B, sign):
         if not np.all(np.isfinite(B)):
             return None
         # bone origin and a point axis_m along its long axis; then pinhole projection
         P = np.array([B[:3, 3], B[:3, 3] + sign * axis_m * B[:3, 2]])
-        return list(zip(cam['fx'] * P[:, 0] / P[:, 2] + cam['cx'], cam['fy'] * P[:, 1] / P[:, 2] + cam['cy']))
-    return {'F': [proj(truth['B_F'][p], 1) for p in range(n)], 'T': [proj(truth['B_T'][p], -1) for p in range(n)],
-            'Fe': [proj(B_est['FEMUR'][p], 1) for p in range(n)], 'Te': [proj(B_est['TIBIA'][p], -1) for p in range(n)]}
+        return list(
+            zip(cam['fx'] * P[:, 0] / P[:, 2] + cam['cx'], cam['fy'] * P[:, 1] / P[:, 2] + cam['cy'], strict=True)
+        )
+
+    return {
+        'F': [proj(truth['B_F'][p], 1) for p in range(n)],
+        'T': [proj(truth['B_T'][p], -1) for p in range(n)],
+        'Fe': [proj(B_est['FEMUR'][p], 1) for p in range(n)],
+        'Te': [proj(B_est['TIBIA'][p], -1) for p in range(n)],
+    }
 
 
 def write_viewer(folder: Path, trial: Trial, result, det: pd.DataFrame, out: Path) -> Path:
@@ -142,8 +188,10 @@ def write_viewer(folder: Path, trial: Trial, result, det: pd.DataFrame, out: Pat
     n = len(truth['knee_deg'])
     est_trk, errs, label = result.estimates, result.errors, result.label
     marker_med = result.marker_err_mm[0]
-    B_est = {seg: np.array([r.B[seg] if r.status == 'OK' else np.full((4, 4), np.nan) for r in result.results])
-             for seg in SEGMENTS}
+    B_est = {
+        seg: np.array([r.B[seg] if r.status == 'OK' else np.full((4, 4), np.nan) for r in result.results])
+        for seg in SEGMENTS
+    }
     gender = gender_of(trial.extras['npz'])
     source = 'stand-in mesh (not SKEL)' if gender == 'standin' else f'SKEL {gender}'
     T_W_C = np.asarray(tr['T_world_cam'], dtype=float)
@@ -152,30 +200,44 @@ def write_viewer(folder: Path, trial: Trial, result, det: pd.DataFrame, out: Pat
 
     ids = [int(i) for i in tr['ids']]
     seg = [spec['tattoos'][k]['segment'] for k in range(len(ids))]
-    centres = np.asarray(tr['centres'], dtype=float)                       # (P,K,3) world
-    tat_drift = np.stack([drift_against(tr['B_F'] if s == 'FEMUR' else tr['B_T'], centres[:, [k]])[:, 0]
-                          for k, s in enumerate(seg)])                       # (K,P) mm
+    centres = np.asarray(tr['centres'], dtype=float)  # (P,K,3) world
+    tat_drift = np.stack(
+        [drift_against(tr['B_F'] if s == 'FEMUR' else tr['B_T'], centres[:, [k]])[:, 0] for k, s in enumerate(seg)]
+    )  # (K,P) mm
     knee0 = np.asarray(npz['joints'], dtype=float)[0, ti]
     height_mm = (centres[0] - knee0)[:, 1] * 1000
 
     tracked = trial.markers
-    trk_world = [[None if mid not in tracked.get(p, {}) else r(apply_T(T_W_C, tracked[p][mid]), 4) for mid in ids]
-                 for p in range(n)]
+    trk_world = [
+        [None if mid not in tracked.get(p, {}) else r(apply_T(T_W_C, tracked[p][mid]), 4) for mid in ids]
+        for p in range(n)
+    ]
     est_world = {s: [mat12(T_W_C @ B) for B in B_est[s]] for s in B_est}
 
     truth_dof = knee_angles.decompose(truth['T_FT'], side)
-    summ = {src: {k: {'median': float(errs[src][k].abs().median()), 'p95': float(errs[src][k].abs().quantile(0.95))}
-                  for k in knee_angles.DOF} for src in SOURCE_NAMES}
+    summ = {
+        src: {
+            k: {'median': float(errs[src][k].abs().median()), 'p95': float(errs[src][k].abs().quantile(0.95))}
+            for k in knee_angles.DOF
+        }
+        for src in SOURCE_NAMES
+    }
     fem_move = float(np.max(np.linalg.norm(tr['B_F'][:, :3, 3] - tr['B_F'][0, :3, 3], axis=1)) * 1000)
     cam_dist = float(np.linalg.norm(T_W_C[:3, 3] - knee0))
     fem_h = height_mm[[k for k, s in enumerate(seg) if s == 'FEMUR']]
     tib_h = -height_mm[[k for k, s in enumerate(seg) if s == 'TIBIA']]
     ok = det['valid'] == 1
-    stats = {'femur_moves_mm': fem_move,
-             'thigh_drift_end_mm': float(np.median(tat_drift[[s == 'FEMUR' for s in seg], -1])),
-             'shank_drift_end_mm': float(np.median(tat_drift[[s == 'TIBIA' for s in seg], -1])),
-             'marker_err_mm': float(np.nanmedian(det['err_mm'])), 'detected': int(ok.sum()), 'slots': int(len(det)),
-             'frames_ok': int((est_trk['status'] == 'OK').sum()), 'frames': n, 'max_deg': float(truth['knee_deg'][-1])}
+    stats = {
+        'femur_moves_mm': fem_move,
+        'thigh_drift_end_mm': float(np.median(tat_drift[[s == 'FEMUR' for s in seg], -1])),
+        'shank_drift_end_mm': float(np.median(tat_drift[[s == 'TIBIA' for s in seg], -1])),
+        'marker_err_mm': float(np.nanmedian(det['err_mm'])),
+        'detected': int(ok.sum()),
+        'slots': int(len(det)),
+        'frames_ok': int((est_trk['status'] == 'OK').sum()),
+        'frames': n,
+        'max_deg': float(truth['knee_deg'][-1]),
+    }
     is_skel = gender != 'standin'
     footer = [
         f'Scene: {source} {side} leg, knee bent 0→{stats["max_deg"]:.0f}° in {n} poses while the femur stays put '
@@ -188,29 +250,56 @@ def write_viewer(folder: Path, trial: Trial, result, det: pd.DataFrame, out: Pat
         'calibrated_kabsch (per-segment rigid fit, Grood-Suntay). Calibration is the oracle: true bone frames at pose 0.',
         'The estimation error is SKEL skin deforming over its bones (linear blend skinning), not measured soft-tissue '
         'artefact. SKEL\'s knee is a pure hinge, so the true varus, rotation and translations are 0. '
-        'Generated by python -m calibrated_kabsch run (report/skel_viewer.py).']
-    lede = (f'Tattoos on a {source} leg, rendered in Blender as colour and depth, tracked by marker_tracking, and '
-            'turned into the pose of the tibia relative to the femur, pose by pose.')
+        'Generated by python -m calibrated_kabsch run (report/skel_viewer.py).',
+    ]
+    lede = (
+        f'Tattoos on a {source} leg, rendered in Blender as colour and depth, tracked by marker_tracking, and '
+        'turned into the pose of the tibia relative to the femur, pose by pose.'
+    )
     if not is_skel:
         lede += ' The leg is a stand-in mesh, not SKEL.'
 
     data = {
-        'label': label, 'lede': lede, 'footer': footer, 'side': side, 'n': n, 'fps': spec['fps'],
-        'knee_deg': r(truth['knee_deg'], 2), 'knee0': r(knee0, 4),
-        'cam': mat12(T_W_C), 'fov': {'h': float(2 * np.degrees(np.arctan(cam['width'] / 2 / cam['fx']))),
-                                     'v': float(2 * np.degrees(np.arctan(cam['height'] / 2 / cam['fy'])))},
-        'skin': skin_payload(npz, W), 'bones': bones_payload(npz, W, side), 'est': est_world,
-        'tattoos': {'ids': ids, 'seg': seg, 'tile': spec['tile_m'], 'height_mm': r(height_mm, 0),
-                    'img': ['data:image/png;base64,' + base64.b64encode((folder / 'aruco' / f'{k}.png').read_bytes()).decode()
-                            for k in ids],
-                    'poses': [[spec['tattoos'][k]['poses_world'][p] for k in range(len(ids))] for p in range(n)],
-                    'drift': r(tat_drift, 2)},
+        'label': label,
+        'lede': lede,
+        'footer': footer,
+        'side': side,
+        'n': n,
+        'fps': spec['fps'],
+        'knee_deg': r(truth['knee_deg'], 2),
+        'knee0': r(knee0, 4),
+        'cam': mat12(T_W_C),
+        'fov': {
+            'h': float(2 * np.degrees(np.arctan(cam['width'] / 2 / cam['fx']))),
+            'v': float(2 * np.degrees(np.arctan(cam['height'] / 2 / cam['fy']))),
+        },
+        'skin': skin_payload(npz, W),
+        'bones': bones_payload(npz, W, side),
+        'est': est_world,
+        'tattoos': {
+            'ids': ids,
+            'seg': seg,
+            'tile': spec['tile_m'],
+            'height_mm': r(height_mm, 0),
+            'img': [
+                'data:image/png;base64,' + base64.b64encode((folder / 'aruco' / f'{k}.png').read_bytes()).decode()
+                for k in ids
+            ],
+            'poses': [[spec['tattoos'][k]['poses_world'][p] for k in range(len(ids))] for p in range(n)],
+            'drift': r(tat_drift, 2),
+        },
         'tracked': trk_world,
-        'truth': {k: r(truth_dof[k], 3) for k in knee_angles.DOF}, 'estdof': {k: r(est_trk[k], 3) for k in knee_angles.DOF},
+        'truth': {k: r(truth_dof[k], 3) for k in knee_angles.DOF},
+        'estdof': {k: r(est_trk[k], 3) for k in knee_angles.DOF},
         'err': {src: {k: r(errs[src][k], 3) for k in knee_angles.DOF} for src in SOURCE_NAMES},
-        'n_used': {'FEMUR': [int(v) for v in est_trk['n_markers_femur']],
-                   'TIBIA': [int(v) for v in est_trk['n_markers_tibia']]},
-        'status': list(est_trk['status']), 'marker_err_mm': r(marker_med, 2), 'summary': summ, 'stats': stats,
+        'n_used': {
+            'FEMUR': [int(v) for v in est_trk['n_markers_femur']],
+            'TIBIA': [int(v) for v in est_trk['n_markers_tibia']],
+        },
+        'status': list(est_trk['status']),
+        'marker_err_mm': r(marker_med, 2),
+        'summary': summ,
+        'stats': stats,
         'images': image_payload(folder, det, cam, projected_axes(truth, B_est, cam, n), n),
     }
     template = TEMPLATE.read_text()

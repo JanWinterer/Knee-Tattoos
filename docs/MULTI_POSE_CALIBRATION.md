@@ -116,8 +116,9 @@ Python:
 
 ```python
 from calibrated_kabsch.core.calibration.multi_pose import MultiPoseConfig
+
 config = pipeline.RunConfig(calibration='multi_pose_oracle', multi_pose=MultiPoseConfig(mode='interp'))
-result = pipeline.run(exam_trial, config, calibration_trial=holds_trial)   # holds_trial.calib_poses set
+result = pipeline.run(exam_trial, config, calibration_trial=holds_trial)  # holds_trial.calib_poses set
 ```
 
 Command line (`--calibration multi_pose_oracle`):

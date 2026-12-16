@@ -11,6 +11,7 @@ give matches knee_deg in the npz.
 dense_trial uses skin vertices outside a band around the knee as perfect markers. Their error comes from
 SKEL's skinning moving the skin over the bones, which is not real soft-tissue motion.
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -21,9 +22,7 @@ from calibrated_kabsch.core.rigid_transforms import inv_T, make_T
 from calibrated_kabsch.data import io
 from calibrated_kabsch.data.trial import Trial, Truth
 
-SKEL_TO_ANAT = np.array([[-1.0, 0.0, 0.0],
-                         [0.0, 0.0, 1.0],
-                         [0.0, 1.0, 0.0]])
+SKEL_TO_ANAT = np.array([[-1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, 1.0, 0.0]])
 FEMUR_ID0, TIBIA_ID0 = 100, 200
 SKEL_NOTE = 'skin drift = SKEL skinning, not real soft tissue'
 # Label of every file made by sim/skel6dof.py (saved in the file as 'label', and added to trial notes).
@@ -94,24 +93,32 @@ def farthest_points(X: np.ndarray, n: int, start: int) -> np.ndarray:
     return np.array(chosen)
 
 
-def dense_trial(npz_path: str | Path, side: str | None = None, n_per_segment: int = 12,
-                band_above_mm: float = 100.0, band_below_mm: float = 50.0, seed: int = 0,
-                fps: float = 30.0) -> Trial:
+def dense_trial(
+    npz_path: str | Path,
+    side: str | None = None,
+    n_per_segment: int = 12,
+    band_above_mm: float = 100.0,
+    band_below_mm: float = 50.0,
+    seed: int = 0,
+    fps: float = 30.0,
+) -> Trial:
     """Skin vertices outside the knee band as perfect markers (see module docstring)."""
     npz = io.load_npz(npz_path)
     side = side or str(npz['side'])
     fi, ti = bone_indices(side)
-    verts = np.asarray(npz['skin_verts'], dtype=float)           # (P,V,3)
+    verts = np.asarray(npz['skin_verts'], dtype=float)  # (P,V,3)
     label = np.asarray(npz['skin_label'])
     knee = np.asarray(npz['joints'], dtype=float)[0, ti]
-    height = (verts[0] - knee) @ np.array([0.0, 1.0, 0.0])        # SKEL world y up, leg straight at pose 0
+    height = (verts[0] - knee) @ np.array([0.0, 1.0, 0.0])  # SKEL world y up, leg straight at pose 0
     segment_map, markers = {}, {p: {} for p in range(len(verts))}
-    for seg, lab, keep, id0 in (('FEMUR', fi, height > band_above_mm / 1000, FEMUR_ID0),
-                                ('TIBIA', ti, height < -band_below_mm / 1000, TIBIA_ID0)):
+    for seg, lab, keep, id0 in (
+        ('FEMUR', fi, height > band_above_mm / 1000, FEMUR_ID0),
+        ('TIBIA', ti, height < -band_below_mm / 1000, TIBIA_ID0),
+    ):
         cand = np.flatnonzero((label == lab) & keep)  # skin vertices of this bone, outside the knee band
         if len(cand) < 3:
             raise ValueError(f'only {len(cand)} {seg} candidate vertices outside the knee band')
-        start = np.random.default_rng(seed).integers(len(cand))       # same seed for each segment
+        start = np.random.default_rng(seed).integers(len(cand))  # same seed for each segment
         # n_per_segment spread-out vertices, chosen at pose 0
         pick = cand[farthest_points(verts[0, cand], n_per_segment, start)]
         for k, v in enumerate(pick):
@@ -120,8 +127,14 @@ def dense_trial(npz_path: str | Path, side: str | None = None, n_per_segment: in
                 markers[p][id0 + k] = verts[p, v]
     B_F, B_T = true_bone_frames(npz, side)
     truth = Truth(T_FT=inv_T(B_F) @ B_T, B_F=B_F, B_T=B_T, points=None, knee_deg=np.asarray(npz['knee_deg'], float))
-    return Trial(name=f'dense_{Path(npz_path).stem.removeprefix("knee_bend_anim_")}', markers=markers,
-                 segment_map=segment_map, side=side, fps=fps,
-                 source=source_name(npz_path, side) + ', dense skin-vertex markers', notes=[skin_note(npz_path)],
-                 truth=truth, extras={'kind': 'dense', 'npz': str(Path(npz_path).resolve()),
-                                      'n_per_segment': n_per_segment, 'seed': seed})
+    return Trial(
+        name=f'dense_{Path(npz_path).stem.removeprefix("knee_bend_anim_")}',
+        markers=markers,
+        segment_map=segment_map,
+        side=side,
+        fps=fps,
+        source=source_name(npz_path, side) + ', dense skin-vertex markers',
+        notes=[skin_note(npz_path)],
+        truth=truth,
+        extras={'kind': 'dense', 'npz': str(Path(npz_path).resolve()), 'n_per_segment': n_per_segment, 'seed': seed},
+    )

@@ -219,9 +219,10 @@ With zero holds the posterior equals the prior. With a flat prior (`cov` large) 
 
 ```python
 class CorrectionCalibration(Calibration):
-    base: Calibration               # P0, B0_ref from the reference hold
-    model: CorrectionModel          # posterior after fine-tuning
+    base: Calibration  # P0, B0_ref from the reference hold
+    model: CorrectionModel  # posterior after fine-tuning
     depends_on_pose = True
+
     def reference(self, seg, knee_pose=None, context=None):
         mu, _ = self.model.predict(seg, features(context))
         return self.base.P0[seg], self.base.B0[seg] @ se3_exp(mu)

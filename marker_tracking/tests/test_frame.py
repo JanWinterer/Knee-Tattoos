@@ -42,13 +42,16 @@ def test_compose_order():
     assert np.allclose(apply(compose(T, T_shift), p), apply(T, apply(T_shift, p)))
 
 
-@pytest.mark.parametrize('bad', [
-    np.eye(3),                                   # wrong shape
-    np.diag([2.0, 1.0, 1.0, 1.0]),               # scaling
-    np.diag([-1.0, 1.0, 1.0, 1.0]),              # mirror
-    np.vstack([np.eye(4)[:3], [0, 0, 1, 1]]),    # bad bottom row
-    np.full((4, 4), np.nan),                     # NaN
-])
+@pytest.mark.parametrize(
+    'bad',
+    [
+        np.eye(3),  # wrong shape
+        np.diag([2.0, 1.0, 1.0, 1.0]),  # scaling
+        np.diag([-1.0, 1.0, 1.0, 1.0]),  # mirror
+        np.vstack([np.eye(4)[:3], [0, 0, 1, 1]]),  # bad bottom row
+        np.full((4, 4), np.nan),  # NaN
+    ],
+)
 def test_rejects_non_rigid(bad):
     with pytest.raises(ValueError):
         check_transform(bad)

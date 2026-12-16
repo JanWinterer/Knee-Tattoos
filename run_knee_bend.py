@@ -13,6 +13,7 @@ Blender. Output goes to output/skel6dof/.
 
     python run_knee_bend.py male right --motion exam --sta configs/sta_default.json
 """
+
 import argparse
 import glob
 import json
@@ -60,19 +61,34 @@ def run_case(gender, side, blender, force):
     if os.path.exists(os.path.join(ROOT, blend)) and not force:
         sys.exit(f'{blend} already exists (maybe edited by a teammate). Use --force to overwrite it.')
     # sys.executable = the Python running this script, i.e. the project's .venv
-    run('1/3 export SKEL', [sys.executable, os.path.join('scripts', 'knee_bend_export.py'),
-                            '--gender', gender, '--side', side])
+    run(
+        '1/3 export SKEL',
+        [sys.executable, os.path.join('scripts', 'knee_bend_export.py'), '--gender', gender, '--side', side],
+    )
     run('2/3 check export', [sys.executable, os.path.join('scripts', 'check_export.py'), npz])
-    run('3/3 build Blender scene', [blender, '-b', '--python', os.path.join('scripts', 'blender_import_knee.py'),
-                                    '--', npz, blend] + (['--force'] if force else []))
+    run(
+        '3/3 build Blender scene',
+        [blender, '-b', '--python', os.path.join('scripts', 'blender_import_knee.py'), '--', npz, blend]
+        + (['--force'] if force else []),
+    )
 
 
 def motion_csv_and_name(motion, seed):
     """The motion CSV to export with, and the motion's short name. Presets are written to a CSV first."""
     if motion in MOTION_PRESETS:
         csv = os.path.join(SKEL6DOF_DIR, 'motion', f'{motion}.csv')
-        run(f'0/5 write motion preset {motion}', [sys.executable, os.path.join('scripts', 'write_motion_preset.py'),
-                                                 motion, '--seed', str(seed), '--out', csv])
+        run(
+            f'0/5 write motion preset {motion}',
+            [
+                sys.executable,
+                os.path.join('scripts', 'write_motion_preset.py'),
+                motion,
+                '--seed',
+                str(seed),
+                '--out',
+                csv,
+            ],
+        )
         return csv, motion
     if not os.path.exists(os.path.join(ROOT, motion)):
         sys.exit(f'--motion {motion!r} is neither a preset {MOTION_PRESETS} nor an existing CSV file.')
@@ -99,15 +115,41 @@ def run_case_6dof(gender, side, blender, force, motion, sta, seed):
     blend = os.path.splitext(npz)[0] + '.blend'
     if os.path.exists(os.path.join(ROOT, blend)) and not force:
         sys.exit(f'{blend} already exists. Use --force to overwrite it.')
-    run('1/5 export SKEL with the motion', [sys.executable, os.path.join('scripts', 'knee_bend_export.py'),
-                                           '--gender', gender, '--side', side, '--motion', csv, '--out', export])
+    run(
+        '1/5 export SKEL with the motion',
+        [
+            sys.executable,
+            os.path.join('scripts', 'knee_bend_export.py'),
+            '--gender',
+            gender,
+            '--side',
+            side,
+            '--motion',
+            csv,
+            '--out',
+            export,
+        ],
+    )
     # the preset name (not its CSV) is passed on, so the output records that its amplitudes are ASSUMED
-    make = [sys.executable, os.path.join('scripts', 'make_skel6dof.py'), '--npz', export, '--motion', motion,
-            '--seed', str(seed), '--out', npz]
+    make = [
+        sys.executable,
+        os.path.join('scripts', 'make_skel6dof.py'),
+        '--npz',
+        export,
+        '--motion',
+        motion,
+        '--seed',
+        str(seed),
+        '--out',
+        npz,
+    ]
     run('2/5 add the 6-DOF knee motion and the STA field', make + (['--sta', sta] if sta else []))
     run('3/5 check export (6-DOF mode)', [sys.executable, os.path.join('scripts', 'check_export.py'), npz])
-    run('4/5 build Blender scene', [blender, '-b', '--python', os.path.join('scripts', 'blender_import_knee.py'),
-                                    '--', npz, blend] + (['--force'] if force else []))
+    run(
+        '4/5 build Blender scene',
+        [blender, '-b', '--python', os.path.join('scripts', 'blender_import_knee.py'), '--', npz, blend]
+        + (['--force'] if force else []),
+    )
     print(f'--- 5/5 done: {npz}')
 
 
@@ -118,8 +160,11 @@ def main():
     parser.add_argument('--force', action='store_true', help='overwrite existing .blend files')
     parser.add_argument('--motion', help=f'6-DOF generator: motion preset {MOTION_PRESETS} or motion CSV')
     parser.add_argument('--sta', help='6-DOF generator: STA config JSON, e.g. configs/sta_default.json (default: off)')
-    parser.add_argument('--seed', type=int, help='6-DOF generator: STA seed and random-preset seed '
-                                                 '(default: the seed in the STA config, or 0)')
+    parser.add_argument(
+        '--seed',
+        type=int,
+        help='6-DOF generator: STA seed and random-preset seed (default: the seed in the STA config, or 0)',
+    )
     args = parser.parse_args()
     if (args.sta or args.seed is not None) and not args.motion:
         sys.exit('--sta and --seed only work together with --motion.')

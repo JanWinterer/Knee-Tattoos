@@ -19,6 +19,7 @@ markers_extra.csv: tracker-specific extras (see the tracker's module), kept apar
     One row per kept detection: frame, time_s, marker_id, then the tracker's
     extra_columns. A value the tracker did not give for a detection is left empty.
 """
+
 import csv
 import math
 from pathlib import Path
@@ -27,8 +28,20 @@ import numpy as np
 
 from marker_tracking import frame as frame_tf
 
-CAMERA_COLUMNS = ['frame', 'time_s', 'marker_id', 'detected', 'valid',
-                  'u_px', 'v_px', 'x_cam_m', 'y_cam_m', 'z_cam_m', 'dist_m', 'n_depth_px']
+CAMERA_COLUMNS = [
+    'frame',
+    'time_s',
+    'marker_id',
+    'detected',
+    'valid',
+    'u_px',
+    'v_px',
+    'x_cam_m',
+    'y_cam_m',
+    'z_cam_m',
+    'dist_m',
+    'n_depth_px',
+]
 WORLD_COLUMNS = ['frame', 'time_s', 'marker_id', 'x_m', 'y_m', 'z_m', 'occluded', 'valid']
 EXTRA_KEY_COLUMNS = ['frame', 'time_s', 'marker_id']  # followed by the tracker's extra_columns
 
@@ -44,9 +57,20 @@ def make_camera_rows(n_frames, fps, marker_ids, results):
     rows = []
     for frame in range(n_frames):
         for marker_id in sorted(marker_ids):
-            row = {'frame': frame, 'time_s': frame / fps, 'marker_id': marker_id,
-                   'detected': 0, 'valid': 0, 'u_px': 0.0, 'v_px': 0.0,
-                   'x_cam_m': 0.0, 'y_cam_m': 0.0, 'z_cam_m': 0.0, 'dist_m': 0.0, 'n_depth_px': 0}
+            row = {
+                'frame': frame,
+                'time_s': frame / fps,
+                'marker_id': marker_id,
+                'detected': 0,
+                'valid': 0,
+                'u_px': 0.0,
+                'v_px': 0.0,
+                'x_cam_m': 0.0,
+                'y_cam_m': 0.0,
+                'z_cam_m': 0.0,
+                'dist_m': 0.0,
+                'n_depth_px': 0,
+            }
             r = results.get((frame, marker_id))
             if r is not None:
                 row['detected'] = 1
@@ -66,12 +90,21 @@ def make_world_rows(camera_rows, T_world_cam):
     xyz_cam = np.array([[r['x_cam_m'], r['y_cam_m'], r['z_cam_m']] for r in camera_rows], dtype=float)
     xyz_world = frame_tf.apply(T_world_cam, xyz_cam.reshape(-1, 3))
     rows = []
-    for r, xyz in zip(camera_rows, xyz_world):
+    for r, xyz in zip(camera_rows, xyz_world, strict=True):
         valid = int(r['valid'])
         x, y, z = (float(c) for c in xyz) if valid else (0.0, 0.0, 0.0)
-        rows.append({'frame': r['frame'], 'time_s': r['time_s'], 'marker_id': r['marker_id'],
-                     'x_m': x, 'y_m': y, 'z_m': z,
-                     'occluded': 1 - int(r['detected']), 'valid': valid})
+        rows.append(
+            {
+                'frame': r['frame'],
+                'time_s': r['time_s'],
+                'marker_id': r['marker_id'],
+                'x_m': x,
+                'y_m': y,
+                'z_m': z,
+                'occluded': 1 - int(r['detected']),
+                'valid': valid,
+            }
+        )
     return rows
 
 
@@ -80,8 +113,10 @@ def make_extra_rows(fps, extras):
 
     extras: {(frame, marker_id): {column: value}}, the .extra of each kept detection.
     """
-    return [{'frame': frame, 'time_s': frame / fps, 'marker_id': marker_id, **extras[(frame, marker_id)]}
-            for frame, marker_id in sorted(extras)]
+    return [
+        {'frame': frame, 'time_s': frame / fps, 'marker_id': marker_id, **extras[(frame, marker_id)]}
+        for frame, marker_id in sorted(extras)
+    ]
 
 
 def write_camera_csv(rows, path):
@@ -90,10 +125,22 @@ def write_camera_csv(rows, path):
         w = csv.writer(f)
         w.writerow(CAMERA_COLUMNS)
         for r in rows:
-            w.writerow([r['frame'], f"{r['time_s']:.6f}", r['marker_id'], r['detected'], r['valid'],
-                        f"{r['u_px']:.3f}", f"{r['v_px']:.3f}",
-                        f"{r['x_cam_m']:.6f}", f"{r['y_cam_m']:.6f}", f"{r['z_cam_m']:.6f}",
-                        f"{r['dist_m']:.6f}", r['n_depth_px']])
+            w.writerow(
+                [
+                    r['frame'],
+                    f"{r['time_s']:.6f}",
+                    r['marker_id'],
+                    r['detected'],
+                    r['valid'],
+                    f"{r['u_px']:.3f}",
+                    f"{r['v_px']:.3f}",
+                    f"{r['x_cam_m']:.6f}",
+                    f"{r['y_cam_m']:.6f}",
+                    f"{r['z_cam_m']:.6f}",
+                    f"{r['dist_m']:.6f}",
+                    r['n_depth_px'],
+                ]
+            )
 
 
 def write_world_csv(rows, path, T_world_cam, source):
@@ -102,9 +149,18 @@ def write_world_csv(rows, path, T_world_cam, source):
         w = csv.writer(f)
         w.writerow(WORLD_COLUMNS)
         for r in rows:
-            w.writerow([r['frame'], f"{r['time_s']:.6f}", r['marker_id'],
-                        f"{r['x_m']:.6f}", f"{r['y_m']:.6f}", f"{r['z_m']:.6f}",
-                        r['occluded'], r['valid']])
+            w.writerow(
+                [
+                    r['frame'],
+                    f"{r['time_s']:.6f}",
+                    r['marker_id'],
+                    f"{r['x_m']:.6f}",
+                    f"{r['y_m']:.6f}",
+                    f"{r['z_m']:.6f}",
+                    r['occluded'],
+                    r['valid'],
+                ]
+            )
     frame_tf.save(Path(path).with_suffix('.json'), T_world_cam, source)
 
 
@@ -120,6 +176,7 @@ def write_extra_csv(rows, extra_columns, path):
 
 def read_csv(path):
     """Read any of the three CSVs back into rows: ints for ids and flags, floats for the rest (empty -> nan)."""
+
     def convert(key, value):
         if key in _INT_COLUMNS:
             return int(value)

@@ -2,6 +2,7 @@
 
 Also the file-name helpers in data/skel.py for skel6dof files. No SKEL or Blender needed.
 """
+
 import subprocess
 import sys
 
@@ -26,8 +27,17 @@ def exam_6dof_file(tmp_path):
     result = run_script('calibrated_kabsch/scripts/make_standin_npz.py', '--motion', 'exam', '--out', export)
     assert result.returncode == 0, result.stderr
     out = tmp_path / 'skel6dof_exam_standin_right_seed0.npz'
-    result = run_script('scripts/make_skel6dof.py', '--npz', export, '--motion', 'exam',
-                        '--sta', 'configs/sta_default.json', '--out', out)
+    result = run_script(
+        'scripts/make_skel6dof.py',
+        '--npz',
+        export,
+        '--motion',
+        'exam',
+        '--sta',
+        'configs/sta_default.json',
+        '--out',
+        out,
+    )
     assert result.returncode == 0, result.stderr
     assert 'truth check' in result.stdout
     return out

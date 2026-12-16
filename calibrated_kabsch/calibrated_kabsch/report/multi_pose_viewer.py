@@ -16,6 +16,7 @@ fitted cluster motion and B0_used the bone frame the variant used (B_est = M @ B
     Q - X P0                 skin motion the variant's B0 does not explain (single pose: all skin motion vs bone)
     M P0 - X P0              its rigid part, which goes into the pose as error (rms per segment is plotted)
 """
+
 from __future__ import annotations
 
 import json
@@ -29,8 +30,16 @@ from calibrated_kabsch.core.calibration.multi_pose import MultiPoseCalibration
 from calibrated_kabsch.core.rigid_transforms import inv_T, rot_error_deg
 from calibrated_kabsch.core.segments import SEGMENTS
 from calibrated_kabsch.data.skel import bone_indices
-from calibrated_kabsch.report.robust_viewer import (b64, calibration_points, carried, knee_pose_errors, marker_array,
-                                                    mat12_list, rms_over_tattoos, rounded)
+from calibrated_kabsch.report.robust_viewer import (
+    b64,
+    calibration_points,
+    carried,
+    knee_pose_errors,
+    marker_array,
+    mat12_list,
+    rms_over_tattoos,
+    rounded,
+)
 from calibrated_kabsch.report.skel_viewer import bone_world_frames, bones_payload
 
 TEMPLATE = Path(__file__).parent / 'templates' / 'multi_pose_viewer.html'
@@ -40,13 +49,14 @@ TEMPLATE = Path(__file__).parent / 'templates' / 'multi_pose_viewer.html'
 class EvaluationTrial:
     """One evaluation trial: its key and texts, the 6-DOF npz it came from, the Trial, one RunResult per
     variant (all calibrated on the same calibration trial), and its phases for shading."""
+
     key: str
     name: str
     note: str
     npz: dict
-    trial: object                  # data.trial.Trial in SKEL world
-    results: dict                  # variant name -> pipeline.RunResult
-    phases: list                   # [{'name', 'start', 'end', 'shade'}], end exclusive
+    trial: object  # data.trial.Trial in SKEL world
+    results: dict  # variant name -> pipeline.RunResult
+    phases: list  # [{'name', 'start', 'end', 'shade'}], end exclusive
 
 
 def per_tattoo(transforms: dict, P0: np.ndarray, segments: list[str]) -> np.ndarray:
@@ -57,8 +67,10 @@ def per_tattoo(transforms: dict, P0: np.ndarray, segments: list[str]) -> np.ndar
 
 def used_reference_frames(results: list) -> dict:
     """(P, 4, 4) per segment: the B0 each frame's second pass used, inv(M) @ B_est (NaN where a fit failed)."""
-    return {seg: np.stack([inv_T(r.M[seg]) @ r.B[seg] if seg in r.M else np.full((4, 4), np.nan) for r in results])
-            for seg in SEGMENTS}
+    return {
+        seg: np.stack([inv_T(r.M[seg]) @ r.B[seg] if seg in r.M else np.full((4, 4), np.nan) for r in results])
+        for seg in SEGMENTS
+    }
 
 
 def pose_weights_per_frame(calib: MultiPoseCalibration, results: list) -> np.ndarray:
@@ -79,18 +91,26 @@ def run_payload(result, ids, segments, P0, Q, truth_frames, T_true, seen) -> dic
     """Everything the page needs about one variant on one trial."""
     results, estimates, side = result.results, result.estimates, result.trial.side
     B0_used = used_reference_frames(results)
-    X = {seg: truth_frames[seg] @ inv_T(B0_used[seg]) for seg in SEGMENTS}   # cluster place the calibration expects
+    X = {seg: truth_frames[seg] @ inv_T(B0_used[seg]) for seg in SEGMENTS}  # cluster place the calibration expects
     M = {seg: np.stack([r.M.get(seg, np.full((4, 4), np.nan)) for r in results]) for seg in SEGMENTS}
     expected, fitted = per_tattoo(X, P0, segments), per_tattoo(M, P0, segments)
     segment_of_tattoo = np.array(segments)
-    slide_left = {seg: rounded(rms_over_tattoos(fitted - expected, (segment_of_tattoo == seg)[None, :] & seen), 2)
-                  for seg in SEGMENTS}
+    slide_left = {
+        seg: rounded(rms_over_tattoos(fitted - expected, (segment_of_tattoo == seg)[None, :] & seen), 2)
+        for seg in SEGMENTS
+    }
     T_est = np.stack([r.T_FT for r in results])
     rotation_error_deg, translation_error_mm = knee_pose_errors(T_true, T_est)
     first = np.stack([r.T_FT_first_pass if r.T_FT_first_pass is not None else np.full((4, 4), np.nan) for r in results])
     errors = result.errors['total']
-    summary = {dof: {'median': float(errors[dof].abs().median()), 'p95': float(errors[dof].abs().quantile(0.95)),
-                     'max': float(errors[dof].abs().max())} for dof in knee_angles.DOF}
+    summary = {
+        dof: {
+            'median': float(errors[dof].abs().median()),
+            'p95': float(errors[dof].abs().quantile(0.95)),
+            'max': float(errors[dof].abs().max()),
+        }
+        for dof in knee_angles.DOF
+    }
     return {
         'mode_used': result.calib.mode_name,
         'err': {dof: rounded(errors[dof], 3) for dof in knee_angles.DOF},
@@ -100,8 +120,10 @@ def run_payload(result, ids, segments, P0, Q, truth_frames, T_true, seen) -> dic
         'X_T': b64(X['TIBIA'][:, :3, :].reshape(len(results), 12), np.float32),
         'weights': b64(pose_weights_per_frame(result.calib, results), np.float32),
         'first_flexion_deg': rounded(knee_angles.decompose(first, side)['flexion_deg'], 2),
-        'rot_err_deg': rounded(rotation_error_deg, 3), 'trans_err_mm': rounded(translation_error_mm, 2),
-        'slide_left_mm': slide_left, 'summary': summary,
+        'rot_err_deg': rounded(rotation_error_deg, 3),
+        'trans_err_mm': rounded(translation_error_mm, 2),
+        'slide_left_mm': slide_left,
+        'summary': summary,
         'frames_ok': int((estimates['status'] == 'OK').sum()),
     }
 
@@ -118,22 +140,34 @@ def trial_payload(evaluation: EvaluationTrial, ids: list[int], segments: list[st
     P0 = calibration_points(first.calib, ids, segments)
     Q = marker_array(trial.markers, frames, ids)
     seen = np.all(np.isfinite(Q), axis=2)
-    G = {seg: truth_frames[seg] @ inv_T(reference_frames[seg]) for seg in SEGMENTS}   # true bone motion since pose 0
+    G = {seg: truth_frames[seg] @ inv_T(reference_frames[seg]) for seg in SEGMENTS}  # true bone motion since pose 0
     GP0 = per_tattoo(G, P0, segments)
     segment_of_tattoo = np.array(segments)
     world = bone_world_frames(npz, {'B_F': truth.B_F, 'B_T': truth.B_T}, trial.side)
-    runs = {name: run_payload(result, ids, segments, P0, Q, truth_frames, truth.T_FT, seen)
-            for name, result in evaluation.results.items()}
+    runs = {
+        name: run_payload(result, ids, segments, P0, Q, truth_frames, truth.T_FT, seen)
+        for name, result in evaluation.results.items()
+    }
     return {
-        'key': evaluation.key, 'name': evaluation.name, 'note': evaluation.note, 'n': len(frames),
+        'key': evaluation.key,
+        'name': evaluation.name,
+        'note': evaluation.note,
+        'n': len(frames),
         'phases': evaluation.phases,
-        'truth': {'dof': {k: rounded(v, 3) for k, v in knee_angles.decompose(truth.T_FT, trial.side).items()},
-                  'B_F': mat12_list(truth.B_F), 'B_T': mat12_list(truth.B_T), 'T_FT': mat12_list(truth.T_FT)},
+        'truth': {
+            'dof': {k: rounded(v, 3) for k, v in knee_angles.decompose(truth.T_FT, trial.side).items()},
+            'B_F': mat12_list(truth.B_F),
+            'B_T': mat12_list(truth.B_T),
+            'T_FT': mat12_list(truth.T_FT),
+        },
         'bone_frames': {str(label): mat12_list(transforms) for label, transforms in world.items()},
         'skin': b64(npz['skin_verts'], np.float32),
-        'Q': b64(Q, np.float32), 'GP0': b64(GP0, np.float32), 'P0': rounded(P0, 6),
-        'skin_motion_rms': {seg: rounded(rms_over_tattoos(Q - GP0, (segment_of_tattoo == seg)[None, :] & seen), 2)
-                            for seg in SEGMENTS},
+        'Q': b64(Q, np.float32),
+        'GP0': b64(GP0, np.float32),
+        'P0': rounded(P0, 6),
+        'skin_motion_rms': {
+            seg: rounded(rms_over_tattoos(Q - GP0, (segment_of_tattoo == seg)[None, :] & seen), 2) for seg in SEGMENTS
+        },
         'runs': runs,
     }
 
@@ -144,16 +178,26 @@ def poses_payload(calib: MultiPoseCalibration) -> dict:
     spread = {}
     for seg in SEGMENTS:
         relative = inv_T(poses.average_reference_frame(seg)) @ poses.reference_frames[seg]
-        spread[seg] = [{'rotation_deg': round(rot_error_deg(np.eye(3), rel[:3, :3]), 3),
-                        'translation_mm': round(float(np.linalg.norm(rel[:3, 3]) * 1000.0), 2)} for rel in relative]
-    return {'labels': list(poses.labels), 'flexion_deg': rounded(poses.flexion_deg, 2), 'spread': spread,
-            'frames': [[int(f[0]), int(f[-1])] for f in calib.pose_frames],
-            'loo': {name: score.to_dict() for name, score in calib.loo_scores.items()},
-            'held_out': calib.config.loo_held_out}
+        spread[seg] = [
+            {
+                'rotation_deg': round(rot_error_deg(np.eye(3), rel[:3, :3]), 3),
+                'translation_mm': round(float(np.linalg.norm(rel[:3, 3]) * 1000.0), 2),
+            }
+            for rel in relative
+        ]
+    return {
+        'labels': list(poses.labels),
+        'flexion_deg': rounded(poses.flexion_deg, 2),
+        'spread': spread,
+        'frames': [[int(f[0]), int(f[-1])] for f in calib.pose_frames],
+        'loo': {name: score.to_dict() for name, score in calib.loo_scores.items()},
+        'held_out': calib.config.loo_held_out,
+    }
 
 
-def build_payload(trials: list[EvaluationTrial], variants: dict, main_variants: list[str], label: str,
-                  notes: list[str]) -> dict:
+def build_payload(
+    trials: list[EvaluationTrial], variants: dict, main_variants: list[str], label: str, notes: list[str]
+) -> dict:
     """The page's data.
 
     Args:
@@ -175,8 +219,14 @@ def build_payload(trials: list[EvaluationTrial], variants: dict, main_variants: 
     world = bone_world_frames(npz, {'B_F': first.trial.truth.B_F, 'B_T': first.trial.truth.B_T}, side)
     bones = [{key: value for key, value in bone.items() if key != 'frames'} for bone in bones_payload(npz, world, side)]
     return {
-        'label': label, 'notes': notes, 'side': side, 'knee0': rounded(knee0, 4), 'dof': list(knee_angles.DOF),
-        'variants': [{'key': name, 'mode': config.mode, 'settings': config.to_dict()} for name, config in variants.items()],
+        'label': label,
+        'notes': notes,
+        'side': side,
+        'knee0': rounded(knee0, 4),
+        'dof': list(knee_angles.DOF),
+        'variants': [
+            {'key': name, 'mode': config.mode, 'settings': config.to_dict()} for name, config in variants.items()
+        ],
         'main': main_variants,
         'poses': poses_payload(calib),
         'tattoos': {'ids': ids, 'seg': segments, 'height_mm': rounded((P0 - knee0)[:, 1] * 1000.0, 0)},

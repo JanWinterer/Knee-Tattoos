@@ -4,6 +4,7 @@
 
 With zero noise, every DOF must come out with zero error.
 """
+
 import argparse
 
 from calibrated_kabsch import paths

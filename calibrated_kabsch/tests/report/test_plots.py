@@ -1,4 +1,5 @@
 """Figures (report/plots.py) render without errors."""
+
 import numpy as np
 
 from calibrated_kabsch.core import knee_angles as jcs
@@ -23,6 +24,19 @@ def test_plot_error_budget_runs(rng, tmp_path):
     n = np.full(15, 6)
     for ctx in (None, ('context', x, 'deg')):
         p = tmp_path / f'budget_{ctx is None}.png'
-        plots.plot_error_budget(x, 'flexion (deg)', e, x * 0.01, x * 0.02, n, n, p, 'title', 'label',
-                                   context=ctx, spans=[('calibration', 0, 5)], notes=['note'])
+        plots.plot_error_budget(
+            x,
+            'flexion (deg)',
+            e,
+            x * 0.01,
+            x * 0.02,
+            n,
+            n,
+            p,
+            'title',
+            'label',
+            context=ctx,
+            spans=[('calibration', 0, 5)],
+            notes=['note'],
+        )
         assert p.stat().st_size > 10_000

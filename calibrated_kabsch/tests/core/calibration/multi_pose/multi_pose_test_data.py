@@ -4,6 +4,7 @@ A synthetic leg (sim/synth.py clouds, femur fixed in the camera) whose tattoo cl
 their bones by a transform that grows linearly with flexion: the rigid part of the skin artefact, which
 multi-pose calibration is meant to measure. The slide sizes are test settings, not measurements.
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -19,14 +20,16 @@ from calibrated_kabsch.sim import synth
 SIDE = 'right'
 CALIBRATION_FLEXIONS_DEG = (0.0, 30.0, 60.0, 90.0)
 FEMUR_POSE = synth.T_C_F_DEFAULT
-CLOUDS = dict(zip(SEGMENTS, synth.make_clouds(8, seed=0)))
+CLOUDS = dict(zip(SEGMENTS, synth.make_clouds(8, seed=0), strict=True))
 SEGMENT_MAP = synth.segment_map_for(8, 8)
 IDS = {'FEMUR': [synth.FEMUR_ID0 + i for i in range(8)], 'TIBIA': [synth.TIBIA_ID0 + i for i in range(8)]}
 
 # test settings: rotation vector (deg) and translation (mm) of each cluster's slide at 90 deg flexion
 NO_SLIDE = {'FEMUR': (np.zeros(3), np.zeros(3)), 'TIBIA': (np.zeros(3), np.zeros(3))}
-SLIDE = {'FEMUR': (np.array([2.0, -1.0, 3.0]), np.array([4.0, -6.0, 3.0])),
-         'TIBIA': (np.array([-1.5, 2.0, 1.0]), np.array([-3.0, 5.0, -2.0]))}
+SLIDE = {
+    'FEMUR': (np.array([2.0, -1.0, 3.0]), np.array([4.0, -6.0, 3.0])),
+    'TIBIA': (np.array([-1.5, 2.0, 1.0]), np.array([-3.0, 5.0, -2.0])),
+}
 TRANSLATION_SLIDE = {seg: (np.zeros(3), translation) for seg, (_, translation) in SLIDE.items()}
 ROTATION_SLIDE = {seg: (rotation, np.zeros(3)) for seg, (rotation, _) in SLIDE.items()}
 
@@ -45,25 +48,32 @@ def leg(flexion_deg: float, slide: dict, **other_values) -> tuple[dict, dict, np
     markers = {}
     for seg in SEGMENTS:
         carried = bones[seg] @ slide_transform(slide, seg, flexion_deg)  # bone, then the skin's slide on it
-        for marker_id, local in zip(IDS[seg], CLOUDS[seg]):
+        for marker_id, local in zip(IDS[seg], CLOUDS[seg], strict=True):
             markers[marker_id] = carried[:3, :3] @ local + carried[:3, 3]
     return markers, bones, T_FT
 
 
-def calibrate(slide: dict, config: MultiPoseConfig = MultiPoseConfig(),
-              flexions_deg=CALIBRATION_FLEXIONS_DEG):
+def calibrate(slide: dict, config: MultiPoseConfig = MultiPoseConfig(), flexions_deg=CALIBRATION_FLEXIONS_DEG):
     """MultiPoseCalibration from the leg at the given flexions (pose 0 is the reference)."""
     legs = [leg(flexion, slide) for flexion in flexions_deg]
-    return calibrate_multi_pose([markers for markers, _, _ in legs], [bones for _, bones, _ in legs], SEGMENT_MAP,
-                                SIDE, config, labels=[f'{flexion:g} deg' for flexion in flexions_deg])
+    return calibrate_multi_pose(
+        [markers for markers, _, _ in legs],
+        [bones for _, bones, _ in legs],
+        SEGMENT_MAP,
+        SIDE,
+        config,
+        labels=[f'{flexion:g} deg' for flexion in flexions_deg],
+    )
 
 
 def knee_error(calibration, flexion_deg: float, slide: dict, **other_values) -> tuple[float, float]:
     """(rotation error deg, translation error mm) of the estimated knee pose at one leg pose."""
     markers, _, T_true = leg(flexion_deg, slide, **other_values)
     T_estimate = estimate_frame(markers, SEGMENT_MAP, calibration).T_FT
-    return (rot_error_deg(T_estimate[:3, :3], T_true[:3, :3]),
-            float(np.linalg.norm(T_estimate[:3, 3] - T_true[:3, 3])) * 1000.0)
+    return (
+        rot_error_deg(T_estimate[:3, :3], T_true[:3, :3]),
+        float(np.linalg.norm(T_estimate[:3, 3] - T_true[:3, 3])) * 1000.0,
+    )
 
 
 def relative(T_a: np.ndarray, T_b: np.ndarray) -> np.ndarray:

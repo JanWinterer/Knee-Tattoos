@@ -23,6 +23,7 @@ press       A smooth dent pressed into the skin in every frame where hand_press 
 
 Units: metres and radians in the code. Config values are in mm and deg, as their names say.
 """
+
 from __future__ import annotations
 
 import json
@@ -66,6 +67,7 @@ class STAConfig:
     press_height_mm: height of the dent's centre above the knee joint at pose 0 (negative = on the shank).
     press_direction: side of the leg the hand presses on: anterior, posterior, medial or lateral.
     """
+
     version: str = STA_VERSION
     seed: int = 0
     note: str = ASSUMED_NOTE
@@ -85,8 +87,13 @@ class STAConfig:
     @property
     def is_off(self) -> bool:
         """True if every amplitude is 0."""
-        amplitudes = (self.rigid_rotation_deg_per_rad, self.rigid_translation_mm_per_rad, self.bump_mm_per_rad,
-                      self.hysteresis_mm, self.press_depth_mm)
+        amplitudes = (
+            self.rigid_rotation_deg_per_rad,
+            self.rigid_translation_mm_per_rad,
+            self.bump_mm_per_rad,
+            self.hysteresis_mm,
+            self.press_depth_mm,
+        )
         return all(amplitude == 0.0 for amplitude in amplitudes)
 
 
@@ -106,7 +113,9 @@ def config_from_dict(values: dict) -> STAConfig:
     settings = {key: value for key, value in values.items() if not key.startswith('_')}
     unknown = sorted(set(settings) - known)
     if unknown:
-        raise ValueError(f'Unknown STA settings {unknown}. Allowed: {sorted(known)} (keys starting with _ are comments).')
+        raise ValueError(
+            f'Unknown STA settings {unknown}. Allowed: {sorted(known)} (keys starting with _ are comments).'
+        )
     config = STAConfig(**settings)
     if config.press_direction not in PRESS_DIRECTIONS:
         raise ValueError(f'press_direction must be one of {PRESS_DIRECTIONS}, got {config.press_direction!r}.')
@@ -142,7 +151,10 @@ def component_generators(seed: int) -> dict[str, np.random.Generator]:
         'rigid', 'bumps', 'hysteresis' -> numpy Generator.
     """
     child_seeds = np.random.SeedSequence(seed).spawn(3)
-    return {name: np.random.default_rng(child) for name, child in zip(('rigid', 'bumps', 'hysteresis'), child_seeds)}
+    return {
+        name: np.random.default_rng(child)
+        for name, child in zip(('rigid', 'bumps', 'hysteresis'), child_seeds, strict=True)
+    }
 
 
 def joint_drivers_rad(table: pd.DataFrame) -> np.ndarray:
@@ -209,7 +221,7 @@ def knee_band_fade(heights_m: np.ndarray, config: STAConfig) -> np.ndarray:
     above = np.clip(heights_m / (config.knee_band_above_mm / 1000.0), 0.0, 1.0)
     below = np.clip(-heights_m / (config.knee_band_below_mm / 1000.0), 0.0, 1.0)
     fraction = np.where(heights_m >= 0.0, above, below)
-    return 3.0 * fraction ** 2 - 2.0 * fraction ** 3
+    return 3.0 * fraction**2 - 2.0 * fraction**3
 
 
 def skin_heights(npz: dict, side: str) -> np.ndarray:
@@ -278,8 +290,9 @@ def rigid_component(npz: dict, table: pd.DataFrame, config: STAConfig, side: str
         skin_in_bone = transform_points(inv_T(T_world_bone), skin_verts)  # world -> bone frame
         # slide in the bone frame: (R - I) @ v + t, written for row vectors; exactly 0 where R = I and t = 0
         identity = np.eye(3)[None]
-        shift_in_bone = np.einsum('pij,pnj->pni', slide_rotations - identity, skin_in_bone) \
-            + slide_translations[:, None, :]
+        shift_in_bone = (
+            np.einsum('pij,pnj->pni', slide_rotations - identity, skin_in_bone) + slide_translations[:, None, :]
+        )
         # bone frame -> world for a direction: rotate only
         shift_in_world = np.einsum('pij,pnj->pni', T_world_bone[:, :3, :3], shift_in_bone)
         displacement += weights[segment][None, :, None] * shift_in_world
@@ -322,7 +335,7 @@ def bump_component(npz: dict, table: pd.DataFrame, config: STAConfig) -> np.ndar
     sigma_m = config.bump_radius_mm / 1000.0
     # squared pose-0 distance of every vertex to every bump centre: (V, bump_count)
     squared_distance = np.sum((skin_verts[0][:, None, :] - skin_verts[0][centre_vertices][None, :, :]) ** 2, axis=-1)
-    bump_shape = np.exp(-squared_distance / (2.0 * sigma_m ** 2)) @ bump_signs  # (V,) sum of signed bumps
+    bump_shape = np.exp(-squared_distance / (2.0 * sigma_m**2)) @ bump_signs  # (V,) sum of signed bumps
     flexion_change_rad = np.abs(joint_drivers_rad(table)[:, 0])
     height_m = config.bump_mm_per_rad / 1000.0 * flexion_change_rad  # (P,)
     normals = outward_vertex_normals(skin_verts, npz['skin_faces'])
@@ -364,8 +377,7 @@ def hysteresis_component(npz: dict, table: pd.DataFrame, config: STAConfig, side
         direction_in_bone = rng.normal(size=3)
         direction_in_bone /= np.linalg.norm(direction_in_bone)
         direction_in_world = frames[segment][:, :3, :3] @ direction_in_bone  # (P, 3), turns with the bone
-        displacement += (signed_size_m[:, None, None] * weights[segment][None, :, None]
-                         * direction_in_world[:, None, :])
+        displacement += signed_size_m[:, None, None] * weights[segment][None, :, None] * direction_in_world[:, None, :]
     return displacement
 
 
@@ -399,8 +411,10 @@ def press_centre_vertex(npz: dict, config: STAConfig, side: str) -> int:
     near_height = np.abs(heights_m - config.press_height_mm / 1000.0) <= config.press_radius_mm / 1000.0
     candidates = np.flatnonzero(near_height)
     if len(candidates) == 0:
-        raise ValueError(f'No skin vertex lies within {config.press_radius_mm} mm of press_height_mm = '
-                         f'{config.press_height_mm}. Choose a height on the leg.')
+        raise ValueError(
+            f'No skin vertex lies within {config.press_radius_mm} mm of press_height_mm = '
+            f'{config.press_height_mm}. Choose a height on the leg.'
+        )
     skin_pose0 = np.asarray(npz['skin_verts_no_sta'], dtype=float)[0]
     reach = skin_pose0[candidates] @ press_direction_world(config.press_direction, side)
     return int(candidates[np.argmax(reach)])
@@ -422,7 +436,7 @@ def press_component(npz: dict, table: pd.DataFrame, config: STAConfig, side: str
     centre = press_centre_vertex(npz, config, side)
     sigma_m = config.press_radius_mm / 1000.0
     squared_distance = np.sum((skin_verts[0] - skin_verts[0, centre]) ** 2, axis=-1)  # pose-0 distances
-    dent_shape = np.exp(-squared_distance / (2.0 * sigma_m ** 2))  # (V,), 1 at the centre
+    dent_shape = np.exp(-squared_distance / (2.0 * sigma_m**2))  # (V,), 1 at the centre
     depth_m = config.press_depth_mm / 1000.0 * table['hand_press'].to_numpy(dtype=float)  # (P,)
     normals = outward_vertex_normals(skin_verts, npz['skin_faces'])
     return -depth_m[:, None, None] * dent_shape[None, :, None] * normals  # minus: into the leg
@@ -462,6 +476,10 @@ def apply_sta(npz: dict, table: pd.DataFrame, config: STAConfig, side: str) -> d
     """
     displacement = sta_displacement(npz, table, config, side)
     out = dict(npz)
-    out.update(skin_verts=np.asarray(npz['skin_verts_no_sta'], dtype=float) + displacement,
-               sta_displacement=displacement, sta_config=config_to_json(config), sta_seed=config.seed)
+    out.update(
+        skin_verts=np.asarray(npz['skin_verts_no_sta'], dtype=float) + displacement,
+        sta_displacement=displacement,
+        sta_config=config_to_json(config),
+        sta_seed=config.seed,
+    )
     return out

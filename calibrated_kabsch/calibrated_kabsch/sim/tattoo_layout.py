@@ -8,9 +8,11 @@ field of view (like the D456) and sits about 0.65 m lateral and slightly anterio
 prepare() writes spec.json, aruco/<id>.png, segment_map.csv and scene.npz (true tattoo and bone poses)
 into the trial folder. It needs OpenCV.
 """
+
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 
 import numpy as np
@@ -20,15 +22,17 @@ from calibrated_kabsch.data import io
 from calibrated_kabsch.data.skel import bone_indices, farthest_points, true_bone_frames
 
 TRACKER = 'aruco_4x4_50'
-MARKER_PX, QUIET_PX = 120, 20               # marker image: 6 cells x 20 px, plus one white cell around it
+MARKER_PX, QUIET_PX = 120, 20  # marker image: 6 cells x 20 px, plus one white cell around it
 SURFACE_OFFSET_M = 0.0006
+
+logger = logging.getLogger(__name__)
 
 
 def vertex_normals(V: np.ndarray, F: np.ndarray) -> np.ndarray:
     """Area-weighted vertex normals for (P,N,3) vertices."""
     V = np.asarray(V, dtype=float)
     # face normals per pose; their length is twice the face area, which gives the weighting
-    fn = np.cross(V[:, F[:, 1]] - V[:, F[:, 0]], V[:, F[:, 2]] - V[:, F[:, 0]])   # (P,F,3)
+    fn = np.cross(V[:, F[:, 1]] - V[:, F[:, 0]], V[:, F[:, 2]] - V[:, F[:, 0]])  # (P,F,3)
     N = np.zeros_like(V)
     for k in range(3):
         np.add.at(N, (slice(None), F[:, k]), fn)  # add each face normal to its three vertices
@@ -51,40 +55,52 @@ def project(T_W_C, P_W, fx, cx, cy):
 
 def neighbour(F: np.ndarray, v: int) -> int:
     """A vertex sharing a face with v (fixed choice, gives the tattoo's in-plane axis)."""
-    f = F[np.any(F == v, axis=1)][0]
+    f = F[np.any(v == F, axis=1)][0]
     return int(f[f != v][0])
 
 
 def aruco_image(marker_id: int) -> np.ndarray:
     import cv2
+
     d = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
     img = cv2.aruco.generateImageMarker(d, marker_id, MARKER_PX)
     return cv2.copyMakeBorder(img, QUIET_PX, QUIET_PX, QUIET_PX, QUIET_PX, cv2.BORDER_CONSTANT, value=255)
 
 
-def prepare(npz_path: str | Path, folder: str | Path, n_per_segment: int = 8, size_mm: float = 30.0,
-            fps: float = 15.0, width: int = 1280, height: int = 720, hfov_deg: float = 87.0,
-            max_view_deg: float = 60.0, band_above_mm: float = 100.0, band_below_mm: float = 50.0,
-            max_dist_mm: float = 320.0) -> dict:
+def prepare(
+    npz_path: str | Path,
+    folder: str | Path,
+    n_per_segment: int = 8,
+    size_mm: float = 30.0,
+    fps: float = 15.0,
+    width: int = 1280,
+    height: int = 720,
+    hfov_deg: float = 87.0,
+    max_view_deg: float = 60.0,
+    band_above_mm: float = 100.0,
+    band_below_mm: float = 50.0,
+    max_dist_mm: float = 320.0,
+) -> dict:
     """Choose tattoo sites and the camera, write spec.json, aruco/, segment_map.csv, scene.npz. Returns the spec."""
     import cv2
+
     out = Path(folder)
     (out / 'aruco').mkdir(parents=True, exist_ok=True)
     npz = io.load_npz(npz_path)
     side = str(npz['side'])
     fi, ti = bone_indices(side)
-    V = np.asarray(npz['skin_verts'], dtype=float)            # (P,N,3) SKEL world
+    V = np.asarray(npz['skin_verts'], dtype=float)  # (P,N,3) SKEL world
     F = np.asarray(npz['skin_faces'])
     label = np.asarray(npz['skin_label'])
     N = vertex_normals(V, F)
-    if np.mean(np.sum(N[0] * (V[0] - V[0].mean(axis=0)), axis=1)) < 0:   # mesh wound inward: flip
+    if np.mean(np.sum(N[0] * (V[0] - V[0].mean(axis=0)), axis=1)) < 0:  # mesh wound inward: flip
         N = -N
     knee0 = np.asarray(npz['joints'], dtype=float)[0, ti]
     lateral = np.array([-1.0, 0, 0]) if side == 'right' else np.array([1.0, 0, 0])  # x = subject's left
     up, anterior = np.array([0, 1.0, 0]), np.array([0, 0, 1.0])
 
     fx = width / 2 / np.tan(np.radians(hfov_deg) / 2)  # focal length in pixels from the horizontal field of view
-    cx, cy = width / 2 - 0.5, height / 2 - 0.5             # pixel-centre convention of marker_tracking
+    cx, cy = width / 2 - 0.5, height / 2 - 0.5  # pixel-centre convention of marker_tracking
     cam_pos = knee0 + 0.60 * lateral + 0.22 * anterior - 0.06 * up
     T_W_C = look_at_cv(cam_pos, knee0 - 0.06 * up - 0.06 * anterior, up)
 
@@ -95,11 +111,18 @@ def prepare(npz_path: str | Path, folder: str | Path, n_per_segment: int = 8, si
     facing = (np.sum(N * view, axis=-1) > np.cos(np.radians(max_view_deg))).all(axis=0)
     uv, z = project(T_W_C, V, fx, cx, cy)
     margin = 40
-    inside = ((uv[..., 0] > margin) & (uv[..., 0] < width - margin) & (uv[..., 1] > margin)
-              & (uv[..., 1] < height - margin) & (z > 0.2)).all(axis=0)
+    inside = (
+        (uv[..., 0] > margin)
+        & (uv[..., 0] < width - margin)
+        & (uv[..., 1] > margin)
+        & (uv[..., 1] < height - margin)
+        & (z > 0.2)
+    ).all(axis=0)
     far = np.abs(h) < max_dist_mm / 1000
-    seg_masks = {'FEMUR': (label == fi) & (h > band_above_mm / 1000) & far,
-                 'TIBIA': (label == ti) & (h < -band_below_mm / 1000) & far}
+    seg_masks = {
+        'FEMUR': (label == fi) & (h > band_above_mm / 1000) & far,
+        'TIBIA': (label == ti) & (h < -band_below_mm / 1000) & far,
+    }
     chosen, segment_map = [], {}
     for seg, base in seg_masks.items():
         cand = np.flatnonzero(base & facing & inside)
@@ -108,7 +131,7 @@ def prepare(npz_path: str | Path, folder: str | Path, n_per_segment: int = 8, si
         for v in cand[farthest_points(V[0, cand], n_per_segment, int(np.argmin(V[0, cand][:, 1])))]:
             segment_map[len(chosen)] = (seg, True)
             chosen.append(int(v))
-        print(f'{seg}: {len(cand)} visible candidate vertices, {n_per_segment} tattoos')
+        logger.info('%s: %d visible candidate vertices, %d tattoos', seg, len(cand), n_per_segment)
 
     # tattoo poses per frame (SKEL world): origin above the skin, z = normal, y toward a neighbour vertex
     size = size_mm / 1000
@@ -126,21 +149,54 @@ def prepare(npz_path: str | Path, folder: str | Path, n_per_segment: int = 8, si
 
     io.write_segment_map(out / 'segment_map.csv', segment_map)
     B_F, B_T = true_bone_frames(npz, side)
-    np.savez_compressed(out / 'scene.npz', centres=poses[:, :, :3, 3], normals=poses[:, :, :3, 2],
-                        vertex=np.array(chosen), T_world_cam=T_W_C, B_F=B_F, B_T=B_T, knee_deg=npz['knee_deg'],
-                        ids=np.arange(len(chosen)), side=np.array(side), npz=np.array(str(Path(npz_path).resolve())))
+    np.savez_compressed(
+        out / 'scene.npz',
+        centres=poses[:, :, :3, 3],
+        normals=poses[:, :, :3, 2],
+        vertex=np.array(chosen),
+        T_world_cam=T_W_C,
+        B_F=B_F,
+        B_T=B_T,
+        knee_deg=npz['knee_deg'],
+        ids=np.arange(len(chosen)),
+        side=np.array(side),
+        npz=np.array(str(Path(npz_path).resolve())),
+    )
     spec = {
-        'source_npz': str(Path(npz_path).resolve()), 'side': side, 'n_frames': len(V), 'fps': fps,
-        'width': width, 'height': height, 'fx': fx, 'fy': fx, 'cx': cx, 'cy': cy, 'depth_scale_m': 0.0001,
+        'source_npz': str(Path(npz_path).resolve()),
+        'side': side,
+        'n_frames': len(V),
+        'fps': fps,
+        'width': width,
+        'height': height,
+        'fx': fx,
+        'fy': fx,
+        'cx': cx,
+        'cy': cy,
+        'depth_scale_m': 0.0001,
         'world': 'SKEL world (y up, x subject left, z forward), metres',
         'T_world_cam': T_W_C.tolist(),
-        'tracker': TRACKER, 'size_m': size, 'tile_m': size * (MARKER_PX + 2 * QUIET_PX) / MARKER_PX,
-        'tattoos': [{'id': k, 'segment': segment_map[k][0], 'image': str((out / 'aruco' / f'{k}.png').resolve()),
-                     'poses_world': [[round(float(x), 6) for x in poses[p, k].ravel()] for p in range(len(V))]}
-                    for k in range(len(chosen))],
+        'tracker': TRACKER,
+        'size_m': size,
+        'tile_m': size * (MARKER_PX + 2 * QUIET_PX) / MARKER_PX,
+        'tattoos': [
+            {
+                'id': k,
+                'segment': segment_map[k][0],
+                'image': str((out / 'aruco' / f'{k}.png').resolve()),
+                'poses_world': [[round(float(x), 6) for x in poses[p, k].ravel()] for p in range(len(V))],
+            }
+            for k in range(len(chosen))
+        ],
     }
     (out / 'spec.json').write_text(json.dumps(spec))
     dist = np.linalg.norm(V[:, chosen] - cam_pos, axis=-1)
-    print(f'Camera {np.linalg.norm(cam_pos - knee0):.2f} m from the knee; tattoos at {dist.min():.2f}-{dist.max():.2f} m, '
-          f'about {fx * size / dist.max():.0f}-{fx * size / dist.min():.0f} px wide')
+    logger.info(
+        'Camera %.2f m from the knee; tattoos at %.2f-%.2f m, about %.0f-%.0f px wide',
+        np.linalg.norm(cam_pos - knee0),
+        dist.min(),
+        dist.max(),
+        fx * size / dist.max(),
+        fx * size / dist.min(),
+    )
     return spec

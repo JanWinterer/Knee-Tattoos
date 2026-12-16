@@ -1,4 +1,10 @@
-"""pipeline.run: calibration methods, the error split, and the estimator never seeing truth."""
+"""pipeline.run: calibration methods, the error split, and the estimator never seeing truth; run.json."""
+
+import hashlib
+import json
+import shutil
+import subprocess
+
 import numpy as np
 import pytest
 
@@ -43,9 +49,11 @@ def test_estimator_gets_no_truth(monkeypatch):
     def spy(*args, **kwargs):
         seen_args.append(args + tuple(kwargs.values()))
         return real(*args, **kwargs)
+
     monkeypatch.setattr(pipeline, 'estimate_frame', spy)
     pipeline.run(synth.rigid_trial('flexion_deg', 0.0, n_frames=3))
     from calibrated_kabsch.data.trial import Trial, Truth
+
     assert not any(isinstance(a, (Trial, Truth)) for args in seen_args for a in args)
 
 
@@ -59,8 +67,35 @@ def test_oracle_needs_truth():
 def test_run_folder(tmp_path):
     r = pipeline.run(synth.rigid_trial('ap_mm', 0.0, n_frames=5), pipeline.RunConfig(estimator=EstimatorConfig()))
     out = pipeline.write(r, tmp_path / 'run')
-    import json
     meta = json.loads((out / 'run.json').read_text())
     assert meta['calibration']['method'] == 'oracle' and meta['config']['estimator']['fitter'] == 'kabsch'
     for f in ('calib.json', 'estimates.csv', 'errors_total.csv', 'summary.csv'):
         assert (out / f).exists()
+
+
+def test_run_json_has_config_hash_and_git_dirty(tmp_path):
+    config = pipeline.RunConfig(estimator=EstimatorConfig())
+    out = pipeline.write(pipeline.run(synth.rigid_trial('ap_mm', 0.0, n_frames=5), config), tmp_path / 'run')
+    meta = json.loads((out / 'run.json').read_text())
+    sorted_json = json.dumps(meta['config'], sort_keys=True, separators=(',', ':'))
+    assert meta['config_hash'] == hashlib.sha1(sorted_json.encode()).hexdigest()
+    assert meta['git_dirty'] is None or isinstance(meta['git_dirty'], bool)
+
+
+def test_config_hash_follows_the_settings_only():
+    assert pipeline.config_hash(pipeline.RunConfig()) == pipeline.config_hash(pipeline.RunConfig())
+    assert pipeline.config_hash(pipeline.RunConfig()) != pipeline.config_hash(pipeline.RunConfig(clean_points='all'))
+
+
+@pytest.mark.skipif(shutil.which('git') is None, reason='needs the git binary')
+def test_git_dirty_sees_changes_and_none_outside_git(tmp_path, monkeypatch):
+    monkeypatch.setattr(pipeline, 'REPO', tmp_path)
+    assert pipeline._git_dirty() is None  # not a repository
+    git = ['git', '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-C', str(tmp_path)]
+    subprocess.run([*git, 'init', '-q'], check=True)
+    (tmp_path / 'a.txt').write_text('1')
+    subprocess.run([*git, 'add', 'a.txt'], check=True)
+    subprocess.run([*git, 'commit', '-q', '-m', 'one'], check=True)
+    assert pipeline._git_dirty() is False
+    (tmp_path / 'a.txt').write_text('2')
+    assert pipeline._git_dirty() is True

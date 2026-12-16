@@ -5,6 +5,7 @@
 Nothing moves, so every reported angle and shift is tracking error (see data/recording.py). Besides the
 usual run folder this writes pair_distances.csv and real_noise.png. run_demo.py shows the result.
 """
+
 import argparse
 from pathlib import Path
 
@@ -30,17 +31,30 @@ def main() -> None:
 
     pairs = pair_distance_stats(trial.markers)
     pairs.to_csv(out / 'pair_distances.csv', index=False)
-    dev = np.array([np.linalg.norm(fr[ia] - fr[ib]) * 1000 - med
-                    for ia, ib, med in zip(pairs.id_a, pairs.id_b, pairs.median_mm)
-                    for fr in trial.markers.values() if ia in fr and ib in fr])
+    dev = np.array(
+        [
+            np.linalg.norm(fr[ia] - fr[ib]) * 1000 - med
+            for ia, ib, med in zip(pairs.id_a, pairs.id_b, pairs.median_mm, strict=True)
+            for fr in trial.markers.values()
+            if ia in fr and ib in fr
+        ]
+    )
     sigma = np.median(pairs.sd_mm) / np.sqrt(2)
     table = result.summary['total']
     g1, g2 = trial.extras['groups']
-    print(f'Marker-level tracking noise: pair-distance SD median {np.median(pairs.sd_mm):.2f} mm '
-          f'-> about {sigma:.2f} mm per marker; worst single deviation {np.abs(dev).max():.1f} mm')
-    plot_rigid_noise(result.estimates, table.loc[list(knee_angles.DOF)], dev, sigma, out / 'real_noise.png',
-                     f'{Path(a.markers).parent.parent.name} take, {len(result.estimates)} frames, {len(g1)}+{len(g2)} '
-                     'markers on a table, 0.3-0.7 m. Not a knee: angles are relative-pose noise of two marker groups.')
+    print(
+        f'Marker-level tracking noise: pair-distance SD median {np.median(pairs.sd_mm):.2f} mm '
+        f'-> about {sigma:.2f} mm per marker; worst single deviation {np.abs(dev).max():.1f} mm'
+    )
+    plot_rigid_noise(
+        result.estimates,
+        table.loc[list(knee_angles.DOF)],
+        dev,
+        sigma,
+        out / 'real_noise.png',
+        f'{Path(a.markers).parent.parent.name} take, {len(result.estimates)} frames, {len(g1)}+{len(g2)} '
+        'markers on a table, 0.3-0.7 m. Not a knee: angles are relative-pose noise of two marker groups.',
+    )
     print(f'Wrote {out}/pair_distances.csv and real_noise.png')
 
 

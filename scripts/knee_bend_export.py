@@ -12,13 +12,13 @@ knee values are added by scripts/make_skel6dof.py):
 With --motion the npz also gets skin_w_tibia_chain, skin_w_femur (SKEL skin weights per exported skin
 vertex), motion_table and motion_columns. Without --motion the output is the same as before.
 """
+
 import argparse
 import os
 from types import SimpleNamespace
 
 import numpy as np
 import torch
-
 from skel.kin_skel import pose_param_names, skel_joints_name
 from skel_setup import load_skel
 
@@ -68,8 +68,10 @@ def motion_pose(skel, motion, side):
     for column in ('flexion_deg',) + HIP_COLUMNS:
         name = skel_pose_param(column, side)
         if name not in pose_param_names:
-            raise SystemExit(f'SKEL has no pose parameter {name!r} (needed for the column {column}). '
-                             f'Its parameters are listed above; update SKEL_POSE_PARAMS in motion_table.py.')
+            raise SystemExit(
+                f'SKEL has no pose parameter {name!r} (needed for the column {column}). '
+                f'Its parameters are listed above; update SKEL_POSE_PARAMS in motion_table.py.'
+            )
         angles_rad = np.radians(motion[column].to_numpy(dtype=float))
         pose[:, pose_param_names.index(name)] = torch.tensor(angles_rad, dtype=torch.float32)
         print(f'  {column:13s} -> {name} (column {pose_param_names.index(name)})')
@@ -82,8 +84,10 @@ def run_skel_in_chunks(skel, pose, betas, trans, chunk_size):
     for start in range(0, len(pose), chunk_size):
         stop = start + chunk_size
         parts.append(skel(pose[start:stop], betas[start:stop], trans[start:stop]))
-    joined = {name: torch.cat([getattr(part, name) for part in parts])
-              for name in ('skin_verts', 'skel_verts', 'joints', 'joints_ori')}
+    joined = {
+        name: torch.cat([getattr(part, name) for part in parts])
+        for name in ('skin_verts', 'skel_verts', 'joints', 'joints_ori')
+    }
     return SimpleNamespace(**joined)
 
 
@@ -98,9 +102,14 @@ def leg_skin_weights(skel, skin_vid, bones):
 parser = argparse.ArgumentParser(description='Export the SKEL knee flexion of one leg for Blender.')
 parser.add_argument('--gender', choices=['male', 'female'], default='male')
 parser.add_argument('--side', choices=['right', 'left'], default='right')
-parser.add_argument('--motion', help='motion table CSV (flexion and hip angles are applied); default: 0-90 deg knee bend')
-parser.add_argument('--out', help='output npz (default output/knee_bend/knee_bend_anim_<gender>_<side>.npz, '
-                                  'or output/skel6dof/skel_export_<motion>_<gender>_<side>.npz with --motion)')
+parser.add_argument(
+    '--motion', help='motion table CSV (flexion and hip angles are applied); default: 0-90 deg knee bend'
+)
+parser.add_argument(
+    '--out',
+    help='output npz (default output/knee_bend/knee_bend_anim_<gender>_<side>.npz, '
+    'or output/skel6dof/skel_export_<motion>_<gender>_<side>.npz with --motion)',
+)
 args = parser.parse_args()
 GENDER, SIDE = args.gender, args.side
 BONES = LEG_BONES[SIDE]
@@ -125,7 +134,7 @@ if MOTION is None:
     # One row per pose: (46, 46). Only the chosen knee column is non-zero.
     pose = torch.zeros(N_POSES, skel.num_q_params)
     pose[:, pose_param_names.index(KNEE_PARAM)] = torch.tensor(np.radians(knee_deg), dtype=torch.float32)
-    betas = torch.zeros(N_POSES, skel.num_betas)   # same average shape for every pose
+    betas = torch.zeros(N_POSES, skel.num_betas)  # same average shape for every pose
     trans = torch.zeros(N_POSES, 3)
 
     with torch.no_grad():
@@ -141,7 +150,7 @@ else:
 n_poses = len(knee_deg)
 
 print('knee angles:', knee_deg[:4], '...', knee_deg[-1])
-print('skin_verts:', out.skin_verts.shape)    # expect (46, 6890, 3)
+print('skin_verts:', out.skin_verts.shape)  # expect (46, 6890, 3)
 print('ankle first / last pose:', out.joints[0, ANKLE].numpy().round(3), out.joints[-1, ANKLE].numpy().round(3))
 
 # Keep only the chosen leg. The selection depends on the skinning weights only (fixed for the model),
@@ -198,8 +207,10 @@ if MOTION is not None:
         motion_table=motion_table_array(MOTION),  # (P, 10) the motion table without its frame column
         motion_columns=np.array(MOTION_COLUMNS),  # (10,)
     )
-    print(f'tibia-chain skin weight: {int((skin_w_tibia_chain > 0.999).sum())} vertices > 0.999, '
-          f'{int((skin_w_tibia_chain == 0).sum())} vertices = 0')
+    print(
+        f'tibia-chain skin weight: {int((skin_w_tibia_chain > 0.999).sum())} vertices > 0.999, '
+        f'{int((skin_w_tibia_chain == 0).sum())} vertices = 0'
+    )
 os.makedirs(os.path.dirname(OUT) or '.', exist_ok=True)
 np.savez_compressed(OUT, **arrays)
 print(f'Saved {OUT}')

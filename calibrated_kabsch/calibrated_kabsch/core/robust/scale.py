@@ -15,6 +15,7 @@ The median ignores up to half of the values, so a few outliers barely move the s
 the scale from collapsing to zero on a near-perfect fit, where every tiny residual would otherwise look
 like an outlier.
 """
+
 from __future__ import annotations
 
 import numpy as np

@@ -13,6 +13,7 @@ gets a second pass: the first pass uses its average B0 and gives a knee pose; wi
 calibration answers which B0 to use, and the bone frames and knee pose are computed again. The tattoo fits M
 are not repeated (P0 is the same in both passes). Single-pose calibrations run one pass, unchanged.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -30,7 +31,7 @@ from calibrated_kabsch.core.segments import SEGMENTS, SegmentMap, usable_points
 
 @dataclass(frozen=True)
 class EstimatorConfig:
-    fitter: str = 'kabsch'                 # a key of segment_fit.FITTERS
+    fitter: str = 'kabsch'  # a key of segment_fit.FITTERS
     min_markers: int = MIN_MARKERS
     min_spread_m: float = MIN_SPREAD_M
     robust: RobustConfig = field(default_factory=RobustConfig)  # every part off: plain fit
@@ -38,29 +39,39 @@ class EstimatorConfig:
 
 @dataclass
 class PoseResult:
-    T_FT: np.ndarray                                         # (4,4), NaN on failure
-    B: dict[str, np.ndarray] = field(default_factory=dict)   # bone frames now, same coordinates as the markers
+    T_FT: np.ndarray  # (4,4), NaN on failure
+    B: dict[str, np.ndarray] = field(default_factory=dict)  # bone frames now, same coordinates as the markers
     n_used: dict[str, int] = field(default_factory=dict)
     rms_mm: dict[str, float] = field(default_factory=dict)
     status: str = 'FAIL'  # OK | TOO_FEW | COLLINEAR | TOO_FEW_AFTER_GATE | COLLINEAR_AFTER_GATE | FAIL
-    n_rejected: dict[str, int] = field(default_factory=dict)               # tattoos with robust weight 0
+    n_rejected: dict[str, int] = field(default_factory=dict)  # tattoos with robust weight 0
     rejected_ids: dict[str, tuple[int, ...]] = field(default_factory=dict)  # their ids
-    rms_kept_mm: dict[str, float] = field(default_factory=dict)            # rms of the tattoos that counted
+    rms_kept_mm: dict[str, float] = field(default_factory=dict)  # rms of the tattoos that counted
     robust_info: dict[str, RobustFitInfo | None] = field(default_factory=dict)  # per segment; None if not run
-    M: dict[str, np.ndarray] = field(default_factory=dict)                  # tattoo motion since calibration
+    M: dict[str, np.ndarray] = field(default_factory=dict)  # tattoo motion since calibration
     T_FT_first_pass: np.ndarray | None = None  # pose-dependent calibrations: the first-pass knee pose
     calibration_info: dict = field(default_factory=dict)  # pose-dependent calibrations: calib.describe()
 
 
-def estimate_frame(markers_t: dict[int, np.ndarray], segment_map: SegmentMap, calib: Calibration,
-                   config: EstimatorConfig = EstimatorConfig()) -> PoseResult:
+def estimate_frame(
+    markers_t: dict[int, np.ndarray],
+    segment_map: SegmentMap,
+    calib: Calibration,
+    config: EstimatorConfig = EstimatorConfig(),
+) -> PoseResult:
     """Tibia-in-femur pose for one frame. markers_t: marker id -> (3,) in the calibration's coordinates."""
     result = PoseResult(T_FT=NAN_T.copy())
     status = 'OK'
     for seg in SEGMENTS:
         P0, B0 = calib.reference(seg)  # P0: tattoo positions at calibration, B0: bone frame at calibration
-        fit = fit_segment_with_info(P0, usable_points(markers_t, segment_map, seg), config.fitter,
-                                    config.min_markers, config.min_spread_m, config.robust)
+        fit = fit_segment_with_info(
+            P0,
+            usable_points(markers_t, segment_map, seg),
+            config.fitter,
+            config.min_markers,
+            config.min_spread_m,
+            config.robust,
+        )
         M = fit.M  # M: how this segment's tattoos moved since calibration
         result.M[seg] = M
         result.n_used[seg] = fit.n_used
@@ -120,8 +131,12 @@ def results_table(frames: list[int], results: list[PoseResult], side: str) -> pd
     return df
 
 
-def estimate_sequence(markers: dict[int, dict[int, np.ndarray]], segment_map: SegmentMap, calib: Calibration,
-                      config: EstimatorConfig = EstimatorConfig()) -> pd.DataFrame:
+def estimate_sequence(
+    markers: dict[int, dict[int, np.ndarray]],
+    segment_map: SegmentMap,
+    calib: Calibration,
+    config: EstimatorConfig = EstimatorConfig(),
+) -> pd.DataFrame:
     """Run estimate_frame on every frame (sorted) and collect one row per frame."""
     frames = sorted(markers)
     return results_table(frames, [estimate_frame(markers[f], segment_map, calib, config) for f in frames], calib.side)

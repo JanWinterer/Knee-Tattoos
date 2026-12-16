@@ -3,6 +3,7 @@
 It does not follow how the skin artefact changes with the pose, but it spreads the error over all
 calibration poses instead of making it zero at one and large at the others.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass

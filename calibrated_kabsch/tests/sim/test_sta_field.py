@@ -3,6 +3,7 @@
 Zero at pose 0, bones untouched, the rigid slide recovered from sta_displacement matches the config, the
 same seed gives the same output, another seed a different one.
 """
+
 import dataclasses
 import json
 
@@ -16,8 +17,14 @@ from calibrated_kabsch.sim import motion_presets, sta_field
 from calibrated_kabsch.sim.skel6dof import augment_to_6dof
 from calibrated_kabsch.sim.sta_field import STAConfig, apply_sta
 
-ALL_ON = STAConfig(seed=3, rigid_rotation_deg_per_rad=2.0, rigid_translation_mm_per_rad=4.0, bump_mm_per_rad=2.0,
-                   hysteresis_mm=1.0, press_depth_mm=5.0)
+ALL_ON = STAConfig(
+    seed=3,
+    rigid_rotation_deg_per_rad=2.0,
+    rigid_translation_mm_per_rad=4.0,
+    bump_mm_per_rad=2.0,
+    hysteresis_mm=1.0,
+    press_depth_mm=5.0,
+)
 RIGID_ONLY = STAConfig(seed=3, rigid_rotation_deg_per_rad=2.0, rigid_translation_mm_per_rad=4.0)
 EXACT = 1e-9
 
@@ -46,10 +53,13 @@ def test_every_component_is_zero_at_pose_zero_and_bones_are_untouched(exam_6dof)
     assert np.array_equal(out['skin_verts'], npz['skin_verts_no_sta'] + out['sta_displacement'])
 
 
-@pytest.mark.parametrize('segment, weight_key, beyond_band', [
-    ('FEMUR', 'skin_w_femur', lambda heights: heights > 0.1),
-    ('TIBIA', 'skin_w_tibia_chain', lambda heights: heights < -0.05),
-])
+@pytest.mark.parametrize(
+    'segment, weight_key, beyond_band',
+    [
+        ('FEMUR', 'skin_w_femur', lambda heights: heights > 0.1),
+        ('TIBIA', 'skin_w_tibia_chain', lambda heights: heights < -0.05),
+    ],
+)
 def test_rigid_slide_recovered_from_the_displacement(exam_6dof, segment, weight_key, beyond_band):
     """On skin that is fully one segment's and outside the knee band, the STA is exactly the configured
     rigid slide. Kabsch on (skin without STA -> skin with STA) recovers it; it is compared with the slide
@@ -62,7 +72,7 @@ def test_rigid_slide_recovered_from_the_displacement(exam_6dof, segment, weight_
 
     rotation_per_driver, translation_per_driver = sta_field.rigid_coefficients(RIGID_ONLY)[segment]
     drivers_rad = sta_field.joint_drivers_rad(table)
-    T_world_bone = dict(zip(('FEMUR', 'TIBIA'), true_bone_frames(npz, 'right')))[segment]
+    T_world_bone = dict(zip(('FEMUR', 'TIBIA'), true_bone_frames(npz, 'right'), strict=True))[segment]
     for frame in range(0, len(table), 7):
         skin_before = npz['skin_verts_no_sta'][frame, fully_this_segment]
         skin_after = out['skin_verts'][frame, fully_this_segment]

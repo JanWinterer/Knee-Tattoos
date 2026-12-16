@@ -1,16 +1,16 @@
 """robust_fit on one segment: clean data (test 2), one gross outlier (test 3), convergence (test 7),
 determinism and marker order (test 8), and failures when too few tattoos are kept."""
+
 import dataclasses
 
 import numpy as np
 import pytest
+from robust_test_data import CAMERA_NOISE_MM, make_cluster, moved_cluster, some_motion
 
 from calibrated_kabsch.core.rigid_transforms import kabsch, rot_error_deg
 from calibrated_kabsch.core.robust import RobustConfig, robust_fit
 from calibrated_kabsch.core.robust.fit import kept_points_status
 from calibrated_kabsch.core.robust.presets import PRESETS
-
-from robust_test_data import CAMERA_NOISE_MM, make_cluster, moved_cluster, some_motion
 
 IDS = np.arange(100, 108)
 OUTLIER_ROW = 5
@@ -28,6 +28,7 @@ def outlier_case(seed: int = 0):
 
 # --- test 2: clean data --------------------------------------------------------------------------------------
 
+
 @pytest.mark.parametrize('name', sorted(PRESETS))
 def test_clean_data_gives_weight_one_and_the_plain_pose(name):
     """Zero noise: the scale floor keeps every scaled residual tiny, so nothing is rejected or down-weighted."""
@@ -41,6 +42,7 @@ def test_clean_data_gives_weight_one_and_the_plain_pose(name):
 
 
 # --- test 3: one gross outlier -------------------------------------------------------------------------------
+
 
 @pytest.mark.parametrize('name', ['pregate_only', 'residual_gate_only', 'huber_only', 'tukey_only'])
 @pytest.mark.parametrize('seed', range(3))
@@ -71,10 +73,12 @@ def test_rejections_are_attributed_to_the_right_part():
 
 # --- test 7: convergence -------------------------------------------------------------------------------------
 
+
 def test_loop_stops_at_max_iterations():
     cluster, current, _ = outlier_case()
-    config = RobustConfig(weight_function='huber', max_iterations=2, convergence_rotation_deg=0.0,
-                          convergence_translation_mm=0.0)
+    config = RobustConfig(
+        weight_function='huber', max_iterations=2, convergence_rotation_deg=0.0, convergence_translation_mm=0.0
+    )
     _, info = robust_fit(cluster, current, IDS, config)
     assert info.iterations == 2 and not info.converged
 
@@ -95,6 +99,7 @@ def test_no_loop_without_residual_gate_or_weights():
 
 # --- test 8: determinism and order ---------------------------------------------------------------------------
 
+
 @pytest.mark.parametrize('name', sorted(PRESETS))
 def test_same_input_same_output_and_order_does_not_matter(name):
     cluster, current, _ = outlier_case()
@@ -109,6 +114,7 @@ def test_same_input_same_output_and_order_does_not_matter(name):
 
 
 # --- failures ------------------------------------------------------------------------------------------------
+
 
 def test_too_few_after_gate_gives_nan():
     cluster, current, _ = outlier_case()

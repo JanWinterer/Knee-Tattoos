@@ -9,6 +9,7 @@ Standard constant c = 1.345 (95 % efficiency for one-dimensional normal residual
 deviation). Here u is a 3D distance scaled by the MAD of distances (../scale.py), so that efficiency
 figure does not carry over exactly; the constant is an untuned starting value.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -39,6 +40,7 @@ def huber_weights(scaled_residuals: np.ndarray, tuning_constant: float = HUBER_C
 @dataclass(frozen=True)
 class HuberWeights:
     """tuning_constant: c, in scaled-residual units."""
+
     tuning_constant: float = HUBER_CONSTANT
     name: str = 'huber'
 

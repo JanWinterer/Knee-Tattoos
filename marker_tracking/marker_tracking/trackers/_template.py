@@ -7,7 +7,8 @@
 The rules a Detection must follow are in base.py. If you implement render(),
 tests/test_trackers.py checks the new tracker automatically.
 """
-from marker_tracking.trackers.base import Detection, Tracker, register
+
+from marker_tracking.trackers.base import Tracker, register
 
 
 @register('my_tracker')

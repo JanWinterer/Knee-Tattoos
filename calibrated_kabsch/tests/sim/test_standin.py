@@ -1,4 +1,5 @@
 """Stand-in additions for the 6-DOF generator: skin weights, motion tables, rigid skin far from the knee."""
+
 import numpy as np
 import pytest
 
@@ -47,3 +48,10 @@ def test_motion_sets_flexion_and_hip_only(tmp_path, side):
     names = list(npz['pose_param_names'])
     hip_flexion_rad = npz['poses'][:, names.index(f'hip_flexion_{side[0]}')]
     assert np.allclose(np.degrees(hip_flexion_rad), table['hip_flex_deg'])
+
+
+def test_written_file_is_logged_not_printed(tmp_path, caplog, capsys):
+    with caplog.at_level('INFO', logger='calibrated_kabsch.sim.standin'):
+        out = make_standin_npz('right', tmp_path / 'standin.npz')
+    assert f'Wrote {out}' in caplog.text and 'STAND-IN, not SKEL' in caplog.text
+    assert capsys.readouterr().out == ''

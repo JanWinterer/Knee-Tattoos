@@ -19,6 +19,7 @@ converted here to 16-bit PNG. Depth is perfect: no sensor noise is added at this
 Blender coordinates: z up, Blender (x, y, z) = SKEL (x, -z, y). Blender cameras look along -z with +y up;
 an OpenCV camera looks along +z with +y down: T_blender_cam = T_cv @ diag(1, -1, -1, 1).
 """
+
 import argparse
 import csv
 import json
@@ -42,10 +43,11 @@ def read_arguments():
     p.add_argument('--out', required=True)
     p.add_argument('--frames', default=None, help='a:b, default all')
     p.add_argument('--samples', type=int, default=16, help='EEVEE samples for the colour pass')
-    return p.parse_args(sys.argv[sys.argv.index('--') + 1:])
+    return p.parse_args(sys.argv[sys.argv.index('--') + 1 :])
 
 
 # ---------------------------------------------------------------- scene
+
 
 def to_blender(T_world):
     return SKEL_TO_BLENDER @ np.asarray(T_world, dtype=float)
@@ -53,6 +55,7 @@ def to_blender(T_world):
 
 def matrix(M):
     from mathutils import Matrix
+
     return Matrix([list(r) for r in M])
 
 
@@ -107,7 +110,7 @@ def add_tattoos(scene, spec, frames):
         mesh = bpy.data.meshes.new(f'tattoo_{t["id"]}')
         mesh.from_pydata([(-h, -h, 0), (h, -h, 0), (h, h, 0), (-h, h, 0)], [], [(0, 1, 2, 3)])
         uv = mesh.uv_layers.new()
-        for loop, co in zip(uv.data, [(0, 0), (1, 0), (1, 1), (0, 1)]):
+        for loop, co in zip(uv.data, [(0, 0), (1, 0), (1, 1), (0, 1)], strict=True):
             loop.uv = co
         mesh.materials.append(tattoo_material(f'tattoo_{t["id"]}', t['image']))
         obj = bpy.data.objects.new(f'tattoo_{t["id"]}', mesh)
@@ -140,6 +143,7 @@ def depth_material():
 
 # ---------------------------------------------------------------- output
 
+
 def write_png16(path, depth_u16):
     """16-bit greyscale PNG writer (no PIL/OpenCV inside Blender)."""
     h, w = depth_u16.shape
@@ -147,7 +151,8 @@ def write_png16(path, depth_u16):
 
     def chunk(kind, data):
         c = kind + data
-        return struct.pack('>I', len(data)) + c + struct.pack('>I', zlib.crc32(c) & 0xffffffff)
+        return struct.pack('>I', len(data)) + c + struct.pack('>I', zlib.crc32(c) & 0xFFFFFFFF)
+
     png = b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 16, 0, 0, 0, 0))
     png += chunk(b'IDAT', zlib.compress(raw, 6)) + chunk(b'IEND', b'')
     with open(path, 'wb') as f:
@@ -160,7 +165,7 @@ def exr_to_depth_png(exr_path, png_path, width, height, scale):
     px = np.empty(width * height * 4, dtype=np.float32)
     img.pixels.foreach_get(px)
     bpy.data.images.remove(img)
-    z = px.reshape(height, width, 4)[::-1, :, 0]               # Blender rows are bottom-up
+    z = px.reshape(height, width, 4)[::-1, :, 0]  # Blender rows are bottom-up
     write_png16(png_path, np.clip(np.round(z / scale), 0, 65535).astype(np.uint16))
     os.remove(exr_path)
     return z
@@ -171,9 +176,15 @@ def render(scene, path):
     bpy.ops.render.render(write_still=True)
 
 
+def write_json(path, obj):
+    with open(path, 'w') as fh:
+        json.dump(obj, fh, indent=2)
+
+
 def main():
     a = read_arguments()
-    spec = json.load(open(a.spec))
+    with open(a.spec) as fh:
+        spec = json.load(fh)
     out = os.path.abspath(a.out)
     for d in ('color', 'depth'):
         os.makedirs(os.path.join(out, d), exist_ok=True)
@@ -190,7 +201,6 @@ def main():
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out, 'take_scene.blend'), copy=True)
 
     # colour pass (keeps the scene's own view transform and lights)
-    colour_view = scene.view_settings.view_transform
     scene.render.engine = 'BLENDER_EEVEE'
     scene.eevee.taa_render_samples = a.samples
     scene.render.image_settings.file_format = 'PNG'
@@ -204,7 +214,7 @@ def main():
     scene.view_layers[0].material_override = depth_material()
     world = scene.world.node_tree.nodes.get('Background') if scene.world else None
     if world:
-        world.inputs['Strength'].default_value = 0.0              # background = no depth
+        world.inputs['Strength'].default_value = 0.0  # background = no depth
     scene.render.engine = 'CYCLES'
     scene.cycles.samples, scene.cycles.use_denoising, scene.cycles.device = 1, False, 'CPU'
     scene.render.filter_size = 0.01
@@ -215,18 +225,32 @@ def main():
         scene.frame_set(f)
         exr = os.path.join(out, 'depth', f'{f:06d}.exr')
         render(scene, exr)
-        exr_to_depth_png(exr, os.path.join(out, 'depth', f'{f:06d}.png'), spec['width'], spec['height'],
-                         spec['depth_scale_m'])
+        exr_to_depth_png(
+            exr, os.path.join(out, 'depth', f'{f:06d}.png'), spec['width'], spec['height'], spec['depth_scale_m']
+        )
 
     # description files
-    camera = {'format_version': 1, 'width': spec['width'], 'height': spec['height'], 'fps': spec['fps'],
-              'fx': spec['fx'], 'fy': spec['fy'], 'cx': spec['cx'], 'cy': spec['cy'],
-              'depth_scale_m': spec['depth_scale_m'], 'dist_coeffs': [0, 0, 0, 0, 0], 'source': 'blender'}
-    json.dump(camera, open(os.path.join(out, 'camera.json'), 'w'), indent=2)
-    json.dump({'T_world_cam': spec['T_world_cam'], 'source': 'blender: ' + spec['world']},
-              open(os.path.join(out, 'world.json'), 'w'), indent=2)
-    json.dump({'tracker': spec['tracker'], 'ids': [t['id'] for t in spec['tattoos']], 'size_m': spec['size_m']},
-              open(os.path.join(out, 'markers.json'), 'w'), indent=2)
+    camera = {
+        'format_version': 1,
+        'width': spec['width'],
+        'height': spec['height'],
+        'fps': spec['fps'],
+        'fx': spec['fx'],
+        'fy': spec['fy'],
+        'cx': spec['cx'],
+        'cy': spec['cy'],
+        'depth_scale_m': spec['depth_scale_m'],
+        'dist_coeffs': [0, 0, 0, 0, 0],
+        'source': 'blender',
+    }
+    write_json(os.path.join(out, 'camera.json'), camera)
+    write_json(
+        os.path.join(out, 'world.json'), {'T_world_cam': spec['T_world_cam'], 'source': 'blender: ' + spec['world']}
+    )
+    write_json(
+        os.path.join(out, 'markers.json'),
+        {'tracker': spec['tracker'], 'ids': [t['id'] for t in spec['tattoos']], 'size_m': spec['size_m']},
+    )
     T_C_W = np.linalg.inv(np.asarray(spec['T_world_cam']))
     with open(os.path.join(out, 'ground_truth.csv'), 'w', newline='') as fh:
         w = csv.writer(fh)
@@ -237,8 +261,17 @@ def main():
                 c = T_C_W[:3, :3] @ P[:3, 3] + T_C_W[:3, 3]
                 nrm = T_C_W[:3, :3] @ P[:3, 2]
                 u, v = spec['fx'] * c[0] / c[2] + spec['cx'], spec['fy'] * c[1] / c[2] + spec['cy']
-                w.writerow([f, f'{f / spec["fps"]:.6f}', t['id'], *(f'{x:.6f}' for x in c), f'{u:.3f}', f'{v:.3f}',
-                            f'{-nrm @ (c / np.linalg.norm(c)):.4f}'])
+                w.writerow(
+                    [
+                        f,
+                        f'{f / spec["fps"]:.6f}',
+                        t['id'],
+                        *(f'{x:.6f}' for x in c),
+                        f'{u:.3f}',
+                        f'{v:.3f}',
+                        f'{-nrm @ (c / np.linalg.norm(c)):.4f}',
+                    ]
+                )
     print(f'take written to {out}: {len(frames)} frames')
 
 

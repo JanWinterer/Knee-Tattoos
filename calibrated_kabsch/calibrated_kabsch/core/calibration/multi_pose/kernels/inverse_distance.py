@@ -4,6 +4,7 @@ At distance 0 the weight would be infinite: then the pose (or poses) at distance
 A large power puts almost all weight on the closest pose; power 0 gives every pose the same weight. Unlike
 the Gaussian kernel it has no length scale, so it behaves the same whatever the units of the distance.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -17,6 +18,7 @@ ZERO_DISTANCE = 1e-12
 @dataclass(frozen=True)
 class InverseDistanceKernel:
     """power: >= 0."""
+
     power: float = 2.0
     name: str = 'inverse_distance'
 

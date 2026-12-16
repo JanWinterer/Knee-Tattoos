@@ -1,5 +1,6 @@
 """Robust settings from the command line (part flags override a preset, test 8c), run names, and the report
 with rejected counts."""
+
 import pytest
 
 from calibrated_kabsch import cli, pipeline
@@ -22,8 +23,9 @@ def test_single_part_flags():
 
 
 def test_part_flags_override_a_preset():
-    config = cli.robust_config_from_arguments(preset='full_huber', pregate=False, weights='tukey',
-                                              residual_gate_factor=4.0)
+    config = cli.robust_config_from_arguments(
+        preset='full_huber', pregate=False, weights='tukey', residual_gate_factor=4.0
+    )
     assert not config.use_distance_pregate and config.use_residual_gate
     assert config.weight_function == 'tukey' and config.residual_gate_factor == 4.0
     assert cli.robust_config_from_arguments(preset='gates_only') == PRESETS['gates_only']
@@ -49,6 +51,7 @@ def test_bad_flag_value_is_a_clear_error():
 def test_run_names_differ_with_and_without_robust():
     def name(robust):
         return cli.default_run_name(pipeline.RunConfig(estimator=EstimatorConfig(robust=robust)))
+
     assert name(RobustConfig()) == 'oracle'
     assert name(PRESETS['full_huber']) == 'oracle_robust-full_huber'
     custom_a = RobustConfig(use_residual_gate=True, residual_gate_factor=2.5)

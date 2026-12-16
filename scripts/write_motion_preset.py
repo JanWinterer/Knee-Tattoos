@@ -9,6 +9,7 @@ Run from the repo root:
 
 Default output: output/skel6dof/motion/<preset>.csv. Preset amplitudes are ASSUMED test settings.
 """
+
 import argparse
 from pathlib import Path
 
@@ -22,9 +23,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description='Write a motion preset as a CSV file.')
     parser.add_argument('preset', choices=sorted(PRESETS))
     parser.add_argument('--seed', type=int, default=0, help='seed of the random preset')
-    parser.add_argument('--hip-per-knee', type=float,
-                        help='exam and calibration_holds only: hip flexion per degree of knee flexion '
-                             '(default 0.5, a heel slide)')
+    parser.add_argument(
+        '--hip-per-knee',
+        type=float,
+        help='exam and calibration_holds only: hip flexion per degree of knee flexion (default 0.5, a heel slide)',
+    )
     parser.add_argument('--out', help='output CSV (default output/skel6dof/motion/<preset>.csv)')
     args = parser.parse_args()
     with_hip_setting = {'exam': exam, 'calibration_holds': calibration_holds}

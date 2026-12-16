@@ -8,16 +8,16 @@ where B is the batch size (number of bodies computed at once; here 1).
 
 Coordinates: metres, y up, right side of the body is -x, z forward.
 """
+
 import math
 import os
 
 import torch
 import trimesh
-
 from skel.kin_skel import pose_param_names
 from skel_setup import load_skel
 
-KNEE_DEG = 90 # right knee flexion in degrees (0 = straight)
+KNEE_DEG = 90  # right knee flexion in degrees (0 = straight)
 
 skel = load_skel('male')
 

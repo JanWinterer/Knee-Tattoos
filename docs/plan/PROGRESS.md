@@ -8,7 +8,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | Milestone | Status | Commit | Date |
 |---|---|---|---|
 | M0 Bootstrap | DONE | de18f05, 36ceea4 (CI fix) | 2026-12-16 |
-| M1 Lint and hygiene | TODO | | |
+| M1 Lint and hygiene | DONE | see `git log --grep '^M1'` | 2026-12-16 |
 | M2 viz package skeleton | TODO | | |
 | M3 Viewers, diagnostics, offline assets | TODO | | |
 | M4 Dataset shards | TODO | | |
@@ -34,12 +34,64 @@ Recorded on the Mac (Python 3.12.16, `.venv/bin/python --version`) at `a32a3b8`,
 - Passed / failed / skipped: calibrated_kabsch 445 / 0 / 5 (27.97 s). marker_tracking 154 / 0 / 0 (3.27 s).
 - Known failures: none. The 5 skips need SKEL exports in `output/` (`data/test_skel.py` x2, `sim/test_motion_table.py` x1, `sim/test_skel6dof_on_skel.py` x2), not the models themselves.
 - SKEL models present: yes (`models/skel/skel_female.pkl`, `skel_male.pkl`, copied from the old checkout `Knee-Tattoos-Rigidbody-Branch/Knee-Tattoos`).
-- Blender path: unknown, asked the user.
+- Blender: not installed (user, 2026-12-16). The Blender render chain is skipped until it is installed.
 - Environment: numpy 1.26.4, scipy 1.17.1, pandas 3.0.6, matplotlib 3.11.2, torch 2.15.0, skel 1.0, trimesh 5.2.1, pytest 9.2.0, ruff 0.17.7, hypothesis 6.177.0, opencv-python-headless 4.11.0.86 (`.venv/bin/python -m pip list`).
 
 ## Log
 
 Newest entry on top. Per milestone: plan, what changed (files), commands run with results, open issues, next step.
+
+### M1 Lint and hygiene (2026-12-16)
+
+Plan:
+1. Untrack the egg-info. Set ruff `src`, then `ruff check --fix` and `ruff format`; fix B905, B904, F401, F841 and the rest by hand. Drop the M0 `extend-ignore`, restore `ruff format --check` in `make lint`.
+2. CI tolerance (user decision): `assert_allclose(rtol=1e-9, atol=1e-12)` with `CI=true`, byte-exact locally, in `test_regression.py` and `test_robust_estimate.py`.
+3. Library prints to `logging` in `sim/standin.py`, `sim/tattoo_layout.py`, `marker_tracking/run.py`, `camera_to_world.py`, `check_take.py`; CLI output keeps prints.
+4. Move the shared builders of `scripts/compare_multi_pose.py` into a package module; `make_multi_pose_viewer.py` imports that.
+5. `pipeline.write`: `config_hash` and `git_dirty` in `run.json`, with tests. Then `make check-fast`, `make regression`, reviewer, commit, push, Phase 0 PR into `skel-6dof`.
+
+What changed:
+- Egg-info: `git rm -r --cached calibrated_kabsch/calibrated_kabsch.egg-info` (CA-02). `*.egg-info/` was already in `.gitignore` since M0.
+- `pyproject.toml` (root): `src = [".", "calibrated_kabsch", "marker_tracking", "viz"]`, the M0 `extend-ignore` list removed. Added `[tool.ruff.lint.flake8-bugbear] extend-immutable-calls` for `RunConfig` and `MultiPoseConfig`, which are frozen dataclasses, so B008 does not apply. `Makefile lint` runs `ruff format --check .` again.
+- Lint: with `src` set, `.venv/bin/ruff check . --no-cache --statistics` reported 85 findings: B905 38, I001 24, SIM115 4, F401 4, B008 3, B904 3, SIM300 3, E731 2, W292 2, SIM401 1, F841 1. The M0 count of 122 came from `--isolated`, which ignored `src`, so 37 of its I001 findings were wrong groupings. `ruff check --fix` and `ruff format` fixed I001, F401, SIM300 and W292, and reformatted 148 of 170 files. Fixed by hand:
+  - B905: `strict=True` on 37 `zip` calls (the lengths are equal by construction). `itertools.pairwise` replaces the one intentionally uneven `zip(a, a[1:])`, in `core/calibration/multi_pose/modes/interpolated.py`.
+  - B904: `from error` on the three `SystemExit` raises in `cli.py`.
+  - E731: the two lambdas in `report/rendered.py` and `report/skel_viewer.py` became `def`s.
+  - SIM401: `z.get('knee_deg')` in `data/trial.py`. Checked that `NpzFile.get` returns None for a missing key.
+  - SIM115, F841: in `marker_tracking/blender/export_take.py`, `with open` plus a `write_json` helper, and dropped the unused `colour_view`. Not run: Blender is not installed.
+- CI tolerance (user decision, replaces the M0 absolute 1e-9): with `CI=true`, numeric columns pass `np.testing.assert_allclose(rtol=1e-9, atol=1e-12)`. Locally the comparison stays byte-exact. Applies to `tests/regression/test_regression.py` and `tests/core/robust/test_robust_estimate.py` (`CI_RTOL`, `CI_ATOL`). The 1e-12 floor closes the M0 gap for values near zero.
+- Logging (CA-10): `sim/standin.py` and `sim/tattoo_layout.py` use `logging.getLogger(__name__)`. The three scripts that call them (`make_standin_npz.py`, `make_rendered_trial.py`, `make_skel6dof_trials.py`) set `logging.basicConfig(level=INFO, format='%(message)s')`, so their output is unchanged. New guards: `test_architecture.py::test_no_print_in_library_modules` (AST, bare `print` calls, `cli.py` left out) and `sim/test_standin.py::test_written_file_is_logged_not_printed`.
+- Shared builders (CA-09): new `sim/multi_pose_study.py` holds `CALIBRATION_NPZ`, `EVALUATION_NPZ`, `BANDWIDTHS`, `DOF_SCALES`, `build_variants`, `variant_name`, `build_trials` and `check_same_tattoos`. The `sim` layer is allowed core, data, sim and paths, which is everything these need, so no new layer. Library code now raises `ValueError` where the script raised `SystemExit`, and both scripts turn it back into `SystemExit(message)`. `compare_multi_pose.py` and `make_multi_pose_viewer.py` import the module, so no script imports a script any more. `build_trials` also rejects two trials with the same name, so `make_multi_pose_viewer.py` can pair names with paths safely. Tests: `tests/sim/test_multi_pose_study.py` (6 tests, stand-in npz files, synthetic).
+- `pipeline.write` (CA-13): `run.json` gets `config_hash` (sha1 of `json.dumps(asdict(config), sort_keys=True, separators=(',', ':'))`, public `pipeline.config_hash`) and `git_dirty` (`git status --porcelain` non-empty, untracked files count, None outside git). Tests in `tests/test_pipeline.py` (3 new, the git one skips without a `git` binary).
+
+Plan vs code (trusted the code, smallest change):
+- `marker_tracking/run.py`, `camera_to_world.py` and `check_take.py` print only inside `main()` of their `python -m` entry points: CLI output, the same case as `cli.py`. They keep their prints. No library function in marker_tracking prints. `blender/export_take.py` (Blender entry script) and `examples/make_example.py` (script) also keep theirs.
+- Nothing in the package changed numerically. `make regression` is byte-exact.
+
+Commands and results:
+- `make check-fast` (final, after the review fixes): exit 0. `ruff check .` "All checks passed!", `ruff format --check .` "172 files already formatted". calibrated_kabsch 537 passed, 5 skipped (30.58 s pytest, 31.4 s wall for the whole target). marker_tracking 154 passed. 537 = the 449 from M0, plus 77 print-guard cases (every module but `cli.py`), 1 layer case for the new module, and 10 new tests. The same 5 skips as the baseline. The acceptance text says "same pass count as the baseline": all 449 baseline tests pass, and the rest are new.
+- `make check` (before the review fixes): 537 passed, 5 skipped (30.00 s), 154 passed.
+- `make regression`: 4 passed. `CI=true make regression`: 4 passed. `CI=true .venv/bin/python -m pytest -q calibrated_kabsch/tests/core/robust/test_robust_estimate.py`: 20 passed.
+- Mutation check of the new CI tolerance: backed up `data/exam/oracle/estimates.csv`, added 1e-7 to `flexion_deg` at row 50 (96.3065273151442), ran `CI=true .venv/bin/python -m pytest -q calibrated_kabsch/tests/regression`. Result: "1 failed, 3 passed", with "Max relative difference: 1.0383513e-09". Restored the file, `git diff --quiet` clean. The CI mode catches this change only just: a relative change below 1e-9 passes there. The M0 Linux difference (-1.417e-14 vs -7.70e-15) passes `assert_allclose(rtol=1e-9, atol=1e-12)` (checked with numpy).
+- Smoke: `.venv/bin/python calibrated_kabsch/scripts/make_standin_npz.py --out <scratchpad>/standin_check.npz` logs "Wrote ...: 3906 skin verts, 790 bone verts, 46 poses (STAND-IN, not SKEL)". `compare_multi_pose.py --help` and `make_multi_pose_viewer.py --help` run. The full scripts need SKEL exports in `output/skel6dof/`, which do not exist here: not run.
+
+Review: the project `reviewer` agent (`.claude/agents/reviewer.md`, now loaded) found the acceptance criteria met and nothing blocking. It ran `make check-fast` (537 passed, 5 skipped, 36.95 s) and `make regression` (4 passed). It reported 11 minor findings:
+- Fixed:
+  - Duplicate trial names in `build_trials` now raise, with a test.
+  - Weak `git_dirty` assert in `test_pipeline.py`, and a `git` skip guard on the git test.
+  - The print guard no longer counts `cli.py` as a pass, and its docstring states the scope.
+  - `build_trials` return type is `dict[str, Trial]`.
+  - The module docstring says the npz paths are script defaults.
+  - Docstring and hints on `to_crop`.
+  - Both `MultiPoseConfig` paths stay in `extend-immutable-calls`: removing either one brings back a B008 finding (`calibrate.py` imports from `.config`, the test data from the package). A comment now says so.
+- Not changed:
+  - Variant names hardcoded in the test: they are the scripts' presentation lists, and the viewers move to `knee_viz` in M2/M3.
+  - `git_dirty` counting untracked files: deliberate, because an untracked module can change results; the docstring says so.
+  - The `export_take.py` and CI-tolerance notes are already open issues.
+
+Open issues:
+- CI must confirm the new tolerance on Linux (only the frame-0 difference from M0 is known).
+- `export_take.py` changes are untested until Blender is installed.
 
 ### M0 Bootstrap (2026-12-16)
 
@@ -111,4 +163,4 @@ Open issues (for M1 unless noted):
 - Remove the M0 `extend-ignore` list and fix the 124 findings. Set ruff `src` first.
 - `calibrated_kabsch/calibrated_kabsch.egg-info/` is still tracked (CA-02), and `pip install -e` rewrites `SOURCES.txt`. Until M1 runs `git rm --cached`, restore it with `git checkout -- calibrated_kabsch/calibrated_kabsch.egg-info` before committing.
 - `sim/standin.make_standin_npz` prints "Wrote ..." on every call (seen in `make regression-record`), part of CA-10.
-- Blender path: waiting on the user.
+- Blender path: not installed (user, 2026-12-16). Render chain skipped.

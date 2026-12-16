@@ -7,6 +7,7 @@ and results are labelled TRACKING-ONLY) or 'landmarks' (pointer touches on the b
 The estimator only calls reference(). A calibration whose B0 depends on the knee pose (multi_pose/) sets
 depends_on_pose and answers reference(seg, knee_pose); this one gives the same B0 for every pose.
 """
+
 from __future__ import annotations
 
 import json
@@ -75,11 +76,16 @@ def load(path: str | Path) -> Calibration:
     """Read a single-pose calibration written by save(). Multi-pose files: multi_pose.load_multi_pose."""
     data = json.loads(Path(path).read_text())
     if 'multi_pose' in data:
-        raise ValueError(f'{path} is a multi-pose calibration; read it with core.calibration.multi_pose.load_multi_pose.')
+        raise ValueError(
+            f'{path} is a multi-pose calibration; read it with core.calibration.multi_pose.load_multi_pose.'
+        )
     if data.get('frame_source') not in FRAME_SOURCES:
         raise ValueError(f"calibration needs frame_source in {FRAME_SOURCES}, got {data.get('frame_source')!r}")
     return Calibration(
         P0={seg: {int(mid): np.array(p) for mid, p in pts.items()} for seg, pts in data['P0'].items()},
         B0={seg: np.array(B) for seg, B in data['B0'].items()},
-        frame_source=data['frame_source'], side=data['side'], calib_frame=int(data['calib_frame']),
-        method=data.get('method', 'oracle'))
+        frame_source=data['frame_source'],
+        side=data['side'],
+        calib_frame=int(data['calib_frame']),
+        method=data.get('method', 'oracle'),
+    )

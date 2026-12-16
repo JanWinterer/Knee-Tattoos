@@ -7,6 +7,7 @@ missing marker is simply absent.
 
 segment_map.csv has the columns marker_id, segment (FEMUR, TIBIA or IGNORE) and admissible (1 or 0).
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -14,8 +15,20 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-CAMERA_COLUMNS = ['frame', 'time_s', 'marker_id', 'detected', 'valid', 'u_px', 'v_px',
-                  'x_cam_m', 'y_cam_m', 'z_cam_m', 'dist_m', 'n_depth_px']
+CAMERA_COLUMNS = [
+    'frame',
+    'time_s',
+    'marker_id',
+    'detected',
+    'valid',
+    'u_px',
+    'v_px',
+    'x_cam_m',
+    'y_cam_m',
+    'z_cam_m',
+    'dist_m',
+    'n_depth_px',
+]
 XYZ_FORMATS = (('x_cam_m', 'y_cam_m', 'z_cam_m'), ('x_m', 'y_m', 'z_m'))
 
 
@@ -40,7 +53,7 @@ def read_markers(path: str | Path) -> dict[int, dict[int, np.ndarray]]:
     xyz = df[list(cols)].to_numpy(dtype=float)
     # every frame gets an entry, also frames where nothing was detected
     out: dict[int, dict[int, np.ndarray]] = {int(f): {} for f in pd.read_csv(path, usecols=['frame'])['frame'].unique()}
-    for f, mid, p in zip(df['frame'].to_numpy(), df['marker_id'].to_numpy(), xyz):
+    for f, mid, p in zip(df['frame'].to_numpy(), df['marker_id'].to_numpy(), xyz, strict=True):
         out[int(f)][int(mid)] = p
     return out
 
@@ -48,11 +61,16 @@ def read_markers(path: str | Path) -> dict[int, dict[int, np.ndarray]]:
 def read_times(path: str | Path) -> dict[int, float]:
     """frame -> time_s (from every row, valid or not)."""
     df = pd.read_csv(path, usecols=['frame', 'time_s']).drop_duplicates('frame')
-    return dict(zip(df['frame'].astype(int), df['time_s'].astype(float)))
+    return dict(zip(df['frame'].astype(int), df['time_s'].astype(float), strict=True))
 
 
-def write_markers(path: str | Path, points: dict[int, dict[int, np.ndarray]], fps: float,
-                  times: dict[int, float] | None = None, decimals: int = 6) -> None:
+def write_markers(
+    path: str | Path,
+    points: dict[int, dict[int, np.ndarray]],
+    fps: float,
+    times: dict[int, float] | None = None,
+    decimals: int = 6,
+) -> None:
     """Write {frame: {id: xyz}} in the markers_camera.csv layout, one row per frame and marker id.
 
     A marker missing in a frame gets the tracker's 'not detected' row (zeros, valid = 0). Trials are saved
@@ -65,8 +83,22 @@ def write_markers(path: str | Path, points: dict[int, dict[int, np.ndarray]], fp
             p = points[f].get(mid)
             ok = p is not None and np.all(np.isfinite(p))
             x, y, z = (float(c) for c in p) if ok else (0.0, 0.0, 0.0)
-            rows.append([f, times[f] if times else f / fps, mid, int(ok), int(ok), 0.0, 0.0, x, y, z,
-                         float(np.sqrt(x * x + y * y + z * z)), 0])
+            rows.append(
+                [
+                    f,
+                    times[f] if times else f / fps,
+                    mid,
+                    int(ok),
+                    int(ok),
+                    0.0,
+                    0.0,
+                    x,
+                    y,
+                    z,
+                    float(np.sqrt(x * x + y * y + z * z)),
+                    0,
+                ]
+            )
     df = pd.DataFrame(rows, columns=CAMERA_COLUMNS)
     df.to_csv(path, index=False, float_format=f'%.{decimals}f')
 
@@ -74,8 +106,10 @@ def write_markers(path: str | Path, points: dict[int, dict[int, np.ndarray]], fp
 def read_segment_map(path: str | Path) -> dict[int, tuple[str, bool]]:
     """segment_map.csv -> {marker_id: (segment, admissible)}."""
     df = pd.read_csv(path)
-    return {int(m): (str(s).upper(), bool(int(a))) for m, s, a in
-            zip(df['marker_id'], df['segment'], df['admissible'])}
+    return {
+        int(m): (str(s).upper(), bool(int(a)))
+        for m, s, a in zip(df['marker_id'], df['segment'], df['admissible'], strict=True)
+    }
 
 
 def write_segment_map(path: str | Path, mapping: dict[int, tuple[str, bool]]) -> None:

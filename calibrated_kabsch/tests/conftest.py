@@ -2,6 +2,7 @@
 
 skel_npz_path skips the test when no SKEL export exists in output/.
 """
+
 import numpy as np
 import pytest
 

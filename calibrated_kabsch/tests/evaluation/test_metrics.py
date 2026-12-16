@@ -1,4 +1,5 @@
 """Error split (evaluation/metrics.py)."""
+
 import numpy as np
 
 from calibrated_kabsch.core import knee_angles as jcs

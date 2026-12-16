@@ -13,6 +13,7 @@ off (is_plain_kabsch) the estimator runs the plain Kabsch code path unchanged.
 Every default number here (factors, scale floor, iteration limit, convergence tolerances) is an untuned
 starting value, not an optimum. Changing one method's switch never changes the other methods' settings.
 """
+
 from __future__ import annotations
 
 import json
@@ -35,6 +36,7 @@ class RobustSteps:
     reweighting: steps with weights(scaled_residuals) -> (n,) in [0, 1], run in every loop iteration; their
         weights are multiplied.
     """
+
     before_fit: tuple = ()
     reweighting: tuple = ()
 
@@ -59,6 +61,7 @@ class RobustConfig:
     convergence_rotation_deg, convergence_translation_mm: the loop stops when the pose changes less than
         both of these between two iterations.
     """
+
     use_distance_pregate: bool = False
     pregate_factor: float = DistancePregate.factor
     use_residual_gate: bool = False
@@ -75,14 +78,15 @@ class RobustConfig:
             if not isinstance(getattr(self, name), bool):
                 raise ValueError(f'{name} must be true or false, got {getattr(self, name)!r}.')
         if self.weight_function not in WEIGHT_STEPS:
-            raise ValueError(f'weight_function must be one of {sorted(WEIGHT_STEPS)}, '
-                             f'got {self.weight_function!r}.')
+            raise ValueError(f'weight_function must be one of {sorted(WEIGHT_STEPS)}, got {self.weight_function!r}.')
         for name in ('pregate_factor', 'residual_gate_factor', 'scale_floor_mm'):
             if not _is_number(getattr(self, name)) or getattr(self, name) <= 0:
                 raise ValueError(f'{name} must be a number above 0, got {getattr(self, name)!r}.')
         if self.tuning_constant is not None and (not _is_number(self.tuning_constant) or self.tuning_constant <= 0):
-            raise ValueError(f'tuning_constant must be a number above 0, or null for the standard constant, '
-                             f'got {self.tuning_constant!r}.')
+            raise ValueError(
+                f'tuning_constant must be a number above 0, or null for the standard constant, '
+                f'got {self.tuning_constant!r}.'
+            )
         if isinstance(self.max_iterations, bool) or not isinstance(self.max_iterations, int) or self.max_iterations < 1:
             raise ValueError(f'max_iterations must be a whole number of at least 1, got {self.max_iterations!r}.')
         for name in ('convergence_rotation_deg', 'convergence_translation_mm'):
@@ -134,8 +138,9 @@ class RobustConfig:
         settings = {key: value for key, value in values.items() if not key.startswith('_')}
         unknown = sorted(set(settings) - known)
         if unknown:
-            raise ValueError(f'Unknown robust fit settings {unknown}. Allowed: {sorted(known)} '
-                             '(keys starting with _ are comments).')
+            raise ValueError(
+                f'Unknown robust fit settings {unknown}. Allowed: {sorted(known)} (keys starting with _ are comments).'
+            )
         return cls(**settings)
 
     def to_json(self, path: str | Path) -> Path:

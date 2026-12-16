@@ -11,7 +11,9 @@ Needs Blender ($BLENDER or ~/Applications/Blender.app) and OpenCV. Steps:
     5. data/rendered.py builds the Trial, which is then run
 To re-run only the estimator: python -m calibrated_kabsch run --trial <name>
 """
+
 import argparse
+import logging
 import os
 import subprocess
 import sys
@@ -37,21 +39,56 @@ def main() -> None:
     ap.add_argument('--n-per-segment', type=int, default=8)
     ap.add_argument('--blender', default=os.environ.get('BLENDER', str(DEFAULT_BLENDER)))
     a = ap.parse_args()
+    logging.basicConfig(level=logging.INFO, format='%(message)s')  # library progress messages
     npz = Path(a.npz).resolve()
     if not npz.exists():
-        raise SystemExit(f'{a.npz} not found. For SKEL: put skel_male.pkl / skel_female.pkl in models/skel/ and run '
-                         'run_knee_bend.py first. For the stand-in: calibrated_kabsch/scripts/make_standin_npz.py')
+        raise SystemExit(
+            f'{a.npz} not found. For SKEL: put skel_male.pkl / skel_female.pkl in models/skel/ and run '
+            'run_knee_bend.py first. For the stand-in: calibrated_kabsch/scripts/make_standin_npz.py'
+        )
     stem = npz.stem.removeprefix('knee_bend_anim_')
     name = a.name or (f'skel_{stem}' if not stem.startswith('standin') else stem)
     folder = paths.TRIALS / name
 
     tattoo_layout.prepare(npz, folder, n_per_segment=a.n_per_segment)
-    sh([a.blender, '-b', '--python', paths.REPO / 'scripts/blender_import_knee.py', '--', npz,
-        folder / 'scene.blend', '--force'])
-    sh([a.blender, '-b', folder / 'scene.blend', '--python', paths.REPO / 'marker_tracking/blender/export_take.py',
-        '--', '--spec', folder / rendered.SPEC_FILE, '--out', folder / rendered.RENDER_DIR])
-    sh([sys.executable, '-m', 'marker_tracking.run', '--take', folder / rendered.RENDER_DIR,
-        '--out', folder / rendered.TRACKED_DIR], cwd=paths.REPO / 'marker_tracking')
+    sh(
+        [
+            a.blender,
+            '-b',
+            '--python',
+            paths.REPO / 'scripts/blender_import_knee.py',
+            '--',
+            npz,
+            folder / 'scene.blend',
+            '--force',
+        ]
+    )
+    sh(
+        [
+            a.blender,
+            '-b',
+            folder / 'scene.blend',
+            '--python',
+            paths.REPO / 'marker_tracking/blender/export_take.py',
+            '--',
+            '--spec',
+            folder / rendered.SPEC_FILE,
+            '--out',
+            folder / rendered.RENDER_DIR,
+        ]
+    )
+    sh(
+        [
+            sys.executable,
+            '-m',
+            'marker_tracking.run',
+            '--take',
+            folder / rendered.RENDER_DIR,
+            '--out',
+            folder / rendered.TRACKED_DIR,
+        ],
+        cwd=paths.REPO / 'marker_tracking',
+    )
     trial = rendered.build_trial(folder)
     run_trial(trial, folder)
 

@@ -4,6 +4,7 @@ Ignores varus, internal/external rotation and all translations: two poses at the
 distance 0 even when one of them is under a rotation stress. That fits a skin artefact that follows
 flexion (and joint angles linked to it) but not the stress.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -16,6 +17,7 @@ from calibrated_kabsch.core import knee_angles
 @dataclass(frozen=True)
 class FlexionDistance:
     """side: 'right' or 'left', for the Grood-Suntay signs."""
+
     side: str
     name: str = 'flexion'
     units: str = 'deg'

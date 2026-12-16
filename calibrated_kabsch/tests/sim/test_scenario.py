@@ -1,6 +1,7 @@
 """Demo scenario tests: without skin drift the estimate is exact, the foot stays on the table during the
 heel slide, and every frame has enough visible tattoos.
 """
+
 import numpy as np
 
 from calibrated_kabsch.core import calibration as calibrate

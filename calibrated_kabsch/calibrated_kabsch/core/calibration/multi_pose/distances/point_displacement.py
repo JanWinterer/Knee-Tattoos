@@ -14,6 +14,7 @@ The points are a setting. The configuration (../config.py) uses the shank tattoo
 expressed in the tibia frame: the distance then says how differently the shank tattoos sit relative to the
 femur in the two poses.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -26,6 +27,7 @@ from calibrated_kabsch.core.rigid_transforms import apply_T
 @dataclass(frozen=True)
 class PointDisplacementDistance:
     """points_m: (N, 3) points in the tibia frame, metres (N >= 1)."""
+
     points_m: np.ndarray = field(compare=False)
     name: str = 'point_displacement'
     units: str = 'mm'
@@ -37,8 +39,10 @@ class PointDisplacementDistance:
 
     def between(self, knee_pose: np.ndarray, calibration_knee_poses: np.ndarray) -> np.ndarray:
         """(K,) rms displacement in mm of the points between knee_pose (4, 4) and each of (K, 4, 4) poses."""
-        points_now = apply_T(knee_pose, self.points_m)                                     # (N, 3)
-        points_poses = np.einsum('kij,nj->kni', calibration_knee_poses[:, :3, :3], self.points_m) \
-            + calibration_knee_poses[:, None, :3, 3]                                        # (K, N, 3)
-        squared_m2 = np.sum((points_poses - points_now) ** 2, axis=2)                      # (K, N)
+        points_now = apply_T(knee_pose, self.points_m)  # (N, 3)
+        points_poses = (
+            np.einsum('kij,nj->kni', calibration_knee_poses[:, :3, :3], self.points_m)
+            + calibration_knee_poses[:, None, :3, 3]
+        )  # (K, N, 3)
+        squared_m2 = np.sum((points_poses - points_now) ** 2, axis=2)  # (K, N)
         return np.sqrt(squared_m2.mean(axis=1)) * 1000.0

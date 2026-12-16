@@ -1,6 +1,7 @@
 """The 6-DOF augmentation (sim/skel6dof.py) on the stand-in: identity, exact truth, pose 0, rigid bones,
 untouched thigh, the clean estimator and no cross-talk.
 """
+
 import numpy as np
 import pytest
 
@@ -113,10 +114,18 @@ def rigid_skin_trial(npz: dict, side: str, min_weight: float = 0.999, n_per_segm
             for frame in markers:
                 markers[frame][first_id + k] = npz['skin_verts'][frame, vertex]
     T_world_femur, T_world_tibia = true_bone_frames(npz, side)
-    truth = Truth(T_FT=inv_T(T_world_femur) @ T_world_tibia, B_F=T_world_femur, B_T=T_world_tibia,
-                  knee_deg=npz['knee_deg'])
-    return Trial(name='rigid_skin', markers=markers, segment_map=segment_map, side=side, fps=10.0,
-                 source='STAND-IN mesh (not SKEL), 6-DOF', truth=truth)
+    truth = Truth(
+        T_FT=inv_T(T_world_femur) @ T_world_tibia, B_F=T_world_femur, B_T=T_world_tibia, knee_deg=npz['knee_deg']
+    )
+    return Trial(
+        name='rigid_skin',
+        markers=markers,
+        segment_map=segment_map,
+        side=side,
+        fps=10.0,
+        source='STAND-IN mesh (not SKEL), 6-DOF',
+        truth=truth,
+    )
 
 
 @pytest.mark.parametrize('side', ['right', 'left'])

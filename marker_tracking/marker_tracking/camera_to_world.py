@@ -5,6 +5,7 @@
 
 Without --world the global frame is the camera frame (identity).
 """
+
 import argparse
 
 from marker_tracking import frame, table

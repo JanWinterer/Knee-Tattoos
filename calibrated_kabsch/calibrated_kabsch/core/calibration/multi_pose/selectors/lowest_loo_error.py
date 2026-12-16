@@ -6,6 +6,7 @@ has a score (for example only 2 calibration poses with held_out='inner'), fallba
 
 With 3 or 4 calibration poses the score rests on 1 or 2 held-out poses, so a mode can win by luck.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -18,6 +19,7 @@ METRICS = ('translation_mm', 'rotation_deg')
 @dataclass(frozen=True)
 class LowestLooErrorSelector:
     """candidates: mode names to choose from. metric: one of METRICS. fallback_mode: used without scores."""
+
     candidates: tuple = ('avg', 'nearest', 'weighted', 'interp')
     metric: str = 'translation_mm'
     fallback_mode: str = 'avg'

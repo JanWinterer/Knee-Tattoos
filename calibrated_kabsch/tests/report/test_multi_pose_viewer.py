@@ -1,5 +1,6 @@
 """Multi-pose viewer data (report/multi_pose_viewer.py) on a stand-in leg with the calibration holds and the
 default STA field: the page's numbers agree with the runs, and the file is written."""
+
 import base64
 import dataclasses
 
@@ -18,8 +19,11 @@ from calibrated_kabsch.sim.motion_presets import calibration_hold_frames, calibr
 from calibrated_kabsch.sim.skel6dof import augment_to_6dof, save_npz
 from calibrated_kabsch.sim.standin import make_standin_npz
 
-VARIANTS = {'reference(pose 0)': MultiPoseConfig(mode='reference'), 'nearest(flexion)': MultiPoseConfig(mode='nearest'),
-            'interp(flexion)': MultiPoseConfig(mode='interp')}
+VARIANTS = {
+    'reference(pose 0)': MultiPoseConfig(mode='reference'),
+    'nearest(flexion)': MultiPoseConfig(mode='nearest'),
+    'interp(flexion)': MultiPoseConfig(mode='interp'),
+}
 
 
 def decode(text: str, shape: tuple) -> np.ndarray:
@@ -37,8 +41,10 @@ def built(tmp_path_factory):
     npz_path = save_npz(data, folder / 'skel6dof_calibration_holds_standin_right_seed0.npz')
     groups = calibration_hold_frames()
     trial = dataclasses.replace(dense_trial(npz_path, n_per_segment=6), calib_poses=groups, calib_frames=groups[0])
-    results = {name: pipeline.run(trial, pipeline.RunConfig(calibration='multi_pose_oracle', multi_pose=config))
-               for name, config in VARIANTS.items()}
+    results = {
+        name: pipeline.run(trial, pipeline.RunConfig(calibration='multi_pose_oracle', multi_pose=config))
+        for name, config in VARIANTS.items()
+    }
     evaluation = EvaluationTrial('holds', 'Holds', 'circular', io.load_npz(npz_path), trial, results, [])
     payload = build_payload([evaluation], VARIANTS, list(VARIANTS), 'label', ['note'])
     return payload, trial, results, groups, folder

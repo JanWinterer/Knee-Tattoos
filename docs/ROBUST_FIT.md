@@ -92,9 +92,9 @@ from calibrated_kabsch.core.robust import RobustConfig
 from calibrated_kabsch.core.robust.presets import PRESETS
 
 config = EstimatorConfig(robust=RobustConfig(use_distance_pregate=True, weight_function='huber'))
-config = EstimatorConfig(robust=PRESETS['full_tukey'])          # or a named preset
-robust = RobustConfig.from_json('my_robust.json')               # or a file (any subset of the fields)
-PRESETS['gates_only'].to_json('my_robust.json')                 # save settings
+config = EstimatorConfig(robust=PRESETS['full_tukey'])  # or a named preset
+robust = RobustConfig.from_json('my_robust.json')  # or a file (any subset of the fields)
+PRESETS['gates_only'].to_json('my_robust.json')  # save settings
 ```
 
 For one segment: `robust_fit(source_points, target_points, marker_ids, config)` returns the transform and

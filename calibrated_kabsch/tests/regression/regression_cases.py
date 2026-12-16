@@ -22,6 +22,8 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pandas as pd
+
+from calibrated_kabsch import pipeline
 from calibrated_kabsch.core.calibration.multi_pose import MultiPoseConfig
 from calibrated_kabsch.data import io
 from calibrated_kabsch.data.skel import dense_trial
@@ -29,8 +31,6 @@ from calibrated_kabsch.paths import REPO
 from calibrated_kabsch.sim import motion_presets, sta_field
 from calibrated_kabsch.sim.skel6dof import augment_to_6dof, save_npz
 from calibrated_kabsch.sim.standin import make_standin_npz
-
-from calibrated_kabsch import pipeline
 
 DATA = Path(__file__).resolve().parent / 'data'
 SIDE = 'right'

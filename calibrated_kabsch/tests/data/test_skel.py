@@ -1,6 +1,7 @@
 """SKEL tests: flexion from the true frames matches knee_deg, the frames are proper rotations, and a dense
 trial runs. Skipped when no SKEL export exists.
 """
+
 import numpy as np
 
 from calibrated_kabsch.core import knee_angles as jcs
@@ -29,6 +30,7 @@ def test_dense_trial_runs_on_skel(skel_npz_path):
     """Full chain on one SKEL npz: one row per pose, status OK. No accuracy assertion (SKEL skin deforms)."""
     from calibrated_kabsch import pipeline
     from calibrated_kabsch.data.skel import dense_trial
+
     trial = dense_trial(skel_npz_path)
     result = pipeline.run(trial)
     assert len(result.estimates) == len(io.load_npz(skel_npz_path)['knee_deg'])

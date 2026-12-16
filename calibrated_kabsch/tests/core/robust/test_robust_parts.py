@@ -1,7 +1,9 @@
 """The building blocks of the robust fit on their own: scale (test 5), weight steps (test 4), the distance
 pre-gate (test 3b), the residual gate, and which steps a RobustConfig includes."""
+
 import numpy as np
 import pytest
+from robust_test_data import make_cluster, moved_cluster, some_motion
 
 from calibrated_kabsch.core.rigid_transforms import kabsch
 from calibrated_kabsch.core.robust import RobustConfig
@@ -12,10 +14,8 @@ from calibrated_kabsch.core.robust.steps.distance_pregate import median_distance
 from calibrated_kabsch.core.robust.steps.huber import HUBER_CONSTANT, huber_weights
 from calibrated_kabsch.core.robust.steps.tukey import TUKEY_CONSTANT, tukey_weights
 
-from robust_test_data import make_cluster, moved_cluster, some_motion
-
-
 # --- test 5: scale -------------------------------------------------------------------------------------------
+
 
 def test_scale_matches_hand_computation():
     values_mm = np.array([1.0, 3.0, 2.0, 10.0, 4.0])
@@ -86,6 +86,7 @@ def test_custom_tuning_constant():
 
 # --- test 3b: distance pre-gate ------------------------------------------------------------------------------
 
+
 def test_pairwise_distances():
     points = np.array([[0.0, 0.0, 0.0], [3.0, 4.0, 0.0], [0.0, 0.0, 1.0]])
     distances = pairwise_distances_m(points)
@@ -111,10 +112,12 @@ def test_pregate_barely_sees_a_shift_across_the_cluster():
     only a little (second order), so the pre-gate sees much less than the shift. Records, does not tune."""
     cluster = make_cluster(8)
     motion = some_motion()
-    along_mm = median_distance_changes_mm(cluster, moved_cluster(
-        cluster, motion, displaced={5: motion[:3, :3] @ np.array([0.0, 0.0, 0.015])}))[5]
-    across_mm = median_distance_changes_mm(cluster, moved_cluster(
-        cluster, motion, displaced={5: motion[:3, :3] @ np.array([-0.0063, 0.0136, 0.0])}))[5]  # 15 mm, roughly outward from the skin
+    along_mm = median_distance_changes_mm(
+        cluster, moved_cluster(cluster, motion, displaced={5: motion[:3, :3] @ np.array([0.0, 0.0, 0.015])})
+    )[5]
+    across_mm = median_distance_changes_mm(
+        cluster, moved_cluster(cluster, motion, displaced={5: motion[:3, :3] @ np.array([-0.0063, 0.0136, 0.0])})
+    )[5]  # 15 mm, roughly outward from the skin
     assert across_mm < along_mm
 
 
@@ -147,6 +150,7 @@ def test_pregate_with_fewer_than_two_tattoos_keeps_all():
 
 # --- residual gate -------------------------------------------------------------------------------------------
 
+
 def test_residual_norms_and_gate():
     cluster = make_cluster(8)
     current = moved_cluster(cluster, some_motion(), displaced={2: np.array([0.0, 0.0, 0.01])})
@@ -160,10 +164,18 @@ def test_residual_norms_and_gate():
 
 # --- which steps a configuration includes ----------------------------------------------------------------------
 
+
 def test_steps_follow_the_switches_and_carry_the_settings():
     assert RobustConfig().steps().names == ()
-    steps = RobustConfig(use_distance_pregate=True, pregate_factor=2.5, scale_floor_mm=1.0, use_residual_gate=True,
-                         residual_gate_factor=4.0, weight_function='tukey', tuning_constant=3.0).steps()
+    steps = RobustConfig(
+        use_distance_pregate=True,
+        pregate_factor=2.5,
+        scale_floor_mm=1.0,
+        use_residual_gate=True,
+        residual_gate_factor=4.0,
+        weight_function='tukey',
+        tuning_constant=3.0,
+    ).steps()
     assert steps.before_fit == (DistancePregate(factor=2.5, scale_floor_mm=1.0),)
     assert steps.reweighting == (ResidualGate(factor=4.0), TukeyWeights(tuning_constant=3.0))
     assert RobustConfig(weight_function='huber').steps().reweighting == (HuberWeights(),)
