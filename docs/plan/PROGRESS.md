@@ -119,6 +119,8 @@ Review: the project `reviewer` agent ran `make check-fast` (exit 0) and `make re
   5. Docstring note on the viewer: covered by fix 1.
   7. The `make run` comment already says "default settings".
 
+CI: run on `80dd18d` (`gh run view 49897239398`): success. `ruff check .` "All checks passed!", `ruff format --check .` "183 files already formatted", calibrated_kabsch 614 passed, 5 skipped (68.32 s on the runner), marker_tracking 154 passed, viz 34 passed (25.59 s), `pip install -e viz` included.
+
 Open issues:
 - Rendered trials: between M2 and M3 only `make_rendered_trial.py` writes `viewer.html`. `python -m calibrated_kabsch run` plus `knee_viz report` gives the figures without the viewer and logs a warning. M3 moves the skel viewer to `knee_viz/viewers/` and has it read `bone_frames.npz`.
 - The rendered branch of `write_report` (`detection.png`, `frames.png`) was not run end to end: Blender is not installed.
