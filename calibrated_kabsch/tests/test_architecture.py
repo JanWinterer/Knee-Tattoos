@@ -14,7 +14,6 @@ ALLOWED = {
     'data': {'core', 'data', 'paths'},
     'sim': {'core', 'data', 'sim', 'paths'},
     'evaluation': {'core', 'data', 'evaluation'},
-    'report': {'core', 'data', 'evaluation', 'report', 'paths'},
     'pipeline': {'core', 'data', 'evaluation', 'paths'},
     'paths': set(),
     'cli': {'core', 'data', 'evaluation', 'pipeline', 'paths'},  # numbers only: figures are in viz/knee_viz

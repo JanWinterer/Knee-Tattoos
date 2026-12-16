@@ -11,7 +11,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M1 Lint and hygiene | DONE | see `git log --grep '^M1'` | 2026-12-16 |
 | M1b Separate-branch policy | DONE | see `git log --grep '^M1b'` | 2026-12-16 |
 | M2 viz package skeleton | DONE | see `git log --grep '^M2'` | 2026-12-16 |
-| M3 Viewers, diagnostics, offline assets | TODO | | |
+| M3 Viewers, diagnostics, offline assets | DONE (human Wi-Fi-off check open) | see `git log --grep '^M3'` | 2026-12-16 |
 | M4 Dataset shards | TODO | | |
 | M5 Body population | TODO | | |
 | M6 Artefact families | TODO | | |
@@ -43,6 +43,130 @@ Recorded on the Mac (Python 3.12.16, `.venv/bin/python --version`) at `a32a3b8`,
 Newest entry on top. Per milestone: plan, what changed (files), commands run with results, open issues, next step.
 
 Phase tags: `phase-0-done` on `8b89a8d` (M1).
+
+### M3 Viewers, diagnostics, offline assets (2026-12-16)
+
+Plan:
+1. `.claude/settings.json` denies `gh pr create*`. Golden payloads first: `viz/tests/viewers/golden_inputs.py` builds small stand-in inputs (trial folders saved and read back, run folders). The unchanged `ck/report` builders record a digest of each of the four payloads into `viz/tests/viewers/golden/` before any viewer code moves.
+2. `ck/evaluation/diagnostics.py` holds the viewer math: Q, P0, the fitted motion M, X = B @ inv(B0_used), skin motion against the frame where P0 was taken, fit residuals, robust weights and reasons, pose spread. `pipeline.write` writes `diagnostics.npz`; `data/run_folder.read_diagnostics` reads it.
+3. `git mv` the viewers and templates to `viz/knee_viz/viewers/` and `viz/knee_viz/templates/`. Viewers read run folders, the trial folder named in `run.json`, and `diagnostics.npz`. Scripts save trial and run folders, then call the viewers. `knee_viz report` writes the skel viewer for rendered runs.
+4. Vendor three.js 0.128.0 (with OrbitControls) and d3 7.9.0, each with its LICENSE, into `viz/knee_viz/static/vendor/`. Pages inline them; system fonts. `scripts/blender_import_knee.py` to `viz/blender/`. `ck/report/` is gone; tests and layer tables follow.
+5. Acceptance: golden tests, `make check-fast`, `make regression`. Then the Phase 1 review (`/code-review`, `/simplify` on `a32a3b8..HEAD`), fixes, `make check`, `make regression`, tag `phase-1-done`.
+
+What changed:
+- `.claude/settings.json` denies `Bash(gh pr create*)`, next to `gh pr merge*`.
+- Golden payloads, recorded before any viewer code moved:
+  - `viz/tests/viewers/golden_inputs.py` builds small stand-in inputs for the four viewers.
+    - demo: `scenario.simulate(fps=10, seed=0)`.
+    - skel: a 16-frame knee bend with a fake render folder. Tracked points are centres plus N(0, 0.5 mm) with about 10 % dropped, seed 0.
+    - robust: `random_motion(seed=0, n_frames=30)` with STA, three scenarios, four presets.
+    - multi_pose: holds at 4 fps, a noisy copy of them, four variants.
+    - Trials are saved and read back. The run folders are written by `pipeline.write`.
+  - `golden/{demo,skel,robust,multi_pose}.json` store the sha256 of the exact payload text and a digest tree. Long strings and long lists become `{sha256, size}`, and everything else stays as values.
+  - `test_golden.py` compares exactly and names the first key that differs. With `CI=true`, numbers compare at rtol 1e-9 and hashed leaves by size only, as in the regression test. So the exact guard is the local run.
+  - `record_golden.py` (`make golden-record`) re-records with the new viewers.
+- `ck/evaluation/diagnostics.py` (new) holds the viewer math. `compute(trial, calib, results)` returns:
+  - Per frame and tattoo: `Q`, `P0`, `residual_mm`, robust `weight` and `reason` (codes in `REASONS`), `pregate_change_mm`.
+  - Per segment: fitted motion `M_<seg>`, `B0_used_<seg> = inv(M) @ B`, `residual_rms_mm_<seg>`, `scale_mm_<seg>`.
+  - With truth: skin motion against the frame where P0 was taken, `GP0`, slide `X_<seg> = B @ inv(B0_used)`, `absorbed_rms_mm_<seg>`, `rot_err_deg`, `trans_err_mm`.
+  - Multi-pose: `pose_weights` and the pose spread.
+  - The `B0` of a multi-pose calibration is the average frame. The reference frame comes from `poses.reference_frames`, as in the old viewer.
+- `pipeline.write` also writes `diagnostics.npz`. `ck/data/run_folder.py` has `DIAGNOSTICS` and `read_diagnostics`. On a pre-M3 folder, `read_diagnostics` says to run the trial again. The existing run files are unchanged (`make regression`).
+- Viewers moved with `git mv` from `ck/report/*_viewer.py` to `viz/knee_viz/viewers/{skel,demo,robust,multi_pose}.py`. The templates moved to `viz/knee_viz/templates/`.
+  - New `viewers/page.py` writes the inline page, the web folder and the vendor copies. New `viewers/payload.py` holds the shared payload helpers.
+  - The viewers read the run folder, `diagnostics.npz` and the trial folder named in `run.json`.
+  - The milestone says "run folders and `diagnostics.npz` only". The viewers also read the trial folder: the trial name, truth, the `corrupted` extras and rendered frames. That is data, not computation. The robust viewer reads its presets from `run.json`.
+  - `skel.write_viewer(run_dir)` replaces the in-memory call. `knee_viz report` now writes `viewer.html` and `web/` for rendered runs, and the M2 warning is gone.
+- `ck/report/` no longer exists:
+  - `report/__init__.py` is removed.
+  - The `report` row is gone from `tests/test_architecture.py`.
+  - The `calibrated_kabsch.report` package data is gone from `calibrated_kabsch/pyproject.toml`.
+- Offline assets in `viz/knee_viz/static/vendor/`:
+  - three.js 0.128.0 (`three.min.js`, `OrbitControls.js`) and d3 7.9.0 (`d3.min.js`), each with its `LICENSE` (MIT, ISC).
+  - `README.md` gives the sources and the sha256s. The npm tarballs matched the registry's sha512 integrity. The files are byte-identical to the cdn.jsdelivr files the pages loaded before.
+  - Templates load `vendor/...`. `page.py` inlines the scripts into `viewer.html` and copies them into `web/vendor/`.
+  - The Google Fonts links are gone. The CSS already fell back to `system-ui`.
+  - `viz/pyproject.toml` package-data covers the templates and the vendor files. A built wheel contained them.
+- `scripts/blender_import_knee.py` moved to `viz/blender/`. `run_knee_bend.py`, `README.md` and the `export_take.py` docstring point to the new path.
+- Scripts:
+  - `make_rendered_trial.py` calls `write_report(out)`, which draws the figures and the viewer.
+  - `run_demo.py` uses `knee_viz.viewers.demo`.
+  - `make_robust_viewer.py` and `make_multi_pose_viewer.py` save trial folders and run folders under `output/<viewer>/`, then build the page from them. The runs still use the in-memory trials, so the numbers do not change.
+- Docs:
+  - `calibrated_kabsch/README.md`: layout and run folder.
+  - `docs/ROBUST_FIT.md` and `docs/MULTI_POSE_CALIBRATION.md`: offline pages, run folders, code paths.
+  - `CLAUDE.md` Commands has the golden line. The `Makefile` has `golden-record`.
+- Tests:
+  - `ckt/evaluation/test_diagnostics.py`: 10 tests.
+  - `viz/tests/viewers/`: `test_golden` 5, `test_page` 10, `test_multi_pose` 6 (moved from `ckt/report/`), `test_robust` 5, `test_skel` 3, `test_demo` 3.
+  - In `test_skel`, `knee_viz report` on a rendered run writes `dof.png`, `errors.png`, `detection.png`, `frames.png` and `viewer.html`.
+  - `viz/tests/test_architecture.py` covers the 7 new modules.
+
+Golden recording, before the move:
+- At `b8784c0`, the working tree differed from HEAD only in `.claude/settings.json`, `PROGRESS.md` and the new `viz/tests/viewers/` builders. A scratchpad script called the unmoved `ck/report` builders on the golden inputs.
+- Golden file / payload size: demo 8.2 kB / 0.24 MB, skel 16.1 kB / 1.37 MB, robust 67.2 kB / 4.14 MB, multi_pose 36.9 kB / 4.55 MB.
+- A second recording into another folder gave identical files.
+- After the move, all four goldens pass exactly (`pytest viz/tests/viewers/test_golden.py`: 5 passed).
+- One deliberate re-record: the skel page footer now names `knee_viz report (viz/knee_viz/viewers/skel.py)`. In the golden diff only `payload_sha256` and the `footer` digest changed.
+- Mutation check: `residual_mm` in `diagnostics.py` was scaled by 1000.0001. The robust golden failed at `payload.scenarios[0].runs.off.residual_mm`. The code was restored afterwards.
+
+Offline check, an automated stand-in for the human Wi-Fi-off check:
+- Headless Chrome with every host mapped to NOTFOUND and a dead proxy loaded five pages:
+  - `viewer.html` and `web/index.html` from `run_demo.py`.
+  - The skel and multi-pose pages from the golden inputs.
+  - The page from `make_robust_viewer.py` on the stand-in npz.
+- Each page built one WebGL canvas and its d3 SVGs (2, 2, 8, 5 and 6), with no console error.
+- Control: a page that loads three.js from cdn.jsdelivr, run with the same flags, had no canvas and logged "Uncaught ReferenceError: THREE is not defined".
+
+Scripts run (stand-in, synthetic, ASSUMED STA amplitudes, TRACKING-ONLY oracle calibration):
+- `run_demo.py`: "errors.png, dof.png, viewer.html, web/ (no real-camera section: run make_rigid_trial.py first)". The run folder has `diagnostics.npz` (1.0 MB, 360 frames).
+- `make_robust_viewer.py --npz output/skel6dof/skel6dof_exam_fixed_hip_standin_right_seed0.npz`:
+  - 160 frames OK for each of the 8 presets in each of the 5 scenarios.
+  - The page is 25.0 MB. The script took 27.8 s.
+  - `trials/gross/trial.json` holds 54 corrupted pairs.
+- `make_multi_pose_viewer.py` stopped: `output/skel6dof/skel6dof_calibration_holds_male_right_seed0.npz` is missing. It needs a SKEL export that this machine does not have, as before M3. The golden test and the offline check cover the multi-pose page.
+- `make_rendered_trial.py` needs Blender. The fake render folder in the tests covers its viewer chain.
+
+Commands and results (final code):
+- `make check-fast`: exit 0, 150 s wall.
+  - `ruff check .`: "All checks passed!". `ruff format --check .`: "197 files already formatted".
+  - calibrated_kabsch 607 passed, 5 skipped (99.15 s). marker_tracking 154 passed (1.32 s). viz 80 passed (46.54 s).
+- calibrated_kabsch has 607 tests, M2 had 614:
+  - +10 `test_diagnostics.py`, +3 architecture cases for `diagnostics.py`.
+  - -15 architecture cases for the five `report` modules, -5 moved multi-pose viewer tests.
+- viz has 80 tests, M2 had 34: +32 viewer tests, +14 architecture cases.
+- `make regression`: 4 passed (18.16 s).
+- Timing: a game and Steam ran on the Mac during these runs, each at 40 to 60 % CPU in `ps`. A/B under the same load, with the M2 code in a detached worktree at `b8784c0`:
+  - calibrated_kabsch fast suite: 102.20 s at M2, 104.63 s now.
+  - viz fast suite: 30.14 s (34 tests) at M2, 55.93 s (80 tests) now.
+  - `pytest viz/tests/viewers --durations=8`: robust golden 5.2 s, multi-pose golden 4.0 s, rendered-report test 3.5 s.
+  - M2 ran without load: 29.67 s and 8.13 s. CI is the unloaded reference.
+
+Review: the project `reviewer` agent found 1 blocking and 7 non-blocking issues.
+- Fixed:
+  1. Blocking: `calibrated_kabsch/pyproject.toml` still listed package data for `calibrated_kabsch.report`. Removed. A rebuilt wheel has 71 modules and no `report` or HTML file.
+  8. `diagnostics.NAN_T` is now read-only.
+- Recorded here instead of changed:
+  2. The golden CI mode is weaker. See above. `make check-fast` runs locally without `CI`.
+  3. The viewers also read the trial folder. See above.
+  4. The human Wi-Fi-off check. The headless check is above, and the human check is an open issue below.
+- Not changed:
+  5. `calibrated_kabsch.report` still appears in a test fixture and in a docstring. The fixture must name a forbidden import, and the docstring describes pre-M2 code.
+  6. `docs/plan/CODE_AUDIT.md` and `docs/SKEL_6DOF_CHANGES.md` name the old paths as history.
+  7. The offline assert is only in `test_multi_pose`. `test_page.py::test_template_loads_nothing_from_the_network` already covers all four templates.
+
+Open issues:
+- Human acceptance check: open the pages with Wi-Fi off and turn the 3D view. I did not do it. The pages:
+  - `output/calibrated_kabsch/runs/demo_scenario/oracle/viewer.html`
+  - `output/robust_viewer/skel6dof_exam_fixed_hip_standin_right_seed0/robust_viewer.html`
+  - `output/m3_offline_check/multi_pose_viewer.html`
+  - `output/m3_offline_check/skel_inputs/standin_right/runs/oracle/viewer.html`
+- Run folders written before M3 have no `diagnostics.npz`. The viewers refuse them with "run the trial again".
+- `diagnostics.npz` is 1.0 MB for the 360-frame demo run and is written for every run.
+- Fast-suite budget (60 s): over budget on this loaded machine. CI gives the unloaded time. If CI is over budget, mark the robust and multi-pose goldens `slow` or shrink their inputs.
+- Blender is still not installed. The skel viewer was checked only with a fake render folder.
+
+Next: Phase 1 review, then M4 Dataset shards.
 
 ### M2 viz package skeleton (2026-12-16)
 

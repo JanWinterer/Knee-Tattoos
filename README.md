@@ -32,7 +32,7 @@ First, in-silico experiment: the [SKEL](https://github.com/MarilynKeller/SKEL) b
 2. **Generate skin and bones.** For each pose SKEL returns the skin mesh, the bone meshes, the joint centres and each bone's position and orientation (average body shape). *(`scripts/knee_bend_export.py`, model loaded by `scripts/skel_setup.py`)*
 3. **Keep one leg.** Only the skin and bones of the chosen leg are kept. The same vertices are kept in every pose, in the same order. *(`scripts/knee_bend_export.py`)*
 4. **Save the ground truth.** Everything is saved in a `.npz` file and checked automatically. *(`scripts/knee_bend_export.py`, checked by `scripts/check_export.py`)*
-5. **Build the Blender scene.** Blender reads the `.npz`, creates the `Skin` and `Bones` objects, and stores each pose as a shape key: frame n = pose n. *(`scripts/blender_import_knee.py`)*
+5. **Build the Blender scene.** Blender reads the `.npz`, creates the `Skin` and `Bones` objects, and stores each pose as a shape key: frame n = pose n. *(`viz/blender/blender_import_knee.py`)*
 
 `run_knee_bend.py` runs all of these in order.
 
@@ -61,7 +61,7 @@ Each case runs three steps and stops at the first error:
 
 1. `scripts/knee_bend_export.py`: SKEL poses → `output/knee_bend/knee_bend_anim_<gender>_<side>.npz`
 2. `scripts/check_export.py`: validates the `.npz` (shapes, NaNs, topology, angles, rigid bones)
-3. `scripts/blender_import_knee.py`: `.npz` → `output/knee_bend/knee_bend_<gender>_<side>.blend`
+3. `viz/blender/blender_import_knee.py`: `.npz` → `output/knee_bend/knee_bend_<gender>_<side>.blend`
 
 `output/` is git-ignored; everything in it can be regenerated.
 

@@ -5,12 +5,13 @@
 
 Needs Blender ($BLENDER or ~/Applications/Blender.app) and OpenCV. Steps:
     1. sim/tattoo_layout.py places the tattoos and the camera
-    2. scripts/blender_import_knee.py builds scene.blend from the npz
+    2. viz/blender/blender_import_knee.py builds scene.blend from the npz
     3. marker_tracking/blender/export_take.py renders colour and depth frames into render/
     4. marker_tracking.run detects the tattoos and writes tracked/
     5. data/rendered.py builds the Trial, which is then run
+    6. python -m knee_viz report draws the figures and the 3D viewer from the run folder
 To re-run only the estimator: python -m calibrated_kabsch run --trial <name>, then
-python -m knee_viz report <name>/oracle for the figures (the 3D viewer comes only from this script until M3).
+python -m knee_viz report <name>/oracle for the figures and the viewer.
 """
 
 import argparse
@@ -23,8 +24,6 @@ from pathlib import Path
 from calibrated_kabsch import paths
 from calibrated_kabsch.cli import run_trial
 from calibrated_kabsch.data import rendered
-from calibrated_kabsch.evaluation.tracker import detection_table
-from calibrated_kabsch.report.skel_viewer import write_viewer
 from calibrated_kabsch.sim import tattoo_layout
 from knee_viz.report import write_report
 
@@ -60,7 +59,7 @@ def main() -> None:
             a.blender,
             '-b',
             '--python',
-            paths.REPO / 'scripts/blender_import_knee.py',
+            paths.REPO / 'viz/blender/blender_import_knee.py',
             '--',
             npz,
             folder / 'scene.blend',
@@ -94,10 +93,8 @@ def main() -> None:
         cwd=paths.REPO / 'marker_tracking',
     )
     trial = rendered.build_trial(folder)
-    result, out = run_trial(trial, folder)
-    write_report(out)
-    # The 3D viewer still takes the in-memory result; it moves to knee_viz and reads the run folder in M3.
-    write_viewer(folder, trial, result, detection_table(folder), out)
+    _, out = run_trial(trial, folder)
+    write_report(out)  # figures and the 3D viewer
 
 
 if __name__ == '__main__':

@@ -68,7 +68,7 @@ def run_case(gender, side, blender, force):
     run('2/3 check export', [sys.executable, os.path.join('scripts', 'check_export.py'), npz])
     run(
         '3/3 build Blender scene',
-        [blender, '-b', '--python', os.path.join('scripts', 'blender_import_knee.py'), '--', npz, blend]
+        [blender, '-b', '--python', os.path.join('viz', 'blender', 'blender_import_knee.py'), '--', npz, blend]
         + (['--force'] if force else []),
     )
 
@@ -147,7 +147,7 @@ def run_case_6dof(gender, side, blender, force, motion, sta, seed):
     run('3/5 check export (6-DOF mode)', [sys.executable, os.path.join('scripts', 'check_export.py'), npz])
     run(
         '4/5 build Blender scene',
-        [blender, '-b', '--python', os.path.join('scripts', 'blender_import_knee.py'), '--', npz, blend]
+        [blender, '-b', '--python', os.path.join('viz', 'blender', 'blender_import_knee.py'), '--', npz, blend]
         + (['--force'] if force else []),
     )
     print(f'--- 5/5 done: {npz}')

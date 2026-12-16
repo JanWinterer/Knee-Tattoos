@@ -4,8 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SKEL Knee Tattoo Tracking</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap">
 <style>
 /* Colours: aqua = estimate, blue = skin drift (estimation error), orange = camera (tracking error), ivory = bone. */
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1514);--ink:light-dark(#12201f,#e7eeec);--ink2:light-dark(#5b6967,#9fb0ad);--line:light-dark(#e3e8e7,#26322f);--panel:light-dark(#f4f7f6,#151e1d);--drape:light-dark(#1b6e6a,#17524f);--scene:light-dark(#eef3f2,#111a19);--aqua:light-dark(#00b894,#00a888);--blue:light-dark(#257de0,#338ced);--orange:light-dark(#f47230,#e76624);--truth:light-dark(#8a8a8a,#9a9a9a);--shade:light-dark(#f0f3f2,#18211f)}
@@ -159,8 +157,8 @@ footer p{max-width:95ch;margin:0 0 6px}
 <footer class="band" style="padding-top:0"><div class="wrap" id="foot"></div></footer>
 
 <script>/*__INLINE_DATA__*/</script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="vendor/three/three.min.js"></script>
+<script src="vendor/three/OrbitControls.js"></script>
 <script>
 {
 const DOF = ['flexion_deg','varus_deg','ie_deg','ml_mm','ap_mm','pd_mm'];

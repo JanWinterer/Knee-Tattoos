@@ -16,8 +16,10 @@ Tattoos: n_per_segment skin vertices per segment outside the knee band, chosen a
                 moved by a fixed distance (test settings, never the calibration frame).
 5. noise_gross: noise and gross outliers together.
 
-Output (default): output/robust_viewer/<npz stem>/robust_viewer.html, one self-contained file (it loads
-three.js and d3 from a CDN). Synthetic test data, not evidence about real tissue.
+Output (default) in output/robust_viewer/<npz stem>/: trials/<scenario>/ (trial folders; trial.json lists the
+corrupted (frame, id) pairs under extras.corrupted), runs/<scenario>/<preset>/ (run folders with
+diagnostics.npz) and robust_viewer.html, one self-contained file that works offline (--out moves the page
+only). Synthetic test data, not evidence about real tissue.
 """
 
 import argparse
@@ -29,12 +31,13 @@ from calibrated_kabsch import pipeline
 from calibrated_kabsch.core.estimate import EstimatorConfig
 from calibrated_kabsch.core.robust.presets import PRESETS
 from calibrated_kabsch.data import io
+from calibrated_kabsch.data import trial as trial_io
 from calibrated_kabsch.data.skel import dense_trial
 from calibrated_kabsch.data.trial import Trial
 from calibrated_kabsch.paths import REPO
-from calibrated_kabsch.report.robust_viewer import Scenario, build_payload, write_viewer
 from calibrated_kabsch.sim.marker_corruption import add_camera_noise, add_gross_outliers
 from calibrated_kabsch.sim.motion_presets import EXAM_PHASES
+from knee_viz.viewers.robust import Scenario, build_payload, write_viewer
 
 DEFAULT_NPZ = REPO / 'output' / 'skel6dof' / 'skel6dof_exam_male_right_seed0.npz'
 NOISE_SEED = 11
@@ -61,8 +64,9 @@ def markers_from_vertices(skin_verts: np.ndarray, vertex_of: dict[int, int]) -> 
     }
 
 
-def with_markers(trial: Trial, name: str, markers: dict, note: str) -> Trial:
-    """Copy of the trial with other marker positions, another name and one more note."""
+def with_markers(trial: Trial, name: str, markers: dict, note: str, corrupted: set) -> Trial:
+    """Copy of the trial with other marker positions, another name, one more note, and the (frame, id) pairs
+    corrupted on purpose in its extras."""
     return Trial(
         name=name,
         markers=markers,
@@ -74,7 +78,7 @@ def with_markers(trial: Trial, name: str, markers: dict, note: str) -> Trial:
         calib_frames=trial.calib_frames,
         truth=trial.truth,
         times=trial.times,
-        extras=dict(trial.extras),
+        extras={**trial.extras, 'corrupted': sorted([int(frame), int(marker_id)] for frame, marker_id in corrupted)},
     )
 
 
@@ -147,18 +151,23 @@ def main() -> None:
             0, ('no_sta', 'STA off', 'only SKEL skinning moves the skin against the bones', 'no_sta', no_sta, set())
         )
 
-    scenarios = []
+    root = REPO / 'output' / 'robust_viewer' / npz_path.stem
+    scenarios, first_calib = [], None
     for key, name, note, skin, markers, corrupted in definitions:
-        results = run_all_presets(with_markers(base, key, markers, note))
-        calib = next(iter(results.values())).calib
-        scenarios.append(Scenario(key, name, note, skin, markers, calib, results, corrupted))
+        trial = with_markers(base, key, markers, note, corrupted)
+        trial_folder = trial_io.save(trial, root / 'trials' / key)  # the page reads truth and extras from here
+        results = run_all_presets(trial)
+        runs = {
+            preset: pipeline.write(result, root / 'runs' / key / preset, trial_folder=trial_folder)
+            for preset, result in results.items()
+        }
+        scenarios.append(Scenario(key, name, note, skin, runs))
+        first_calib = first_calib or next(iter(results.values())).calib
         ok = {preset: int((r.estimates['status'] == 'OK').sum()) for preset, r in results.items()}
         print(f'{name}: frames OK per preset {ok}')
 
-    ids = sorted(base.segment_map)
-    segments = [base.segment_map[marker_id][0] for marker_id in ids]
     label = (
-        f'{base.label(scenarios[0].calib.label)} · {args.n_per_segment} tattoos per segment · '
+        f'{base.label(first_calib.label)} · {args.n_per_segment} tattoos per segment · '
         'synthetic test, not evidence about real tissue'
     )
     notes = [
@@ -169,19 +178,8 @@ def main() -> None:
         'depth axis assumed to be SKEL world z.',
         'Robust fit defaults are untuned starting values (docs/ROBUST_FIT.md).',
     ]
-    payload = build_payload(
-        npz,
-        base.side,
-        ids,
-        segments,
-        base.truth,
-        scenarios,
-        PRESETS,
-        exam_phases(len(base.frames), str(npz.get('motion_name', ''))),
-        label,
-        notes,
-    )
-    out = Path(args.out) if args.out else REPO / 'output' / 'robust_viewer' / npz_path.stem / 'robust_viewer.html'
+    payload = build_payload(scenarios, exam_phases(len(base.frames), str(npz.get('motion_name', ''))), label, notes)
+    out = Path(args.out) if args.out else root / 'robust_viewer.html'
     path = write_viewer(payload, out)
     print(f'Wrote {path} ({path.stat().st_size / 1e6:.1f} MB)')
 

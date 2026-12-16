@@ -4,7 +4,7 @@
         [--frames 0:46] [--samples 16]
 
 Input
-    the .blend from scripts/blender_import_knee.py (objects 'Skin' and 'Bones', frame n = SKEL pose n)
+    the .blend from viz/blender/blender_import_knee.py (objects 'Skin' and 'Bones', frame n = SKEL pose n)
     spec.json from scripts_kneetrack/prepare_skel_take.py: camera (OpenCV intrinsics, T_world_cam in SKEL world),
         tattoos (id, image, 4x4 pose in SKEL world per frame), tracker name, marker size, fps
 

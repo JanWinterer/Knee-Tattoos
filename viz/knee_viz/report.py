@@ -1,10 +1,8 @@
 """write_report: the figures of a run folder (python -m knee_viz report <run_dir>).
 
 Every run with ground truth gets dof.png. Runs with the error split also get errors.png. Rendered trials
-also get detections.csv, detection.png and frames.png, drawn from the trial folder named in run.json.
-Reads saved files only (calibrated_kabsch/data/run_folder.py). The 3D viewer of a rendered trial is still
-written only by calibrated_kabsch/scripts/make_rendered_trial.py until it moves here (M3); for a rendered run
-write_report logs a warning that it is missing.
+also get detections.csv, detection.png and frames.png, drawn from the trial folder named in run.json, and the
+3D viewer (viewer.html and web/, viewers/skel.py). Reads saved files only (calibrated_kabsch/data/run_folder.py).
 """
 
 from __future__ import annotations
@@ -20,6 +18,7 @@ from calibrated_kabsch.data.rendered import is_rendered
 from calibrated_kabsch.evaluation.tracker import detection_table
 from knee_viz.plots import rendered
 from knee_viz.plots import run as plots
+from knee_viz.viewers import skel
 
 logger = logging.getLogger(__name__)
 
@@ -62,7 +61,8 @@ def rendered_trial_folder(meta: dict) -> Path | None:
 
 
 def write_report(run_dir: str | Path) -> list[Path]:
-    """Draw the figures of one run folder into it. Returns the files written; none without ground truth."""
+    """Draw the figures of one run folder into it, and for a rendered trial its 3D viewer. Returns the files
+    written; none without ground truth."""
     run = run_folder.read(run_dir)
     out, meta, est = run.path, run.meta, run.estimates
     written = []
@@ -99,6 +99,5 @@ def write_report(run_dir: str | Path) -> list[Path]:
         B_est = {'FEMUR': bones['B_F'], 'TIBIA': bones['B_T']}
         rendered.plot_detection(det, out / 'detection.png', meta['label'])
         rendered.plot_frames(folder, det, trial, B_est, out / 'frames.png', meta['label'])
-        written += [out / 'detection.png', out / 'frames.png']
-        logger.warning('rendered trial: the 3D viewer comes only from make_rendered_trial.py until M3')
+        written += [out / 'detection.png', out / 'frames.png', skel.write_viewer(out)]
     return written

@@ -36,7 +36,7 @@ from calibrated_kabsch.core.estimate import EstimatorConfig, PoseResult, T_from_
 from calibrated_kabsch.core.segments import SEGMENTS
 from calibrated_kabsch.data import run_folder as files
 from calibrated_kabsch.data.trial import Trial
-from calibrated_kabsch.evaluation import metrics
+from calibrated_kabsch.evaluation import diagnostics, metrics
 from calibrated_kabsch.paths import REPO
 
 
@@ -212,8 +212,8 @@ def bone_frames(result: RunResult) -> dict[str, np.ndarray]:
 
 
 def write(result: RunResult, folder: str | Path, trial_folder: str | Path | None = None) -> Path:
-    """Write the run folder (data/run_folder.py): tables, run.json, and the numbers the figures draw.
-    The figures themselves come from python -m knee_viz report <folder>."""
+    """Write the run folder (data/run_folder.py): tables, run.json, and the numbers the figures and viewers
+    draw (diagnostics.npz: evaluation/diagnostics.py). The figures come from python -m knee_viz report <folder>."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     c, trial = result.calib, result.trial
@@ -260,4 +260,5 @@ def write(result: RunResult, folder: str | Path, trial_folder: str | Path | None
         marker_errors = pd.DataFrame({'frame': trial.frames, 'median_mm': median_mm, 'max_mm': max_mm})
         marker_errors.to_csv(folder / files.MARKER_ERRORS, index=False)
     np.savez(folder / files.BONE_FRAMES, **bone_frames(result))
+    np.savez(folder / files.DIAGNOSTICS, **diagnostics.compute(trial, c, result.results))
     return folder

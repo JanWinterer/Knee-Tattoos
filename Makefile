@@ -1,7 +1,7 @@
 PY := .venv/bin/python
 VIZ_TESTS := $(wildcard viz/tests)
 
-.PHONY: setup lint test-fast check-fast check regression regression-record run data-smoke exp-smoke demo demo-skel
+.PHONY: setup lint test-fast check-fast check regression regression-record golden-record run data-smoke exp-smoke demo demo-skel
 
 # marker_tracking has no [project] table, so it is not installable: its tests run from its folder
 # (pythonpath = ["."]) and only its requirements are installed. Torch and SKEL only with the licensed models.
@@ -35,6 +35,10 @@ regression:
 
 regression-record:
 	$(PY) calibrated_kabsch/tests/regression/record.py
+
+# Viewer payloads: viz/tests/viewers/test_golden.py. Re-record only after a deliberate change to a viewer.
+golden-record:
+	$(PY) viz/tests/viewers/record_golden.py
 
 # One saved trial: numbers (calibrated_kabsch, default settings), then figures (knee_viz) from the run folder.
 # make run TRIAL=<trial name> [RUN=<run name>]

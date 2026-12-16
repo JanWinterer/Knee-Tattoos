@@ -158,8 +158,8 @@ calibrated_kabsch/
     data/                  turning each data source into a Trial; file formats
     sim/                   synthetic data with known truth (incl. the 6-DOF generator: motion_table,
                            motion_presets, skel6dof, sta_field)
-    evaluation/            errors against the truth
-    report/                the 3D viewers (they move to viz/knee_viz/viewers in M3)
+    evaluation/            errors against the truth; diagnostics.py: per-tattoo diagnostics of a run (the
+                           viewers' decomposition, saved as diagnostics.npz)
     pipeline.py            one run: calibrate, estimate, score, write the run folder
     cli.py                 python -m calibrated_kabsch
   scripts/                 make a trial and run it
@@ -178,15 +178,14 @@ together: `data/trial.py`, then `pipeline.py`.
 | data | core |
 | sim | core, data |
 | evaluation | core, data |
-| report | core, data, evaluation |
 | pipeline | core, data, evaluation |
-| cli | everything except sim and report |
+| cli | core, data, evaluation, pipeline |
 | knee_viz (`viz/`, separate package) | core, data, evaluation, paths |
 
-Nothing in `calibrated_kabsch` imports `knee_viz`: the figures read saved run folders
-(`data/run_folder.py`). `viz/tests/test_architecture.py` checks the `knee_viz` side.
+Nothing in `calibrated_kabsch` imports `knee_viz`: the figures and the 3D viewers (`viz/knee_viz/viewers/`)
+read saved run folders (`data/run_folder.py`). `viz/tests/test_architecture.py` checks the `knee_viz` side.
 
-`paths.py` (output locations) may be used by data, sim, report, pipeline, cli and knee_viz. Scripts may import
+`paths.py` (output locations) may be used by data, sim, pipeline, cli and knee_viz. Scripts may import
 anything.
 
 ## Trials and runs
@@ -203,8 +202,9 @@ output/calibrated_kabsch/
                            (rendered trials also keep their render/ and tracked/ folders)
   runs/<trial>/<run>/      one run: run.json (settings, date, git commit), calib.json,
                            estimates.csv, errors_*.csv, summary.csv, and what the figures draw:
-                           truth.csv, marker_errors.csv, bone_frames.npz (data/run_folder.py).
-                           Figures (python -m knee_viz report) go into the same folder.
+                           truth.csv, marker_errors.csv, bone_frames.npz, and diagnostics.npz for
+                           the viewers (data/run_folder.py). Figures (python -m knee_viz report) go
+                           into the same folder, for rendered trials also the 3D viewer.
 ```
 
 When a trial has the true tattoo positions, the error is split in two by running the estimator on

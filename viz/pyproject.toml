@@ -16,6 +16,10 @@ test = ["pytest"]
 [tool.setuptools.packages.find]
 include = ["knee_viz*"]
 
+# the page templates and the vendored JavaScript with its licenses (knee_viz/static/vendor/README.md)
+[tool.setuptools.package-data]
+knee_viz = ["templates/*.html", "static/vendor/README.md", "static/vendor/*/*"]
+
 [tool.pytest.ini_options]
 markers = ["slow: long-running tests, excluded from make check-fast"]
 testpaths = ["tests"]

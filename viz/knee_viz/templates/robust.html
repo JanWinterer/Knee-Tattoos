@@ -4,8 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Robust tattoo fit on SKEL: what the gates see</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap">
 <style>
 /* Preset lines use the categorical reference order (slots 1-7); 'off' is the plain-Kabsch baseline in ink.
    Verdict colours (what happened to a tattoo) are separate and always come with a text label. */
@@ -273,9 +271,9 @@ footer p{margin:4px 0;max-width:120ch}
 <div class="tip" id="tip"></div>
 
 <script>/*__INLINE_DATA__*/</script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<script src="vendor/three/three.min.js"></script>
+<script src="vendor/three/OrbitControls.js"></script>
+<script src="vendor/d3/d3.min.js"></script>
 <script>
 'use strict';
 /* ---------------------------------------------------------------- data ---------------------------------------------------------------- */
@@ -861,7 +859,7 @@ addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setT
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { legend3D(); dataChanged(); });
 
 $('#footer').innerHTML = ['<b>What this is.</b> A test bench: SKEL skinning plus an STA field with ASSUMED amplitudes, oracle calibration (true bone frames at frame 0, so only the fit is tested), tattoos = skin vertices outside the knee band. Not evidence about real tissue.',
-  ...D.notes, 'Made by calibrated_kabsch/scripts/make_robust_viewer.py (report/robust_viewer.py). Details: docs/ROBUST_FIT.md.'].map(s => `<p>${s}</p>`).join('');
+  ...D.notes, 'Made by calibrated_kabsch/scripts/make_robust_viewer.py (viz/knee_viz/viewers/robust.py). Details: docs/ROBUST_FIT.md.'].map(s => `<p>${s}</p>`).join('');
 buildControls();
 // start at the first frame with a corrupted tattoo, if the start scenario has any
 if (!S.fromHash) { const sc = scData(S.sc); for (let t = 0; t < N && !S.t; t++) for (let k = 0; k < K; k++) if (at(sc.corrupted, t, k)) { S.t = t; break; } }

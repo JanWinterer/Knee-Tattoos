@@ -14,9 +14,9 @@ import pandas as pd
 from calibrated_kabsch import paths, pipeline
 from calibrated_kabsch.cli import run_trial
 from calibrated_kabsch.data import trial as trial_io
-from calibrated_kabsch.report import demo_viewer
 from calibrated_kabsch.sim import scenario
 from knee_viz.plots import run as plots
+from knee_viz.viewers import demo
 
 NOTES = [
     'How to read this',
@@ -72,11 +72,9 @@ def main() -> None:
         notes=NOTES,
     )
     plots.plot_dof(est, pd.DataFrame(sim.motion.dof), out / 'dof.png', label=result.label, x=t, xlabel='time (s)')
-    real = demo_viewer.load_real(paths.run_dir(a.real, 'oracle'))
-    data = demo_viewer.viewer_data(
-        sim, result.results, est, result.errors, med, spans, real, result.label, scenario.FEMUR_LEN, scenario.TIBIA_LEN
-    )
-    demo_viewer.write_viewer(data, out)
+    real = demo.load_real(paths.run_dir(a.real, 'oracle'))
+    scene = demo.scene_from_simulation(sim, spans, scenario.FEMUR_LEN, scenario.TIBIA_LEN)
+    demo.write_viewer(demo.build_payload(out, scene, real), out)
     print(f'Marker tracking error: median {np.nanmedian(med):.2f} mm per tattoo')
     print(
         f'Wrote {out}/: errors.png, dof.png, viewer.html, web/'

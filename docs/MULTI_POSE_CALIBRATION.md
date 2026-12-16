@@ -230,8 +230,10 @@ What this shows, and what it does not:
 .venv/bin/python calibrated_kabsch/scripts/make_multi_pose_viewer.py   # -> output/multi_pose_viewer/multi_pose_viewer.html
 ```
 
-One self-contained page (about 9 MB; three.js and d3 from a CDN), with the same trials and the 29 variants of
-`compare_multi_pose.py`. It shows:
+One self-contained page (about 9 MB, plus about 0.9 MB of inlined three.js and d3; it works offline), with the
+same trials and the 29 variants of `compare_multi_pose.py`. The script also keeps the evaluation trials and one
+run folder per trial and variant (with `diagnostics.npz`) under `output/multi_pose_viewer/`; the page is built
+from those files. It shows:
 
 - the leg in 3D, with the focus variant's and the single pose's estimated tibia on the true femur.
 - per tattoo, the skin motion against the bone since the 0° pose, and the part the variant's bone frame
@@ -243,8 +245,8 @@ One self-contained page (about 9 MB; three.js and d3 from a CDN), with the same 
 - the spread of the calibration poses and the leave-one-pose-out scores.
 - a sortable table of all variants.
 
-The "Try these" cards pick their frames from the numbers. Code: `report/multi_pose_viewer.py`,
-`report/templates/multi_pose_viewer.html`. Plan choice C6 (a calibration selector in the robust viewer)
+The "Try these" cards pick their frames from the numbers. Code: `viz/knee_viz/viewers/multi_pose.py`,
+`viz/knee_viz/templates/multi_pose.html`, the numbers in `calibrated_kabsch/evaluation/diagnostics.py`. Plan choice C6 (a calibration selector in the robust viewer)
 is replaced by this separate page.
 
 ## Plan choices

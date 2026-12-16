@@ -4,8 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Multi-pose calibration on SKEL: which bone frame for which pose</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap">
 <style>
 :root{color-scheme:light dark;
 --bg:light-dark(#ffffff,#0e1514);--ink:light-dark(#12201f,#e7eeec);--ink2:light-dark(#5b6967,#9fb0ad);
@@ -287,9 +285,9 @@ td.shade{position:relative}
 <div class="tip" id="tip"></div>
 
 <script>/*__INLINE_DATA__*/</script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<script src="vendor/three/three.min.js"></script>
+<script src="vendor/three/OrbitControls.js"></script>
+<script src="vendor/d3/d3.min.js"></script>
 <script>
 'use strict';
 /* ---------------------------------------------------------------- data ---------------------------------------------------------------- */
@@ -801,7 +799,7 @@ addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setT
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { legend3D(); dataChanged(); });
 
 $('#footer').innerHTML = ['<b>What this is.</b> A test bench: SKEL skinning plus an STA field with ASSUMED amplitudes; the bone frames of the calibration poses come from the truth (oracle, TRACKING-ONLY); tattoos = skin vertices outside the knee band. Not evidence about real tissue.',
-  ...D.notes, 'Made by calibrated_kabsch/scripts/make_multi_pose_viewer.py (report/multi_pose_viewer.py). Details: docs/MULTI_POSE_CALIBRATION.md.'].map(s => `<p>${s}</p>`).join('');
+  ...D.notes, 'Made by calibrated_kabsch/scripts/make_multi_pose_viewer.py (viz/knee_viz/viewers/multi_pose.py). Details: docs/MULTI_POSE_CALIBRATION.md.'].map(s => `<p>${s}</p>`).join('');
 buildControls();
 try { init3D(); legend3D(); } catch (err) { $('#load').textContent = '3D view unavailable: ' + err.message; }
 buildTours();

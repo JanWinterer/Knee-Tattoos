@@ -14,6 +14,8 @@ the Trial nor the RunResult in memory.
     marker_errors.csv           frame, median_mm, max_mm: tracked vs true tattoo (error split only)
     bone_frames.npz             frame (n,), B_F and B_T (n, 4, 4): estimated bone frames in the tracker
                                 frame, metres, NaN where the frame's status is not OK
+    diagnostics.npz             per-tattoo diagnostics of the fit (evaluation/diagnostics.py), what the
+                                viewers draw
 """
 
 from __future__ import annotations
@@ -33,6 +35,7 @@ SUMMARY = 'summary.csv'
 TRUTH = 'truth.csv'
 MARKER_ERRORS = 'marker_errors.csv'
 BONE_FRAMES = 'bone_frames.npz'
+DIAGNOSTICS = 'diagnostics.npz'
 ERRORS_PREFIX = 'errors_'
 
 
@@ -88,3 +91,14 @@ def read_bone_frames(folder: str | Path) -> dict[str, np.ndarray]:
     """The estimated bone frames: {'frame': (n,), 'B_F': (n, 4, 4), 'B_T': (n, 4, 4)}, metres."""
     with np.load(Path(folder) / BONE_FRAMES) as z:
         return {key: z[key] for key in ('frame', 'B_F', 'B_T')}
+
+
+def read_diagnostics(folder: str | Path) -> dict[str, np.ndarray]:
+    """The arrays of diagnostics.npz (keys in evaluation/diagnostics.py)."""
+    path = Path(folder) / DIAGNOSTICS
+    if not path.exists():
+        raise FileNotFoundError(
+            f'no {DIAGNOSTICS} in {folder}: written before M3 or not a run folder; run the trial again'
+        )
+    with np.load(path) as z:
+        return {key: z[key] for key in z.files}

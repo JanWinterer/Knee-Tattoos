@@ -246,7 +246,9 @@ What the numbers show, without judging them:
 `output/skel6dof/skel6dof_exam_male_right_seed0.npz`, exam motion, 160 frames) in five scenarios: STA off
 (SKEL skinning only), STA on, STA + camera noise, STA + gross outliers (20 mm in 10 % of frames, test
 settings) and both. 8 skin-vertex tattoos per segment outside the knee band, oracle calibration
-(TRACKING-ONLY). The page loads three.js and d3 from a CDN, so it needs internet access.
+(TRACKING-ONLY). three.js and d3 are inlined, so the page works offline. The scenario trials and one run
+folder per scenario and preset (with `diagnostics.npz`) stay under `output/robust_viewer/<npz stem>/`; the
+page is built from them (`viz/knee_viz/viewers/robust.py`, numbers in `evaluation/diagnostics.py`).
 
 Views, all following one frame and one "focus" variant, with variants switched on and off as chips:
 
