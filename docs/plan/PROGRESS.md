@@ -7,7 +7,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 
 | Milestone | Status | Commit | Date |
 |---|---|---|---|
-| M0 Bootstrap | DONE | (see log) | 2026-12-16 |
+| M0 Bootstrap | DONE | de18f05, CI fix in the next commit | 2026-12-16 |
 | M1 Lint and hygiene | TODO | | |
 | M2 viz package skeleton | TODO | | |
 | M3 Viewers, diagnostics, offline assets | TODO | | |
@@ -96,6 +96,14 @@ Deviations from `REPO_KIT.md`:
 - CI pins the local baseline versions (numpy 1.26.4 and opencv 4.11.0.86 from `marker_tracking/requirements.txt`, scipy 1.17.1, pandas 3.0.6, matplotlib 3.11.2, pytest 9.2.0, ruff 0.17.7), so lint and numerics match the Mac. No torch in CI.
 
 Dependencies: torch 2.15.0 and skel 1.0 are installed locally only, from the existing `requirements.txt`, because the licensed models are present. No new dependency in any package.
+
+CI:
+- First run on `de18f05` (`gh run view 49881157748`) failed. Install, `ruff check .` and the regression tests passed. The calibrated_kabsch step gave "3 failed, 446 passed, 5 skipped".
+  - The 3 failures are the existing test `core/robust/test_robust_estimate.py::test_off_gives_the_old_output_bit_for_bit` (all 3 configs), which compares against the stored `data/off_baseline.npz` bit for bit.
+  - On Linux, `flexion_deg` in frame 0 is -1.417e-14 instead of -7.70e-15, a difference of about 6e-15. The test docstring itself expects this ("another LAPACK build may differ in the last bit of the SVD").
+- Fix: the same `CI=true` switch as the regression test. Byte-exact locally, absolute 1e-9 on the numeric columns in CI, `status` always exact.
+  - This is a test-only change in `test_robust_estimate.py`, extending the user's tolerance decision to the one other bit-exact test that compares against a file recorded on another machine.
+  - `.venv/bin/python -m pytest -q calibrated_kabsch/tests/core/robust/test_robust_estimate.py` with and without `CI=true`: 20 passed each.
 
 Open issues (for M1 unless noted):
 - Remove the M0 `extend-ignore` list and fix the 124 findings. Set ruff `src` first.

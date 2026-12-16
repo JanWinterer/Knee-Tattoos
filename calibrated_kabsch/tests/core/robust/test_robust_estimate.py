@@ -2,6 +2,7 @@
 combination of parts (test 8b), and the settings reaching run.json."""
 import itertools
 import json
+import os
 
 import numpy as np
 import pytest
@@ -19,6 +20,10 @@ from robust_test_data import load_off_baseline, make_cluster, moved_cluster, som
 
 VALID_STATUSES = {'OK', 'TOO_FEW', 'COLLINEAR', 'TOO_FEW_AFTER_GATE', 'COLLINEAR_AFTER_GATE'}
 NEW_COLUMNS = ['n_rejected_femur', 'n_rejected_tibia', 'rms_kept_femur_mm', 'rms_kept_tibia_mm']
+# With CI=true (GitHub Actions, Linux LAPACK) test 1 allows 1e-9 absolute on numeric columns; locally it stays
+# bit for bit. Same switch as tests/regression/test_regression.py.
+ON_CI = os.environ.get('CI', '').lower() == 'true'
+CI_ATOL = 1e-9
 
 
 @pytest.fixture(scope='module')
@@ -41,7 +46,11 @@ def test_off_gives_the_old_output_bit_for_bit(off_baseline, config):
     markers, segment_map, calib, expected = off_baseline
     table = estimate.estimate_sequence(markers, segment_map, calib, config)
     for column, values in expected.items():
-        assert np.array_equal(table[column].to_numpy(), values, equal_nan=column != 'status'), column
+        if ON_CI and column != 'status':
+            np.testing.assert_allclose(table[column].to_numpy(float), values, rtol=0.0, atol=CI_ATOL, equal_nan=True,
+                                       err_msg=column)
+        else:
+            assert np.array_equal(table[column].to_numpy(), values, equal_nan=column != 'status'), column
     assert (table['n_rejected_femur'] == 0).all() and (table['n_rejected_tibia'] == 0).all()
     np.testing.assert_array_equal(table['rms_kept_femur_mm'], table['rms_femur_mm'])
 
