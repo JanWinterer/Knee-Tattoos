@@ -7,7 +7,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 
 | Milestone | Status | Commit | Date |
 |---|---|---|---|
-| M0 Bootstrap | DONE | de18f05, CI fix in the next commit | 2026-12-16 |
+| M0 Bootstrap | DONE | de18f05, 36ceea4 (CI fix) | 2026-12-16 |
 | M1 Lint and hygiene | TODO | | |
 | M2 viz package skeleton | TODO | | |
 | M3 Viewers, diagnostics, offline assets | TODO | | |
@@ -104,6 +104,8 @@ CI:
 - Fix: the same `CI=true` switch as the regression test. Byte-exact locally, absolute 1e-9 on the numeric columns in CI, `status` always exact.
   - This is a test-only change in `test_robust_estimate.py`, extending the user's tolerance decision to the one other bit-exact test that compares against a file recorded on another machine.
   - `.venv/bin/python -m pytest -q calibrated_kabsch/tests/core/robust/test_robust_estimate.py` with and without `CI=true`: 20 passed each.
+- Second run on `36ceea4` (`gh run view 49882153738`): success. `ruff check .` "All checks passed!", calibrated_kabsch 449 passed, 5 skipped (68.14 s on the runner), marker_tracking 154 passed.
+- Local `make check-fast` before that commit took 102.49 s (earlier runs: 27.06 s and 30.51 s), probably machine load. Check the timing again in M1 against the 60 s budget.
 
 Open issues (for M1 unless noted):
 - Remove the M0 `extend-ignore` list and fix the 124 findings. Set ruff `src` first.
