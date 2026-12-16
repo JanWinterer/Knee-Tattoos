@@ -14,8 +14,9 @@ import pandas as pd
 from calibrated_kabsch import paths, pipeline
 from calibrated_kabsch.cli import run_trial
 from calibrated_kabsch.data import trial as trial_io
-from calibrated_kabsch.report import demo_viewer, plots
+from calibrated_kabsch.report import demo_viewer
 from calibrated_kabsch.sim import scenario
+from knee_viz.plots import run as plots
 
 NOTES = [
     'How to read this',
@@ -50,7 +51,7 @@ def main() -> None:
     trial = scenario.to_trial(sim)
     folder = trial_io.save(trial, paths.TRIALS / trial.name)
     # 'all': the demo's estimation run uses every true skin point, also the ones the camera cannot see
-    result, out = run_trial(trial, folder, pipeline.RunConfig(clean_points='all'), run_name='oracle', report=False)
+    result, out = run_trial(trial, folder, pipeline.RunConfig(clean_points='all'), run_name='oracle')
 
     t, spans = sim.motion.t, phase_spans(sim.motion)
     med, mx = result.marker_err_mm

@@ -24,7 +24,8 @@ Multi-pose calibration (core/calibration/multi_pose/, docs/MULTI_POSE_CALIBRATIO
     --calib-poses "a-b;c-d;..."  frames of each calibration pose (default: the calibration trial's calib_poses)
     --calibration-trial <trial>  calibrate on another trial (same tattoos and coordinates), evaluate on --trial
 
-Results go to output/calibrated_kabsch/runs/<trial>/<run>/.
+Results go to output/calibrated_kabsch/runs/<trial>/<run>/ (numbers only). Figures:
+python -m knee_viz report <trial>/<run> (viz/knee_viz).
 """
 
 from __future__ import annotations
@@ -45,7 +46,6 @@ from calibrated_kabsch.core.robust.presets import get_preset
 from calibrated_kabsch.core.segment_fit import FITTERS
 from calibrated_kabsch.data import trial as trial_io
 from calibrated_kabsch.data.trial import Trial
-from calibrated_kabsch.report.write import write_report
 
 
 def robust_run_label(robust: RobustConfig) -> str | None:
@@ -185,12 +185,12 @@ def run_trial(
     trial_folder: str | Path | None,
     config: pipeline.RunConfig = pipeline.RunConfig(),
     run_name: str | None = None,
-    report: bool = True,
-    notes=None,
     quiet: bool = False,
     calibration_trial: Trial | None = None,
 ):
-    """Run, write the numbers and the standard report. Returns (RunResult, run folder).
+    """Run and write the run folder (numbers only). Returns (RunResult, run folder).
+
+    The figures come from python -m knee_viz report <run folder>.
 
     calibration_trial: calibrate on this trial instead of trial (see pipeline.run)."""
     out = paths.run_dir(trial.name, run_name or default_run_name(config, calibration_trial))
@@ -200,8 +200,6 @@ def run_trial(
             print(f'Multi-pose calibration: {config.multi_pose.label()}')
     result = pipeline.run(trial, config, calibration_trial)
     pipeline.write(result, out, trial_folder)
-    if report:
-        write_report(result, out, trial_folder, notes=notes)
     if not quiet:
         print(result.label)
         print(f'Status: {result.estimates["status"].value_counts().to_dict()}')
@@ -210,6 +208,7 @@ def run_trial(
             print('|error| by cause:' if len(result.errors) > 1 else '|error| (estimate - truth):')
             print(result.summary[cols].round(2).to_string())
         print(f'Wrote {out}')
+        print(f'Figures: python -m knee_viz report {out}')
     return result, out
 
 
@@ -233,7 +232,6 @@ def main(argv=None) -> None:
     r.add_argument('--fitter', default='kabsch', choices=sorted(FITTERS))
     r.add_argument('--clean-points', default='seen', choices=('seen', 'all'))
     r.add_argument('--name', help='run name (default from the settings, e.g. oracle)')
-    r.add_argument('--no-report', action='store_true', help='numbers only, no figures')
     robust = r.add_argument_group('robust per-segment fit (every part off unless given; docs/ROBUST_FIT.md)')
     robust.add_argument(
         '--pregate',
@@ -311,4 +309,4 @@ def main(argv=None) -> None:
         clean_points=a.clean_points,
         multi_pose=multi_pose,
     )
-    run_trial(trial, folder, config, a.name, report=not a.no_report, calibration_trial=calibration_trial)
+    run_trial(trial, folder, config, a.name, calibration_trial=calibration_trial)

@@ -41,13 +41,13 @@ from calibrated_kabsch.data import io  # noqa: E402
 from calibrated_kabsch.data.skel import dense_trial  # noqa: E402
 from calibrated_kabsch.data.trial import Trial  # noqa: E402
 from calibrated_kabsch.paths import REPO  # noqa: E402
-from calibrated_kabsch.report.style import GRID, LABELS, TEXT, TEXT_2, UNITS, style_axis  # noqa: E402
 from calibrated_kabsch.sim import sta_field  # noqa: E402
 from calibrated_kabsch.sim.marker_corruption import add_camera_noise, add_gross_outliers  # noqa: E402
 from calibrated_kabsch.sim.motion_presets import PRESET_NOTE, load_motion  # noqa: E402
 from calibrated_kabsch.sim.scenario import NOISE  # noqa: E402
 from calibrated_kabsch.sim.skel6dof import augment_to_6dof, save_npz  # noqa: E402
 from calibrated_kabsch.sim.standin import make_standin_npz  # noqa: E402
+from knee_viz.style import GRID, LABELS, TEXT, TEXT_2, UNITS, style_axis  # noqa: E402
 
 OUTPUT = REPO / 'output' / 'robust_compare'
 STA_CONFIG = REPO / 'configs' / 'sta_default.json'

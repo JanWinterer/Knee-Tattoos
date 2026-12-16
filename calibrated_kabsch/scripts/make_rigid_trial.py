@@ -17,7 +17,7 @@ from calibrated_kabsch.core import knee_angles
 from calibrated_kabsch.data import trial as trial_io
 from calibrated_kabsch.data.recording import rigid_scene_trial
 from calibrated_kabsch.evaluation.tracker import pair_distance_stats
-from calibrated_kabsch.report.plots import plot_rigid_noise
+from knee_viz.plots.run import plot_rigid_noise
 
 
 def main() -> None:
@@ -27,7 +27,7 @@ def main() -> None:
     a = ap.parse_args()
     trial = rigid_scene_trial(a.markers, a.name)
     folder = trial_io.save(trial, paths.TRIALS / trial.name)
-    result, out = run_trial(trial, folder, report=False)
+    result, out = run_trial(trial, folder)
 
     pairs = pair_distance_stats(trial.markers)
     pairs.to_csv(out / 'pair_distances.csv', index=False)

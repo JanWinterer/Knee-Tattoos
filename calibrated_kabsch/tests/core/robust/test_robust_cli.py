@@ -1,5 +1,5 @@
-"""Robust settings from the command line (part flags override a preset, test 8c), run names, and the report
-with rejected counts."""
+"""Robust settings from the command line (part flags override a preset, test 8c) and run names. The figure
+with rejected counts is tested in viz/tests/test_report.py."""
 
 import pytest
 
@@ -7,8 +7,6 @@ from calibrated_kabsch import cli, pipeline
 from calibrated_kabsch.core.estimate import EstimatorConfig
 from calibrated_kabsch.core.robust import RobustConfig
 from calibrated_kabsch.core.robust.presets import PRESETS
-from calibrated_kabsch.report.write import write_report
-from calibrated_kabsch.sim import scenario
 
 
 def test_no_flags_is_off():
@@ -64,11 +62,3 @@ def test_run_names_differ_with_and_without_robust():
 def test_describe_robust():
     assert cli.describe_robust(RobustConfig()) == 'Robust fit: off (plain Kabsch)'
     assert cli.describe_robust(PRESETS['huber_only']).startswith('Robust fit: huber |')
-
-
-def test_report_draws_with_rejected_counts(tmp_path):
-    trial = scenario.to_trial(scenario.simulate(n_per_segment=8))
-    config = pipeline.RunConfig(estimator=EstimatorConfig(robust=PRESETS['full_huber']))
-    result = pipeline.run(trial, config)
-    written = write_report(result, tmp_path)
-    assert tmp_path / 'errors.png' in written

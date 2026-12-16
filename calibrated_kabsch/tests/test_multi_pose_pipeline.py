@@ -172,12 +172,13 @@ def test_command_line_run_with_calibration_trial_and_poses(trial, tmp_path, monk
             str(holds),
             '--calib-poses',
             groups,
-            '--no-report',
             '--name',
             'cli_run',
         ]
     )
-    meta = json.loads((tmp_path / 'runs' / 'exam' / 'cli_run' / 'run.json').read_text())
+    run_folder = tmp_path / 'runs' / 'exam' / 'cli_run'
+    assert not list(run_folder.glob('*.png'))  # the CLI writes numbers only; figures come from knee_viz
+    meta = json.loads((run_folder / 'run.json').read_text())
     assert meta['calibration']['mode'] == 'interp' and len(meta['calibration']['poses']) == 3
     assert meta['label'].endswith('calibrated on holds')
 
@@ -185,7 +186,7 @@ def test_command_line_run_with_calibration_trial_and_poses(trial, tmp_path, monk
 def test_command_line_refuses_multi_pose_flags_without_multi_pose_calibration(trial, tmp_path):
     folder = trial_io.save(trial, tmp_path / 'exam')
     with pytest.raises(SystemExit, match='not multi_pose_oracle'):
-        cli.main(['run', '--trial', str(folder), '--multi-pose-mode', 'avg', '--no-report'])
+        cli.main(['run', '--trial', str(folder), '--multi-pose-mode', 'avg'])
     with pytest.raises(SystemExit, match='multi-pose settings'):
         cli.main(
             [
@@ -196,7 +197,6 @@ def test_command_line_refuses_multi_pose_flags_without_multi_pose_calibration(tr
                 'multi_pose_oracle',
                 '--kernel-bandwidth',
                 '-1',
-                '--no-report',
             ]
         )
 

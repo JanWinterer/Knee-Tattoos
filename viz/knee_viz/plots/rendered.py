@@ -9,7 +9,7 @@ import pandas as pd
 
 from calibrated_kabsch.data.rendered import RENDER_DIR
 from calibrated_kabsch.data.trial import Trial
-from calibrated_kabsch.report.style import AQUA, GRID, ORANGE, TEXT, TEXT_2, TRUTH, plt, style_axis
+from knee_viz.style import AQUA, GRID, ORANGE, TEXT, TEXT_2, TRUTH, plt, style_axis
 
 
 def plot_detection(d: pd.DataFrame, path: Path, label: str) -> None:
@@ -119,9 +119,10 @@ def plot_frames(
     plt.close(fig)
 
 
-def notes(trial: Trial, calib) -> list:
-    """Notes panel of the error-budget figure for a rendered trial."""
-    lost = [m for m in sorted(trial.segment_map) if not any(m in calib.P0[s] for s in calib.P0)]
+def notes(segment_map: dict, calibrated_ids: set[int]) -> list:
+    """Notes panel of the error-budget figure for a rendered trial. calibrated_ids: tattoos with a
+    calibration position; the others were not detected in the calibration frame."""
+    lost = [m for m in sorted(segment_map) if m not in calibrated_ids]
     return [
         'How to read this',
         '',

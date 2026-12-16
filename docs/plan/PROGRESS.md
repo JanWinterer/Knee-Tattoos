@@ -10,7 +10,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M0 Bootstrap | DONE | de18f05, 36ceea4 (CI fix) | 2026-12-16 |
 | M1 Lint and hygiene | DONE | see `git log --grep '^M1'` | 2026-12-16 |
 | M1b Separate-branch policy | DONE | see `git log --grep '^M1b'` | 2026-12-16 |
-| M2 viz package skeleton | TODO | | |
+| M2 viz package skeleton | DONE | see `git log --grep '^M2'` | 2026-12-16 |
 | M3 Viewers, diagnostics, offline assets | TODO | | |
 | M4 Dataset shards | TODO | | |
 | M5 Body population | TODO | | |
@@ -43,6 +43,88 @@ Recorded on the Mac (Python 3.12.16, `.venv/bin/python --version`) at `a32a3b8`,
 Newest entry on top. Per milestone: plan, what changed (files), commands run with results, open issues, next step.
 
 Phase tags: `phase-0-done` on `8b89a8d` (M1).
+
+### M2 viz package skeleton (2026-12-16)
+
+Plan:
+1. `viz/pyproject.toml` (package `knee_viz`) and `git mv` of `ck/report/{style,plots,rendered,write}.py` to `viz/knee_viz/{style.py, plots/run.py, plots/rendered.py, report.py}`. The four viewers stay in `ck/report/` until M3.
+2. The run folder carries every number the figures draw. `pipeline.write` adds `truth.csv`, `marker_errors.csv`, `bone_frames.npz` and two `run.json` keys. New `ck/data/run_folder.py` holds the file names and a reader. The existing files stay byte-identical.
+3. `cli.py run` writes data only (`--no-report` goes). `python -m knee_viz report <run_dir>` draws from the run folder, plus the trial folder for rendered trials. `make run TRIAL=<name>` calls both. Scripts that drew figures call `knee_viz.report.write_report`.
+4. Architecture tests in both directions. The figure tests move to `viz/tests/`. CI and `make setup` already install `viz` when it exists.
+5. Acceptance: the before/after file lists and PNG bytes of the stand-in runs recorded at `98570c5` (scratchpad), plus `make check-fast` and `make regression`.
+
+What changed:
+- `viz/` is a new package, `knee_viz` (`viz/pyproject.toml`; it depends on calibrated_kabsch, numpy, pandas, matplotlib and adds no new dependency).
+  - Moved with `git mv`: `style.py`, `plots/run.py` (was `report/plots.py`), `plots/rendered.py` and `report.py` (was `report/write.py`).
+  - New: `cli.py` and `__main__.py`. `python -m knee_viz report <run folder | trial/run>` writes into the run folder. An older run folder exits with "run the trial again".
+  - `report.write_report(run_dir)` takes a folder, no longer a `RunResult`. `rendered.notes(segment_map, calibrated_ids)` replaces `notes(trial, calib)`.
+- `ck/data/run_folder.py` (new) holds the file names of a run folder and `read()` / `read_bone_frames()`. CSVs are read with `float_precision='round_trip'`, so the floats come back exactly. `read` refuses a `run.json` without `trial_source`, which marks a run folder from before M2: there the missing `truth.csv` would otherwise look like "no truth".
+- `pipeline.write` also writes what the figures draw:
+  - `truth.csv`: frame, `knee_deg` when the trial has it, and the six true DOF.
+  - `marker_errors.csv`: frame, `median_mm`, `max_mm`, only with the error split.
+  - `bone_frames.npz`: `frame`, `B_F`, `B_T`, NaN where the status is not OK.
+  - `run.json` keys `trial_source` and `tattoos_per_segment`. `trial_folder` is now stored absolute, so `knee_viz` finds it from any working directory.
+  - New helpers `pipeline.truth_table` and `pipeline.bone_frames`. The existing files are written as before, now through the `run_folder` name constants.
+- `cli.py`: `run_trial` lost `report` and `notes`, `--no-report` is gone, and `run` prints the `knee_viz` command. The layer table (`tests/test_architecture.py`) no longer allows `cli -> report`.
+- Scripts: `make_synth_trial.py`, `make_dense_trial.py`, `make_skel6dof_trials.py` and `make_rendered_trial.py` call `knee_viz.report.write_report(run folder)` after the run. `compare_multi_pose.py` and `compare_robust.py` take `knee_viz.style`, `make_rigid_trial.py` and `run_demo.py` take `knee_viz.plots.run`.
+- `make_rendered_trial.py` still calls `report.skel_viewer.write_viewer` with the in-memory result. The viewers stay in `ck/report/` until M3.
+- `Makefile`: `make run TRIAL=<name> [RUN=oracle]`, default settings only. `CLAUDE.md` Commands lists it. `calibrated_kabsch/README.md`: setup, run commands, layout, layer table with the `knee_viz` row, run-folder files, and where a new figure goes. Docstrings in `report/__init__.py`, `evaluation/__init__.py` and the `skel_viewer` page footer are updated.
+- Tests:
+  - `ckt/test_architecture.py::test_never_imports_knee_viz`: every module of the package, AST check.
+  - `viz/tests/test_architecture.py`: `knee_viz` imports only `calibrated_kabsch.core`, `.data`, `.evaluation` and `.paths`, the check is checked on a forbidden sample, and nothing prints except `cli.py`.
+  - `ckt/data/test_run_folder.py` (10 tests): exact round trip, truth table, bone frames NaN on a failed frame, no truth, no true points, no `knee_deg`, older folder, absolute `trial_folder`.
+  - `viz/tests/test_report.py` (9): includes `test_figures_equal_the_ones_drawn_from_memory`, where `dof.png` and `errors.png` from the files have the same bytes as when drawn from the `RunResult` the old way.
+  - `viz/tests/test_cli.py` (5), `viz/tests/plots/test_rendered.py` (2).
+  - Moved: `tests/report/test_plots.py` became `viz/tests/plots/test_run.py`, which gained a test for the rejected-count lines. `test_robust_cli.py::test_report_draws_with_rejected_counts` became `viz/tests/test_report.py::test_robust_run_draws`. The scenario has no outliers, so that run rejects nothing; the plot-level test draws non-zero counts.
+  - `test_multi_pose_pipeline.py` lost `--no-report` and now asserts the CLI writes no PNG.
+
+Acceptance (stand-in, synthetic, ASSUMED STA amplitudes, TRACKING-ONLY oracle calibration):
+- Before, at `98570c5`, unchanged code:
+  - `write_motion_preset.py exam --hip-per-knee 0 --out output/skel6dof/motion/exam_fixed_hip.csv`.
+  - `make_standin_npz.py --motion output/skel6dof/motion/exam_fixed_hip.csv`.
+  - `scripts/make_skel6dof.py --npz output/skel6dof/skel_export_exam_fixed_hip_standin_right.npz --motion output/skel6dof/motion/exam_fixed_hip.csv --sta configs/sta_default.json --seed 0`.
+  - `make_skel6dof_trials.py --npz output/skel6dof/skel6dof_exam_fixed_hip_standin_right_seed0.npz`, which runs the dense and the layout trial.
+  - `python -m calibrated_kabsch run --trial output/skel6dof/trials/layout_skel6dof_exam_fixed_hip_standin_right_seed0`.
+  - All three run folders were copied to the scratchpad.
+- After, final code: the same two run commands, then `python -m knee_viz report layout_skel6dof_exam_fixed_hip_standin_right_seed0/oracle`.
+- Result:
+  - Figure names are identical: dense `dof.png`; layout `dof.png`, `errors.png`; CLI `dof.png`, `errors.png`.
+  - Compared with `cmp`, every PNG and every file that existed before is byte-identical, except `run.json`. There, `created` and `git_dirty` changed, `trial_folder` changed in the CLI run (now absolute), and `trial_source` and `tattoos_per_segment` were added.
+  - New files: `truth.csv` and `bone_frames.npz` in all three runs, `marker_errors.csv` in the two layout runs.
+  - After the CLI run alone the folder had no PNG.
+- An earlier dense trial from `make_dense_trial.py --npz <scratchpad>/standin_male_right.npz` was labelled "SKEL male": `data/skel.gender_of` reads the gender from the file name. It was deleted and not used. Stand-in files must be named `..._standin_<side>.npz`.
+
+Other checks:
+- `make run` without `TRIAL` prints the usage and exits 2.
+- `make_synth_trial.py --noise-mm 1.7`, then `make run TRIAL=synth_all_noise1.7mm RUN=make_check`: data, then `dof.png`. The trial has no true points, so there is no `errors.png`, as before.
+- `run_demo.py` ran end to end and wrote "errors.png, dof.png, viewer.html, web/ (no real-camera section: run make_rigid_trial.py first)".
+- `--help` of all 8 changed scripts: exit 0. `make_rendered_trial.py` (needs Blender), `make_rigid_trial.py` (needs a real recording) and the compare scripts (need SKEL exports) were not run in full.
+
+Commands and results (final code):
+- `make check-fast`: exit 0, 38.9 s wall. `ruff check .` "All checks passed!", `ruff format --check .` "183 files already formatted". calibrated_kabsch 614 passed, 5 skipped (29.67 s). marker_tracking 154 passed. viz 34 passed (8.13 s).
+- calibrated_kabsch 614 vs M1's 537:
+  - +69 architecture cases: 75 new `test_never_imports_knee_viz` cases, +2 layer and print cases for `run_folder.py`, -8 for the four modules that left the package.
+  - +10 `test_run_folder.py`.
+  - -2 moved tests.
+- `make regression`: 4 passed.
+
+Review: the project `reviewer` agent ran `make check-fast` (exit 0) and `make regression` (4 passed). Acceptance met, nothing blocking, 7 minor findings:
+- Fixed:
+  1. The CLI path gives no 3D viewer for rendered runs. `write_report` now logs a warning in that branch, and the open issue is below.
+  2. A relative `trial_folder` silently skipped the rendered figures. It is now stored absolute, with a warning when the folder is gone and a test.
+  3. Run folders from before M2 raised a bare KeyError. They are now refused with a clear message, with tests in data and cli.
+  4. The rendered branch had no test. Added unit tests for `calibrated_ids`, `rendered.notes` and `plot_detection`, and a test that a non-rendered trial folder gives the generic figures without warnings. `plot_frames` stays untested: it needs rendered frames, which need Blender.
+  6. The `truth_table` docstring now gives the units of `knee_deg`.
+- Not changed:
+  5. Docstring note on the viewer: covered by fix 1.
+  7. The `make run` comment already says "default settings".
+
+Open issues:
+- Rendered trials: between M2 and M3 only `make_rendered_trial.py` writes `viewer.html`. `python -m calibrated_kabsch run` plus `knee_viz report` gives the figures without the viewer and logs a warning. M3 moves the skel viewer to `knee_viz/viewers/` and has it read `bone_frames.npz`.
+- The rendered branch of `write_report` (`detection.png`, `frames.png`) was not run end to end: Blender is not installed.
+- `calibrated_kabsch` tests import `compare_multi_pose.py`, which now imports `knee_viz.style`. So the calibrated_kabsch suite needs `viz` installed. `make setup` and CI install it.
+
+Next: M3 viewers, diagnostics, offline assets.
 
 ### M1b Separate-branch policy (2026-12-16)
 

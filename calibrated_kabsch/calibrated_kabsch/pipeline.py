@@ -28,10 +28,13 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from calibrated_kabsch.core import knee_angles
 from calibrated_kabsch.core.calibration import Calibration, calibrate_oracle, median_snapshot
 from calibrated_kabsch.core.calibration import save as save_calibration
 from calibrated_kabsch.core.calibration.multi_pose import MultiPoseCalibration, MultiPoseConfig, calibrate_multi_pose
 from calibrated_kabsch.core.estimate import EstimatorConfig, PoseResult, T_from_df, estimate_frame, results_table
+from calibrated_kabsch.core.segments import SEGMENTS
+from calibrated_kabsch.data import run_folder as files
 from calibrated_kabsch.data.trial import Trial
 from calibrated_kabsch.evaluation import metrics
 from calibrated_kabsch.paths import REPO
@@ -189,14 +192,36 @@ def config_hash(config: RunConfig) -> str:
     return hashlib.sha1(text.encode()).hexdigest()
 
 
+def truth_table(trial: Trial) -> pd.DataFrame:
+    """Per estimated frame: frame, the generator's commanded knee flexion in degrees (knee_deg, if the trial
+    has it; the x axis of the figures) and the six true DOF of T_FT (degrees and mm)."""
+    frames = trial.frames
+    table = pd.DataFrame({'frame': frames})
+    if trial.truth.knee_deg is not None:
+        table['knee_deg'] = np.asarray(trial.truth.knee_deg, dtype=float)[frames]
+    for key, values in knee_angles.decompose(trial.truth.T_FT[frames], trial.side).items():
+        table[key] = values
+    return table
+
+
+def bone_frames(result: RunResult) -> dict[str, np.ndarray]:
+    """Estimated bone frames per frame, NaN where the status is not OK (data/run_folder.py BONE_FRAMES)."""
+    failed = np.full((4, 4), np.nan)
+    B = {seg: np.array([r.B[seg] if r.status == 'OK' else failed for r in result.results]) for seg in SEGMENTS}
+    return {'frame': np.asarray(result.trial.frames), 'B_F': B['FEMUR'], 'B_T': B['TIBIA']}
+
+
 def write(result: RunResult, folder: str | Path, trial_folder: str | Path | None = None) -> Path:
-    """Write the run's tables and run.json. The figures are written by report/."""
+    """Write the run folder (data/run_folder.py): tables, run.json, and the numbers the figures draw.
+    The figures themselves come from python -m knee_viz report <folder>."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    c = result.calib
+    c, trial = result.calib, result.trial
     meta = {
-        'trial': result.trial.name,
-        'trial_folder': str(trial_folder) if trial_folder else None,
+        'trial': trial.name,
+        'trial_folder': str(Path(trial_folder).resolve()) if trial_folder else None,  # absolute: knee_viz reads it
+        'trial_source': trial.source,
+        'tattoos_per_segment': {seg: sum(s == seg for s, _ in trial.segment_map.values()) for seg in SEGMENTS},
         'created': datetime.now().astimezone().isoformat(timespec='seconds'),
         'git_commit': _git_commit(),
         'git_dirty': _git_dirty(),
@@ -219,13 +244,20 @@ def write(result: RunResult, folder: str | Path, trial_folder: str | Path | None
         'config_hash': config_hash(result.config),
         'status': result.estimates['status'].value_counts().to_dict(),
     }
-    (folder / 'run.json').write_text(json.dumps(meta, indent=1) + '\n')
-    save_calibration(c, folder / 'calib.json')
-    result.estimates.to_csv(folder / 'estimates.csv', index=False)
+    (folder / files.RUN_JSON).write_text(json.dumps(meta, indent=1) + '\n')
+    save_calibration(c, folder / files.CALIB)
+    result.estimates.to_csv(folder / files.ESTIMATES, index=False)
     if result.estimates_clean is not None:
-        result.estimates_clean.to_csv(folder / 'estimates_true_points.csv', index=False)
+        result.estimates_clean.to_csv(folder / files.ESTIMATES_TRUE_POINTS, index=False)
     for src, e in result.errors.items():
-        e.to_csv(folder / f'errors_{src}.csv', index=False)
+        e.to_csv(folder / files.errors_file(src), index=False)
     if result.errors:
-        result.summary.to_csv(folder / 'summary.csv')
+        result.summary.to_csv(folder / files.SUMMARY)
+    if trial.truth is not None:
+        truth_table(trial).to_csv(folder / files.TRUTH, index=False)
+    if result.marker_err_mm is not None:
+        median_mm, max_mm = result.marker_err_mm
+        marker_errors = pd.DataFrame({'frame': trial.frames, 'median_mm': median_mm, 'max_mm': max_mm})
+        marker_errors.to_csv(folder / files.MARKER_ERRORS, index=False)
+    np.savez(folder / files.BONE_FRAMES, **bone_frames(result))
     return folder

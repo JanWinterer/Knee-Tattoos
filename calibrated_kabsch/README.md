@@ -60,14 +60,17 @@ python -m calibrated_kabsch run --trial <exam> --calibration multi_pose_oracle -
 
 ```
 .venv/bin/pip install -e calibrated_kabsch --no-build-isolation --no-deps
+.venv/bin/pip install -e viz --no-build-isolation --no-deps       # knee_viz: the figures
 .venv/bin/python -m pytest calibrated_kabsch/tests
+.venv/bin/python -m pytest viz/tests
 ```
 
 Tests that need a SKEL export skip when there is none.
 
 ## Running it
 
-Each script makes a trial (a set of tattoo positions to test on) and runs the estimator on it once:
+Each script makes a trial (a set of tattoo positions to test on), runs the estimator on it once and draws
+the figures with `knee_viz`:
 
 ```
 .venv/bin/python calibrated_kabsch/scripts/make_synth_trial.py --noise-mm 1.7     # rigid synthetic motion, all 6 DOF
@@ -86,11 +89,13 @@ Each script makes a trial (a set of tattoo positions to test on) and runs the es
   reports is camera noise.
 - `run_demo`: a simulated knee exam with made-up skin drift and a camera model, plus a 3D viewer.
 
-To run the estimator again on a saved trial, for example with other settings:
+To run the estimator again on a saved trial, for example with other settings. `run` writes the numbers
+only; `knee_viz report` draws the figures from the run folder (`make run TRIAL=<name>` does both):
 
 ```
 .venv/bin/python -m calibrated_kabsch list
 .venv/bin/python -m calibrated_kabsch run --trial skel_male_right --name my_test
+.venv/bin/python -m knee_viz report skel_male_right/my_test
 ```
 
 On SKEL data most of the error comes from SKEL's skinning: the skin slides over bones that stay still.
@@ -154,7 +159,7 @@ calibrated_kabsch/
     sim/                   synthetic data with known truth (incl. the 6-DOF generator: motion_table,
                            motion_presets, skel6dof, sta_field)
     evaluation/            errors against the truth
-    report/                figures and the 3D viewers
+    report/                the 3D viewers (they move to viz/knee_viz/viewers in M3)
     pipeline.py            one run: calibrate, estimate, score, write the run folder
     cli.py                 python -m calibrated_kabsch
   scripts/                 make a trial and run it
@@ -175,9 +180,13 @@ together: `data/trial.py`, then `pipeline.py`.
 | evaluation | core, data |
 | report | core, data, evaluation |
 | pipeline | core, data, evaluation |
-| cli | everything except sim |
+| cli | everything except sim and report |
+| knee_viz (`viz/`, separate package) | core, data, evaluation, paths |
 
-`paths.py` (output locations) may be used by data, sim, report, pipeline and cli. Scripts may import
+Nothing in `calibrated_kabsch` imports `knee_viz`: the figures read saved run folders
+(`data/run_folder.py`). `viz/tests/test_architecture.py` checks the `knee_viz` side.
+
+`paths.py` (output locations) may be used by data, sim, report, pipeline, cli and knee_viz. Scripts may import
 anything.
 
 ## Trials and runs
@@ -193,7 +202,9 @@ output/calibrated_kabsch/
   trials/<trial>/          the trial: trial.json, markers_camera.csv, segment_map.csv, truth.npz
                            (rendered trials also keep their render/ and tracked/ folders)
   runs/<trial>/<run>/      one run: run.json (settings, date, git commit), calib.json,
-                           estimates.csv, errors_*.csv, summary.csv, figures
+                           estimates.csv, errors_*.csv, summary.csv, and what the figures draw:
+                           truth.csv, marker_errors.csv, bone_frames.npz (data/run_folder.py).
+                           Figures (python -m knee_viz report) go into the same folder.
 ```
 
 When a trial has the true tattoo positions, the error is split in two by running the estimator on
@@ -233,4 +244,5 @@ those too:
 - A multi-pose mode, distance, kernel or selector: one file in its folder under
   `core/calibration/multi_pose/` and one registry entry in its `config.py`.
 - A new data source (e.g. a phantom): a module in `data/` that returns a `Trial`, plus a script.
-- A new figure: `report/`.
+- A new figure: `viz/knee_viz/`. It reads the run folder (`data/run_folder.py`); if it needs a number
+  the run folder lacks, `pipeline.write` writes it.

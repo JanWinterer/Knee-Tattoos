@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 
 from calibrated_kabsch.core import knee_angles
-from calibrated_kabsch.report.style import (
+from knee_viz.style import (
     BLUE,
     LABELS,
     ORANGE,

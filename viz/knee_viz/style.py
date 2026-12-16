@@ -5,7 +5,7 @@ from __future__ import annotations
 import matplotlib
 
 matplotlib.use('Agg')
-import matplotlib.pyplot as plt  # noqa: E402,F401  (re-exported for the other report modules)
+import matplotlib.pyplot as plt  # noqa: E402,F401  (re-exported for the plot modules)
 
 from calibrated_kabsch.core import knee_angles  # noqa: E402
 from calibrated_kabsch.evaluation.metrics import SOURCE_NAMES  # noqa: E402

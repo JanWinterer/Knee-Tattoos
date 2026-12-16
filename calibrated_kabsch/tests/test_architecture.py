@@ -17,7 +17,7 @@ ALLOWED = {
     'report': {'core', 'data', 'evaluation', 'report', 'paths'},
     'pipeline': {'core', 'data', 'evaluation', 'paths'},
     'paths': set(),
-    'cli': {'core', 'data', 'evaluation', 'report', 'pipeline', 'paths'},
+    'cli': {'core', 'data', 'evaluation', 'pipeline', 'paths'},  # numbers only: figures are in viz/knee_viz
     '__main__': {'cli'},
     '__init__': set(),
 }
@@ -65,6 +65,24 @@ def test_no_reference_prototypes():
                 else []
             )
             assert not any('reference_prototypes' in n or n.startswith('docs') for n in names), path
+
+
+def imported_modules(path: Path) -> set[str]:
+    """Every module name an import statement in the file names (from-imports: the module only)."""
+    out = set()
+    for node in ast.walk(ast.parse(path.read_text())):
+        if isinstance(node, ast.ImportFrom) and node.module:
+            out.add(node.module)
+        elif isinstance(node, ast.Import):
+            out |= {a.name for a in node.names}
+    return out
+
+
+@pytest.mark.parametrize('path', MODULES, ids=lambda p: str(p.relative_to(PKG)))
+def test_never_imports_knee_viz(path):
+    """The dependency is one way: knee_viz (viz/) reads what calibrated_kabsch writes, never the reverse."""
+    bad = sorted(m for m in imported_modules(path) if m == 'knee_viz' or m.startswith('knee_viz.'))
+    assert not bad, f'{path.relative_to(PKG)} imports {bad}'
 
 
 def test_core_never_mentions_truth_objects():

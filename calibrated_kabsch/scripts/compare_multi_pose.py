@@ -51,7 +51,6 @@ from calibrated_kabsch.core.rigid_transforms import inv_T, rot_error_deg  # noqa
 from calibrated_kabsch.core.robust.presets import PRESETS as ROBUST_PRESETS  # noqa: E402
 from calibrated_kabsch.data.trial import Trial  # noqa: E402
 from calibrated_kabsch.paths import REPO  # noqa: E402
-from calibrated_kabsch.report.style import GRID, LABELS, TEXT, TEXT_2, UNITS, style_axis  # noqa: E402
 from calibrated_kabsch.sim.multi_pose_study import (  # noqa: E402
     BANDWIDTHS,
     CALIBRATION_NPZ,
@@ -60,6 +59,7 @@ from calibrated_kabsch.sim.multi_pose_study import (  # noqa: E402
     build_trials,
     build_variants,
 )
+from knee_viz.style import GRID, LABELS, TEXT, TEXT_2, UNITS, style_axis  # noqa: E402
 
 OUTPUT = REPO / 'output' / 'multi_pose_compare'
 

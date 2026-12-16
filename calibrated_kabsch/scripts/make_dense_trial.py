@@ -12,6 +12,7 @@ from calibrated_kabsch import paths
 from calibrated_kabsch.cli import run_trial
 from calibrated_kabsch.data import trial as trial_io
 from calibrated_kabsch.data.skel import dense_trial
+from knee_viz.report import write_report
 
 
 def main() -> None:
@@ -25,7 +26,8 @@ def main() -> None:
     a = ap.parse_args()
     trial = dense_trial(a.npz, a.side, a.n_per_segment, a.band_above_mm, a.band_below_mm, a.seed)
     folder = trial_io.save(trial, paths.TRIALS / trial.name)
-    run_trial(trial, folder)
+    _, out = run_trial(trial, folder)
+    write_report(out)
 
 
 if __name__ == '__main__':

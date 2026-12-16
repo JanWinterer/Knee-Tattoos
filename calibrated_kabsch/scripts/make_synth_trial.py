@@ -12,6 +12,7 @@ from calibrated_kabsch.cli import run_trial
 from calibrated_kabsch.core import knee_angles
 from calibrated_kabsch.data import trial as trial_io
 from calibrated_kabsch.sim import synth
+from knee_viz.report import write_report
 
 
 def main() -> None:
@@ -21,7 +22,8 @@ def main() -> None:
     a = ap.parse_args()
     trial = synth.rigid_trial(a.dof, a.noise_mm)
     folder = trial_io.save(trial, paths.TRIALS / trial.name)
-    run_trial(trial, folder)
+    _, out = run_trial(trial, folder)
+    write_report(out)
 
 
 if __name__ == '__main__':

@@ -25,6 +25,7 @@ Research prototype: knee kinematics (tibia relative to femur, 6 DOF) from skin t
 - `make setup`: venv and editable installs.
 - `make check-fast`: ruff plus fast tests. `make check`: everything.
 - `make regression`: today's estimator outputs unchanged, bit for bit.
+- `make run TRIAL=<name>`: numbers (`python -m calibrated_kabsch run`), then figures (`python -m knee_viz report`).
 - `make demo`: end-to-end demo on the stand-in body.
 
 ## Git

@@ -28,8 +28,8 @@ from calibrated_kabsch.data.io import read_segment_map
 from calibrated_kabsch.data.skel import dense_trial, skin_note, source_name
 from calibrated_kabsch.data.trial import Trial, Truth
 from calibrated_kabsch.paths import REPO
-from calibrated_kabsch.report.write import write_report
 from calibrated_kabsch.sim import tattoo_layout
+from knee_viz.report import write_report
 
 OUTPUT = REPO / 'output' / 'skel6dof'
 LAYOUT_NOTE = 'tattoo layout of a rendered trial, true tattoo centres (no rendering, no tracker)'
@@ -87,7 +87,7 @@ def run_and_report(trial: Trial, trial_folder: Path) -> Path:
     result = pipeline.run(trial)
     run_folder = OUTPUT / 'runs' / trial.name / 'oracle'
     pipeline.write(result, run_folder, trial_folder)
-    figures = write_report(result, run_folder, trial_folder)
+    figures = write_report(run_folder)
     print(result.label)
     columns = [c for c in result.summary.columns if c[1] in ('median', 'max')]
     print(result.summary[columns].round(3).to_string())

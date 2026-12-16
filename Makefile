@@ -1,7 +1,7 @@
 PY := .venv/bin/python
 VIZ_TESTS := $(wildcard viz/tests)
 
-.PHONY: setup lint test-fast check-fast check regression regression-record data-smoke exp-smoke demo demo-skel
+.PHONY: setup lint test-fast check-fast check regression regression-record run data-smoke exp-smoke demo demo-skel
 
 # marker_tracking has no [project] table, so it is not installable: its tests run from its folder
 # (pythonpath = ["."]) and only its requirements are installed. Torch and SKEL only with the licensed models.
@@ -35,6 +35,14 @@ regression:
 
 regression-record:
 	$(PY) calibrated_kabsch/tests/regression/record.py
+
+# One saved trial: numbers (calibrated_kabsch, default settings), then figures (knee_viz) from the run folder.
+# make run TRIAL=<trial name> [RUN=<run name>]
+RUN ?= oracle
+run:
+	@test -n "$(TRIAL)" || { echo 'usage: make run TRIAL=<trial name> [RUN=<run name>]'; exit 2; }
+	$(PY) -m calibrated_kabsch run --trial $(TRIAL) --name $(RUN)
+	$(PY) -m knee_viz report $(TRIAL)/$(RUN)
 
 data-smoke:
 	$(PY) -m calibrated_kabsch generate --config configs/datasets/smoke.json
