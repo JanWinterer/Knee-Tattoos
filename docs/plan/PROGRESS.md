@@ -9,6 +9,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 |---|---|---|---|
 | M0 Bootstrap | DONE | de18f05, 36ceea4 (CI fix) | 2026-12-16 |
 | M1 Lint and hygiene | DONE | see `git log --grep '^M1'` | 2026-12-16 |
+| M1b Separate-branch policy | DONE | see `git log --grep '^M1b'` | 2026-12-16 |
 | M2 viz package skeleton | TODO | | |
 | M3 Viewers, diagnostics, offline assets | TODO | | |
 | M4 Dataset shards | TODO | | |
@@ -40,6 +41,24 @@ Recorded on the Mac (Python 3.12.16, `.venv/bin/python --version`) at `a32a3b8`,
 ## Log
 
 Newest entry on top. Per milestone: plan, what changed (files), commands run with results, open issues, next step.
+
+Phase tags: `phase-0-done` on `8b89a8d` (M1).
+
+### M1b Separate-branch policy (2026-12-16)
+
+Policy (user decision): this branch stays fully separate. Nothing merges into `skel-6dof` or `main` until the user decides. No new PRs.
+
+What changed:
+- PR #1 (Phase 0 into `skel-6dof`): `gh pr ready 1 --undo` turned it into a draft. `gh pr comment 1` added "Review window only, not for merging during the sprint." Checked with `gh pr view 1 --json isDraft,state,comments`: `isDraft` true, `state` OPEN, the comment is listed.
+- `.claude/settings.json`: `Bash(gh pr merge*)` added to `deny`. The file still parses (`json.load`).
+- `CLAUDE.md` (Workflow step 7, Git), `docs/plan/MILESTONES.md` (header), `docs/plan/MASTER_PLAN.md` section 12, renamed "Branch and tag strategy": no new PRs and no merges. At each phase end, run `/code-review` and `/simplify`, record both here, then push an annotated tag `phase-<n>-done` on the last milestone commit of the phase.
+- The phase ends are M1, M3, M7, M11, M14 and M15. The old section 12 list (M1, M3, M7, M11, M15) skipped M14, the last milestone of Phase 4 in `MILESTONES.md`. One tag per phase needs M14 as well, so it is in the list now.
+- Tag `phase-0-done` (annotated) on `8b89a8d`, the last M1 commit, pushed with this commit. This log has no `/code-review` or `/simplify` run for Phase 0; M1 had the `reviewer` agent only. The tag was set at once, on the user's instruction.
+- `.git-blame-ignore-revs`: not added. No M1 commit only reformats code. `60611f5` combines `ruff format` (148 files) with hand fixes: B905 `strict=True`, logging, `sim/multi_pose_study.py`, `pipeline.write`. `8b89a8d` touches only `ci.yml` and this file. Ignoring `60611f5` in blame would hide real changes.
+
+Commands and results: `make check-fast`: exit 0, calibrated_kabsch 537 passed, 5 skipped (29.82 s), marker_tracking 154 passed. No code changed, so `make regression` was not rerun.
+
+Next: M2 viz package skeleton.
 
 ### M1 Lint and hygiene (2026-12-16)
 

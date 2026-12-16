@@ -441,12 +441,13 @@ Never cut: M0, M1, the regression test, M8 to M13, labels.
 
 ---
 
-## 12. Branch and PR strategy
+## 12. Branch and tag strategy
 
-- Sprint branch `prototype/learned-correction` from `skel-6dof`.
+- Sprint branch `prototype/learned-correction` from `skel-6dof`. It stays fully separate: nothing merges into `skel-6dof` or `main` until the user decides (policy since M1b, 16 Dec 2026).
 - One commit per milestone, message `M<n>: <title>`, pushed at once.
-- PR into `skel-6dof` at the end of each phase (after M1, M3, M7, M11, M15). Run `/code-review` and `/simplify` before opening the PR.
-- `main` and `skel-6dof` receive no direct pushes. Deny rules in `.claude/settings.json` enforce this.
+- No new PRs and no merges. PR #1 (Phase 0) is a draft, a review window only.
+- At the end of each phase (after M1, M3, M7, M11, M14, M15): run `/code-review` and `/simplify`, record both in `PROGRESS.md`, then push an annotated tag `phase-<n>-done` on the last milestone commit of the phase.
+- `main` and `skel-6dof` receive no direct pushes, and `gh pr merge` is not allowed. Deny rules in `.claude/settings.json` enforce this.
 - Tag `v0.2-xmas` at M15.
 - Teammate code (root `scripts/`, `run_knee_bend.py`): change only where a milestone needs a change, keep commands in `README.md` working.
 

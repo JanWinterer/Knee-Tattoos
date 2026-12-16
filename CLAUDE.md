@@ -18,6 +18,7 @@ Research prototype: knee kinematics (tibia relative to femur, 6 DOF) from skin t
 4. Finish a milestone only when its acceptance criteria pass. Then update `PROGRESS.md` (status, what changed, commands run, results, open issues), commit `M<n>: <title>`, and push.
 5. If a milestone stays blocked after two honest attempts, mark the milestone BLOCKED in `PROGRESS.md` with the reason, and continue with the next milestone without a dependency on the blocked one.
 6. One milestone per context. After pushing, stop and say which milestone comes next.
+7. Phase end (after M1, M3, M7, M11, M14, M15): run `/code-review` and `/simplify`, record both in `PROGRESS.md`, then push an annotated tag `phase-<n>-done` on the last milestone commit of the phase. No PR.
 
 ## Commands
 
@@ -29,6 +30,7 @@ Research prototype: knee kinematics (tibia relative to femur, 6 DOF) from skin t
 ## Git
 
 - Work on `prototype/learned-correction`. Never push to `main` or `skel-6dof`. Never force push. Never rewrite pushed history.
+- This branch stays separate. Open no new PRs and merge nothing into `skel-6dof` or `main` until the user decides. PR #1 stays a draft, a review window only. `gh pr merge` is denied in `.claude/settings.json`.
 - One commit per milestone. Small fix commits are fine. Messages start with the milestone id.
 
 ## Conventions (keep them)

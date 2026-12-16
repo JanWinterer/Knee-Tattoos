@@ -22,6 +22,7 @@
       "Bash(git push origin skel-6dof*)",
       "Bash(git reset --hard*)",
       "Bash(git clean*)",
+      "Bash(gh pr merge*)",
       "Bash(rm -rf models*)",
       "Edit(./models/**)"
     ]

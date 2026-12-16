@@ -2,6 +2,8 @@
 
 Execute in order. One milestone per Claude Code context. Each milestone ends with: fast checks green, `PROGRESS.md` updated, one commit `M<n>: <title>`, push to `prototype/learned-correction`.
 
+Each phase ends (after M1, M3, M7, M11, M14, M15) with: `/code-review` and `/simplify` run and recorded in `PROGRESS.md`, then an annotated tag `phase-<n>-done` on the last milestone commit of the phase, pushed. No new PRs and no merges into `skel-6dof` or `main` until the user decides. PR #1 stays a draft review window.
+
 Global acceptance after every milestone up to M11: `make regression` passes (today's oracle and multi-pose results unchanged, bit for bit).
 
 Paths: `ck` = `calibrated_kabsch/calibrated_kabsch`, `ckt` = `calibrated_kabsch/tests`.
