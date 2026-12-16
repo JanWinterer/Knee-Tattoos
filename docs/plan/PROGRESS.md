@@ -89,8 +89,11 @@ Review: the project `reviewer` agent (`.claude/agents/reviewer.md`, now loaded) 
   - `git_dirty` counting untracked files: deliberate, because an untracked module can change results; the docstring says so.
   - The `export_take.py` and CI-tolerance notes are already open issues.
 
+CI:
+- Run on `60611f5` (`gh run view 49888377575`): success. `ruff check .` "All checks passed!", calibrated_kabsch 537 passed, 5 skipped (71.88 s on the runner, regression and robust off-baseline tests included under the new tolerance), marker_tracking 154 passed.
+- That workflow still lacked `ruff format --check .` and described the M0 tolerance. Fixed in `.github/workflows/ci.yml` in the follow-up commit.
+
 Open issues:
-- CI must confirm the new tolerance on Linux (only the frame-0 difference from M0 is known).
 - `export_take.py` changes are untested until Blender is installed.
 
 ### M0 Bootstrap (2026-12-16)

@@ -15,7 +15,9 @@ jobs:
           scipy==1.17.1 pandas==3.0.6 matplotlib==3.11.2 pytest==9.2.0 ruff==0.17.7 hypothesis
       - run: if [ -d viz ]; then pip install -e viz; fi
       - run: ruff check .
-      # GitHub sets CI=true: the regression test then allows 1e-9 absolute on float columns.
+      - run: ruff format --check .
+      # GitHub sets CI=true: the regression and robust off-baseline tests then compare float columns with
+      # assert_allclose(rtol=1e-9, atol=1e-12) instead of byte for byte.
       - run: pytest -q -m "not slow" calibrated_kabsch/tests
       - run: cd marker_tracking && pytest -q
       - run: if [ -d viz/tests ]; then pytest -q -m "not slow" viz/tests; fi
