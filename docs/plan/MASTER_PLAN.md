@@ -1,0 +1,488 @@
+# Prototype master plan: learned post-Kabsch correction for skin-tattoo knee tracking
+
+Date: Wed 16 Dec 2026. Owner: Jan Winterer. Base: `JanWinterer/Knee-Tattoos`, branch `skel-6dof`, commit `a32a3b8`.
+Target: a working prototype testbed by Wed 23 Dec 2026, physical tests in January, paper and final presentation by end of January 2027.
+
+Status of this document: research plan. Nothing in the repository was changed. All code below is illustrative pseudocode.
+
+How this plan was made: the PI read the code (snapshot verified by hash). Two agents were started, one for a code audit and one for this plan. Both stopped at the account usage limit before writing results. The PI then wrote both parts. The audit sits in `notes/CODE_AUDIT.md`.
+
+---
+
+## 1. The idea in one page
+
+The current estimator works like this. Per segment, Kabsch fits the tattoo cluster motion `M` since calibration. The bone is assumed to move the same way: `B = M @ B0`. The knee pose is `T_FT = inv(B_femur) @ B_tibia`.
+
+The error comes from skin sliding over bone. Most of the slide is a rigid shift of the whole tattoo cluster, which no residual reveals. So the Kabsch bone pose is off by a 6-DOF transform, the same for all tattoos on the segment, and the size of the offset depends on the joint angles.
+
+The new stage adds a learned correction after Kabsch:
+
+```
+K      = M @ B0_ref                       Kabsch bone pose (existing)
+x      = features(first-pass knee pose, femur orientation change, body features)
+C(x)   = exp( f(x) ),  f(x) in R^6        predicted correction, with covariance
+B_hat  = K @ C(x)                         corrected bone pose
+repeat once with angles from B_hat
+```
+
+Training target per frame and segment, from the simulator:
+
+```
+y = log( inv(K) @ B_true )                six numbers: 3 rotation, 3 translation
+```
+
+Learning has two levels:
+
+1. Population prior. Fit the correction curve on many simulated bodies. Store the average curve and how much curves vary between bodies.
+2. Patient fine-tuning. Take a few calibration holds where the true bone pose is known (simulator now, pointer touches on divots in January, X-ray with beads later). Update the curve for this patient with a Bayesian posterior. Keep one hold back as a check.
+
+Why this design, in plain terms:
+
+- The correction plugs into an existing hook. The code already supports a calibration whose bone frame depends on the knee pose (`depends_on_pose`, `second_pass`). A correction `B0(x) = B0_ref @ C(x)` is exactly such a calibration.
+- The simulator's skin is not human skin. SKEL glues skin to bone through blend weights and the STA field follows rules the team wrote. A prior trained on SKEL gives the shape of the curve, never the patient's values. Patient holds are mandatory.
+- The council found the existing synthetic test circular: the STA field is linear in the same angles as the interp mode. So the testbed needs new artefact families and splits holding whole families out.
+
+What the prototype must answer by Christmas, on synthetic data only:
+
+1. Does a population prior plus K holds beat K holds alone, and for which K?
+2. Does the prior hurt when the test artefacts come from a family absent in training?
+3. Are the uncertainty bands honest (coverage near nominal on held-out bodies)?
+
+---
+
+## 2. Definition of done
+
+### Christmas prototype (Wed 23 Dec)
+
+1. `make demo` runs on a fresh clone without SKEL files, in under 10 minutes on the MacBook Air, and opens a comparison dashboard offline.
+2. The demo generates a population on the stand-in body, trains the prior, fine-tunes on held-out bodies, and compares at least 5 methods: single-pose Kabsch, multi-pose interp, robust Kabsch, correction with prior plus holds, correction with holds only.
+3. Splits hold out whole bodies and at least one whole artefact family.
+4. Every method reports per-DOF errors under the council policy (flexion REPORT, varus-valgus QUALIFY, IE change only, translations WITHHOLD) and, where available, uncertainty with coverage.
+5. `make demo-skel` runs the same pipeline on SKEL bodies on the Mac (licensed files present).
+6. All visualization code lives in `viz/`. An architecture test proves `calibrated_kabsch` never imports `knee_viz`.
+7. CI runs lint and the fast tests on every push. All existing tests still pass.
+8. Every synthetic number carries its label.
+
+### January version (end of January)
+
+1. Calibration from pointer touches (`frame_source='landmarks'`) with a touch-noise model.
+2. A D456 recording adapter from `marker_tracking` output to trials, with calibration holds.
+3. Physical-model results: week-1 tests from the council blueprint (divot repeatability first).
+4. At least two alternative ideas in the same bench: hip-centre factor, bone-fixed printed targets.
+5. A frozen results set and the figure pipeline for the paper.
+
+---
+
+## 3. Target repository structure
+
+Evolution, not rewrite. `marker_tracking/` stays as is.
+
+```
+Knee-Tattoos/
+  CLAUDE.md                         project rules for Claude Code (under 200 lines)
+  Makefile                          setup, check, test, demo, demo-skel, viz
+  pyproject.toml                    root: ruff and pytest config only
+  .github/workflows/ci.yml          lint and fast tests on push
+  .claude/                          settings.json, hooks/, agents/
+  docs/
+    plan/                           MASTER_PLAN.md, MILESTONES.md, PROGRESS.md, DEMO_SCRIPT.md
+    SKEL_6DOF.md, MULTI_POSE_CALIBRATION.md, ROBUST_FIT.md
+  configs/
+    sta_default.json                existing
+    artefacts/*.json                one file per artefact family setting
+    datasets/*.json                 population, motions, families, seeds
+    experiments/*.json              methods x datasets x splits x holds
+  calibrated_kabsch/
+    calibrated_kabsch/
+      core/                         estimator, imports only core
+        correction/                 NEW: se3.py, basis.py, model.py, posterior.py, calibration.py
+      data/                         Trial, io, NEW dataset.py (shards, manifest), holds.py
+      sim/                          generator, NEW population.py, artefacts/ (registry)
+      learning/                     NEW: targets.py, features.py, fit_population.py
+      evaluation/                   metrics, NEW diagnostics.py, uncertainty.py, policy.py
+      experiments/                  NEW: methods.py, config.py, splits.py, runner.py, results.py
+      pipeline.py                   one run (unchanged role)
+      cli.py                        data commands only, no figures
+    tests/                          mirrors the package
+    scripts/                        thin wrappers over package functions
+  viz/                              NEW: the only place for figures, viewers, Blender scenes
+    pyproject.toml                  package knee_viz, depends on calibrated_kabsch
+    knee_viz/
+      style.py
+      plots/                        run figures, comparison figures, correction curves
+      viewers/                      demo, skel, robust, multi_pose, correction (HTML payload builders)
+      templates/                    HTML templates
+      static/vendor/                three.js, d3 (offline)
+      dashboard.py                  experiment comparison page
+      cli.py                        python -m knee_viz report|compare|viewer|dashboard
+    blender/                        blender_import_knee.py (moved)
+    tests/
+  marker_tracking/                  unchanged
+  scripts/                          SKEL export scripts (torch, licensed models)
+  run_knee_bend.py                  unchanged entry point
+```
+
+### Layer rules (extended architecture test)
+
+| Layer | Allowed imports |
+|---|---|
+| core | core |
+| data | core, data, paths |
+| sim | core, data, sim, paths |
+| learning | core, data, learning |
+| evaluation | core, data, evaluation |
+| experiments | core, data, sim, learning, evaluation, pipeline, experiments, paths |
+| pipeline | core, data, evaluation, paths |
+| cli | everything inside calibrated_kabsch |
+| knee_viz (separate package) | calibrated_kabsch.core, .data, .evaluation, .paths, and saved files |
+| calibrated_kabsch, any layer | never knee_viz |
+
+`learning/` sees truth, because training needs targets. `core/correction/` never sees truth. Fine-tuning from holds counts as calibration: a hold carries a measured bone pose, the same way the multi-pose calibration takes bone frames as arrays today.
+
+---
+
+## 4. Interfaces (pseudocode)
+
+### 4.1 Estimation context and the extended hook
+
+```python
+@dataclass(frozen=True)
+class EstimationContext:            # core/estimate.py
+    knee_pose: np.ndarray           # (4,4) current T_FT estimate
+    femur_rotation_change: np.ndarray  # (3,) rotvec of femur cluster since calibration, hip proxy
+    body: np.ndarray | None         # pre-op features, e.g. thigh length, girth (metres)
+
+class Calibration:                  # base.py, extended
+    depends_on_pose: bool
+    def reference(self, seg, knee_pose=None, context=None) -> tuple[P0, B0]
+    def reference_cov(self, seg, context) -> np.ndarray | None   # (6,6) or None
+
+EstimatorConfig.n_passes: int = 2   # 2 reproduces today's second pass
+PoseResult.cov_correction: dict[seg, (6,6)]
+PoseResult.dof_std: dict[str, float]   # from sampling the correction
+```
+
+Default behaviour stays bit-identical. A regression test runs today's oracle and multi-pose runs and compares `estimates.csv` exactly.
+
+Observable features only. In surgery nobody measures hip angles. The hip proxy is the femur cluster rotation since calibration in camera coordinates, valid while the pelvis stays still on the table. An `oracle_features` method uses the simulator's true hip angles, labelled ORACLE-FEATURES, as an upper bound.
+
+### 4.2 Correction model
+
+```python
+@dataclass
+class BasisSpec:                    # core/correction/basis.py
+    flexion_knots_deg: tuple        # cubic B-spline, e.g. (0, 30, 60, 90, 120)
+    hip_terms: bool                 # adds linear terms in the 3 hip-proxy components
+    def __call__(self, features) -> np.ndarray   # (p,)
+
+@dataclass
+class CorrectionModel:              # core/correction/model.py
+    basis: BasisSpec
+    mean: dict[str, np.ndarray]     # seg -> (6p,) population mean of coefficients
+    cov: dict[str, np.ndarray]      # seg -> (6p,6p) between-body covariance
+    noise: dict[str, np.ndarray]    # seg -> (6,6) within-body residual covariance
+    label: str                      # e.g. "prior: stand-in, families A+B"
+    def predict(self, seg, features) -> tuple[np.ndarray, np.ndarray]  # mean (6,), cov (6,6)
+    def save(path) / load(path)     # JSON metadata + npz arrays
+```
+
+Per-body model: `y_t = W_b phi(x_t) + e_t`, with `vec(W_b) ~ N(mean, cov)` and `e_t ~ N(0, noise)`.
+
+### 4.3 Population fit (learning/fit_population.py)
+
+1. Per training body: ridge least squares for `W_b`.
+2. `mean` = average of `vec(W_b)`.
+3. `cov` = shrunk covariance of `vec(W_b)` (Ledoit-Wolf), because bodies are few compared with coefficients.
+4. `noise` = covariance of residuals.
+
+A test recovers known `mean` and `cov` from synthetic linear-Gaussian data.
+
+### 4.4 Fine-tuning (core/correction/posterior.py)
+
+```python
+@dataclass
+class Hold:                         # data/holds.py
+    frames: list[int]               # still frames of the hold
+    bone_frames: dict[str, np.ndarray]   # measured B_k per segment
+    source: str                     # 'simulator' | 'touch' | 'xray'
+    meas_cov: dict[str, np.ndarray] # (6,6) per segment, from touch noise or 0
+
+def fine_tune(model, holds_features, holds_targets, meas_cov) -> CorrectionModel
+    # Gaussian posterior of vec(W) given K holds:
+    # precision = inv(cov) + sum_k Phi_k^T inv(noise + meas_cov_k) Phi_k
+    # mean_post = inv(precision) (inv(cov) mean + sum_k Phi_k^T inv(...) y_k)
+```
+
+With zero holds the posterior equals the prior. With a flat prior (`cov` large) the result equals holds-only regression, which is the "patient only" method.
+
+### 4.5 Correction calibration (core/correction/calibration.py)
+
+```python
+class CorrectionCalibration(Calibration):
+    base: Calibration               # P0, B0_ref from the reference hold
+    model: CorrectionModel          # posterior after fine-tuning
+    depends_on_pose = True
+    def reference(self, seg, knee_pose=None, context=None):
+        mu, _ = self.model.predict(seg, features(context))
+        return self.base.P0[seg], self.base.B0[seg] @ se3_exp(mu)
+```
+
+### 4.6 Methods and experiments
+
+```python
+class Method(Protocol):             # experiments/methods.py
+    name: str
+    needs_training: bool
+    def fit(self, train: DatasetView) -> None            # no-op for classic methods
+    def calibrate(self, trial, holds: list[Hold]) -> Calibration
+    estimator: EstimatorConfig
+
+METHODS = {
+  'kabsch_single':        ...,      # oracle reference hold, today's default
+  'multi_pose_interp':    ...,      # existing interp mode over the holds
+  'robust_kabsch':        ...,      # PRESETS['full_huber']
+  'correction_prior':     ...,      # population prior, reference hold only
+  'correction_finetuned': ...,      # prior + K holds
+  'correction_holds_only':...,      # flat prior + K holds
+  'correction_oracle_features': ...,# upper bound, labelled
+}
+```
+
+Experiment config (JSON):
+
+```json
+{
+  "name": "xmas_main",
+  "dataset": "configs/datasets/standin_pop64.json",
+  "methods": ["kabsch_single", "multi_pose_interp", "robust_kabsch",
+              "correction_prior", "correction_finetuned", "correction_holds_only"],
+  "splits": [{"kind": "leave_bodies_out", "test_fraction": 0.25, "seed": 0},
+             {"kind": "leave_family_out", "family": "hysteresis"}],
+  "n_holds": [1, 2, 3, 4, 6],
+  "hold_flexions_deg": [0, 30, 60, 90, 110, 15],
+  "seeds": [0, 1, 2]
+}
+```
+
+---
+
+## 5. Data formats
+
+### 5.1 Dataset shard
+
+One `.npz` per (body, motion, artefact family, seed):
+
+| Key | Shape | Content |
+|---|---|---|
+| `markers` | (F, N, 3) float32 | tattoo centres, metres, NaN when unseen |
+| `marker_ids`, `marker_segment`, `marker_admissible` | (N,) | ids, FEMUR/TIBIA/IGNORE, incision flag |
+| `B_F`, `B_T` | (F, 4, 4) | true bone frames, marker coordinates |
+| `T_FT` | (F, 4, 4) | true knee pose |
+| `motion_table` | (F, 10) | the existing motion columns |
+| `hold_frames` | ragged, JSON | frames of each calibration hold |
+| `body` | JSON | body id, generator (`standin` or `skel`), gender, betas, anthropometrics |
+| `artefact` | JSON | family name, parameters, seed, ASSUMED label |
+| `meta` | JSON | generator version, config hash, git commit, label |
+
+Full meshes stay out of shards. A viewer regenerates them on demand from the body record.
+
+### 5.2 Manifest
+
+`dataset.json`: name, generator version, config, config hash, creation time. `manifest.csv`: one row per shard with body id, motion, family, seed, split tags, file name, frame count.
+
+### 5.3 Run directory
+
+```
+output/experiments/<experiment>/<config_hash>/
+  config.json                      the resolved config
+  models/<split>/<method>.json|npz trained priors
+  runs/<split>/<method>/<shard>/   estimates.csv, run.json, diagnostics.npz
+  results.csv                      long format, one row per method x shard x DOF x n_holds
+  summary.csv                      aggregated table
+```
+
+### 5.4 Results columns
+
+`experiment, config_hash, split, method, n_holds, body_id, family, seed, dof, rmse, mae, bias, p95_abs, max_abs, change_rmse_matched_flex, coverage_68, coverage_95, frac_ok, policy, label`
+
+---
+
+## 6. Artefact families
+
+All amplitudes ASSUMED. Each family is one file under `sim/artefacts/` and one registry entry. Every family is zero at pose 0, deterministic per seed, and independent of the other families' streams.
+
+| Family | What changes | Why |
+|---|---|---|
+| `linear_rigid` | existing rigid slide, linear in flexion and hip change | baseline, kept for regression |
+| `nonlinear_flexion` | rigid slide as a saturating curve of flexion | breaks the linear match with interp |
+| `hip_driven` | thigh slide driven mainly by hip angle change | council: hip angle drives thigh STA |
+| `hysteresis` | slide depends on direction and history of flexion | held out in the main split |
+| `nonuniform` | smooth random deformation field per tattoo | the small non-rigid part |
+| `press` | existing hand-press dent | occlusion-like events |
+| `dropout` | tattoos missing in bursts | robustness |
+| `depth_noise_d456` | ray-aligned noise, about 1 mm per pixel at 0.65 m | camera |
+| `frame_error_d0` | rotation error of the reference bone frame | landmark digitisation |
+| `hold_touch_noise` | noise on hold bone frames from touch error 0.3 to 1.0 mm | January realism |
+
+Families combine: a dataset config lists a mix per shard.
+
+---
+
+## 7. Experiments for the prototype
+
+| ID | Question | Design | Output |
+|---|---|---|---|
+| E1 | Does the prior help, and at which K? | leave-bodies-out, K = 1, 2, 3, 4, 6 holds | error vs K per method and DOF |
+| E2 | Does the prior transfer to an unseen artefact family? | leave-family-out (train without `hysteresis`, test on `hysteresis`) | same curves, plus the gap to E1 |
+| E3 | Does the prior hurt with almost no holds? | K = 1, mismatched family | method vs plain Kabsch, per DOF |
+| E4 | Are the bands honest? | coverage of 68 and 95 percent intervals | coverage plot |
+| E5 | How sensitive to hold quality? | touch noise 0.3, 0.5, 1.0 mm on holds | error vs noise |
+| E6 | Frame error | D0 on, changes at matched flexion | absolute vs change errors |
+
+E1 to E4 belong to the Christmas demo. E5 and E6 go to January.
+
+---
+
+## 8. Milestones
+
+Each milestone fits one Claude Code session. The full acceptance criteria live in `artifacts/repo_kit/docs/plan/MILESTONES.md`.
+
+| ID | Phase | Milestone | Depends on | Target day |
+|---|---|---|---|---|
+| M0 | 0 Safety net | Bootstrap: branch, venv, baseline test run, repo kit, `.gitignore` fix, Makefile, CI | none | Wed 16 |
+| M1 | 0 | Lint and hygiene: ruff config, auto fixes, logging, script cross-imports, egg-info, run metadata | M0 | Thu 17 |
+| M2 | 1 Viz split | `viz/` package skeleton, plots moved, CLI writes data only, architecture test | M1 | Thu 17 |
+| M3 | 1 | Viewers moved, viewer math to `evaluation/diagnostics.py`, vendored JS, golden payload tests, Blender scene moved | M2 | Fri 18 |
+| M4 | 2 Data at scale | Dataset shards and manifest, Trial conversion, round-trip tests | M1 | Fri 18 |
+| M5 | 2 | Body population: stand-in shape parameters, SKEL betas sampling, anthropometric features | M4 | Sat 19 |
+| M6 | 2 | Artefact family registry and the new families | M4 | Sat 19 |
+| M7 | 2 | `generate` command, dataset configs, parallel generation, smoke dataset | M5, M6 | Sun 20 |
+| M8 | 3 Correction | SE(3) log and exp with property tests, training targets | M7 | Sun 20 |
+| M9 | 3 | Observable features, hip proxy, basis | M8 | Mon 21 |
+| M10 | 3 | CorrectionModel, population fit, save and load | M9 | Mon 21 |
+| M11 | 3 | Holds, posterior fine-tuning, CorrectionCalibration, estimator context, DOF uncertainty | M10 | Tue 22 |
+| M12 | 4 Bench | Method registry, experiment config, splits, runner, results table | M11 | Tue 22 |
+| M13 | 4 | Metrics: council policy, coverage, matched-flexion change errors, summary | M12 | Tue 22 |
+| M14 | 4 | `knee_viz compare` figures and offline dashboard, correction-curve viewer | M13, M3 | Wed 23 |
+| M15 | 5 Demo | `make demo`, `make demo-skel`, demo script, README, tag `v0.2-xmas` | M14 | Wed 23 |
+| M16 | Jan | Landmark calibration: touches contract, divot holds, touch-noise model | M15 | Jan wk 1 |
+| M17 | Jan | D456 recording adapter, time join, holds from touches | M16 | Jan wk 1 |
+| M18 | Jan | Alternative methods: hip-centre factor, bone-fixed targets | M15 | Jan wk 2 |
+| M19 | Jan | Physical test tooling: week-1 tests W1-a to W1-f | M17 | Jan wk 2 |
+| M20 | Jan | Paper figure pipeline, results freeze | M18, M19 | Jan wk 3 |
+| M21 | Jan | X-ray hold source interface (stub and contract only) | M16 | Jan wk 3 |
+
+Critical path: M0, M1, M4, M5 and M6, M7, M8 to M13, M14, M15. The viz split (M2, M3) runs off the critical path and is the first candidate for a cloud session.
+
+---
+
+## 9. Schedule
+
+### Sprint to Christmas
+
+| Day | Claude Code | Human (Jan) |
+|---|---|---|
+| Wed 16 | M0 (plan mode first, then auto) | Mac setup, copy SKEL files and the two lost docs, review M0 plan |
+| Thu 17 | M1, M2 | Check `/usage` after M1, recalibrate the pace |
+| Fri 18 | M3, M4 | Open the moved viewers offline, confirm they look the same |
+| Sat 19 | M5, M6 | Run SKEL body sampling once locally, check a few bodies in Blender |
+| Sun 20 | M7, M8 | Review artefact family plots, sanity-check ASSUMED amplitudes |
+| Mon 21 | M9, M10 | Read the population fit output, decide basis size |
+| Tue 22 | M11, M12, M13 | Review first E1 results |
+| Wed 23 | M14, M15 | Dry run of the demo, tag the release |
+
+Rule of thumb for quota: after M1, note how much of the 5-hour window and the weekly cap one milestone used (`/usage`). If the weekly cap will not cover M15 by Wed 23, apply the reduced scope in section 11 at once, not on the last day.
+
+### January
+
+| Week | Work |
+|---|---|
+| 4 to 8 Jan | M16, M17. Build or finish the phantom with divots. Week-1 divot repeatability test (council gate: 0.5 mm OptiTrack, 1.0 mm D456 pointer averaged over a 30-frame hold). |
+| 11 to 15 Jan | M18, M19. Physical recordings: holds plus motion. First real comparison table. |
+| 18 to 22 Jan | M20, M21. Results freeze. Paper figures. |
+| 25 to 31 Jan | Paper writing, presentation, demo rehearsal. |
+
+---
+
+## 10. Testing strategy
+
+- Fast suite under 60 seconds: `make test-fast` (`pytest -m "not slow"`). The Stop hook and CI run this.
+- Slow marker for generation and full experiments.
+- Regression: today's oracle and multi-pose runs on two stand-in trials, `estimates.csv` compared exactly after every milestone up to M11.
+- Golden payloads: viewer JSON payloads recorded before the viz move, compared after.
+- Property tests: `se3_exp(se3_log(T)) == T`, inverse, composition, near-identity and near-pi cases.
+- Statistical tests: population fit recovers known parameters, posterior equals prior with zero holds, holds-only equals least squares.
+- Architecture tests: the layer table above, plus "no `knee_viz` import anywhere in `calibrated_kabsch`".
+- Data tests: shard round trip, manifest consistency, determinism per seed.
+
+---
+
+## 11. Risks and reduced scope
+
+| Risk | Sign | Response |
+|---|---|---|
+| Pro quota runs out | `/usage` after M1 shows a milestone takes most of a 5-hour window | Cut list below, or a one-month Max upgrade (your decision) |
+| Regression in existing results | regression test fails | Stop, fix before new features |
+| SKEL betas sampling breaks the export | export check fails | Ship the stand-in population for Christmas, SKEL after |
+| Correction overfits the simulator | E2 gap large | Report the gap. This is a finding, not a failure. |
+| Uncertainty miscalibrated | coverage far from nominal | Inflate noise by a held-out calibration factor, report both |
+| Demo machine offline | blank viewers | M3 vendors JS |
+
+Cut list, in order (cut from the top):
+
+1. M14 dashboard: static PNG figures instead of an HTML dashboard.
+2. M3 viewer move: keep old viewers working in place, move only plots. Viz folder rule still holds for all new code.
+3. SKEL population in M5: stand-in bodies only, SKEL average body as a single extra test body.
+4. Families in M6: keep `linear_rigid`, `nonlinear_flexion`, `hysteresis`, `depth_noise_d456`.
+5. E4 coverage: report bands without the coverage check.
+
+Never cut: M0, M1, the regression test, M8 to M13, labels.
+
+---
+
+## 12. Branch and PR strategy
+
+- Sprint branch `prototype/learned-correction` from `skel-6dof`.
+- One commit per milestone, message `M<n>: <title>`, pushed at once.
+- PR into `skel-6dof` at the end of each phase (after M1, M3, M7, M11, M15). Run `/code-review` and `/simplify` before opening the PR.
+- `main` and `skel-6dof` receive no direct pushes. Deny rules in `.claude/settings.json` enforce this.
+- Tag `v0.2-xmas` at M15.
+- Teammate code (root `scripts/`, `run_knee_bend.py`): change only where a milestone needs a change, keep commands in `README.md` working.
+
+---
+
+## 13. Open decisions for you
+
+| Decision | Recommendation |
+|---|---|
+| Keep `calibrated_kabsch` as the main package name | Yes. A rename costs a day and buys nothing for the paper. |
+| JSON or YAML configs | JSON. The repo already uses JSON configs, and no new dependency is needed. |
+| Neural network comparison | Skip for Christmas. Add only if E1 shows the linear basis leaves structure in the residuals. |
+| Max upgrade for the sprint week | Decide after M1 from `/usage`. |
+| Where SKEL population runs | Locally only. Never upload licensed files to a cloud session. |
+| Merge `viz/` into the same pyproject | No. A separate `viz/pyproject.toml` makes the one-way dependency visible. |
+
+---
+
+## 14. How to execute this plan with Claude Code
+
+Summary of `artifacts/CLAUDE_CODE_SETUP_GUIDE.md`:
+
+1. Local Claude Code in VS Code on the Mac. Auto mode after the first plan review.
+2. One milestone per context. `/clear` between milestones.
+3. Guard rails: `CLAUDE.md`, deny rules, a format hook, a stop hook running the fast checks, a reviewer subagent.
+4. State lives in `docs/plan/PROGRESS.md`. After a usage limit, paste the resume line.
+5. Cloud sessions only for SKEL-free milestones, never in parallel with a local session on the same milestone.
+
+Start with `artifacts/00_START_HERE.md`, then `artifacts/KICKOFF_PROMPT.md`.
+
+---
+
+## 15. Repository integrity record for this task
+
+- Access: read-only `git ls-remote` against both GitHub repos, and the immutable local snapshot from the council run.
+- Revision inspected: `skel-6dof` at `a32a3b8e762125c8e017140bdd5c56ce1c697449`. Remote head unchanged at the start of this task (16 Dec 2026, 15:58 UTC).
+- Snapshot hashes matched the start manifest.
+- No repository code was executed. Static tools (ruff, radon) ran from a scratchpad venv with caches off.
+- No prohibited operation is known.
+- Output directory: `/home/user/knee_prototype_plan_2026-12-16/`.

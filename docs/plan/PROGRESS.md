@@ -1,0 +1,104 @@
+# Progress log
+
+Branch: `prototype/learned-correction` (from `skel-6dof` at `a32a3b8`).
+Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
+
+## Status board
+
+| Milestone | Status | Commit | Date |
+|---|---|---|---|
+| M0 Bootstrap | DONE | (see log) | 2026-12-16 |
+| M1 Lint and hygiene | TODO | | |
+| M2 viz package skeleton | TODO | | |
+| M3 Viewers, diagnostics, offline assets | TODO | | |
+| M4 Dataset shards | TODO | | |
+| M5 Body population | TODO | | |
+| M6 Artefact families | TODO | | |
+| M7 Generate command | TODO | | |
+| M8 SE(3) and targets | TODO | | |
+| M9 Features and basis | TODO | | |
+| M10 Correction model and population fit | TODO | | |
+| M11 Holds, fine-tuning, estimator integration | TODO | | |
+| M12 Methods, experiments, runner | TODO | | |
+| M13 Metrics and policy | TODO | | |
+| M14 Comparison figures and dashboard | TODO | | |
+| M15 Demo and release | TODO | | |
+
+Status values: TODO, IN PROGRESS, DONE, BLOCKED (with reason).
+
+## Baseline (filled in M0)
+
+Recorded on the Mac (Python 3.12.16, `.venv/bin/python --version`) at `a32a3b8`, before any code change.
+
+- Test run command: `.venv/bin/python -m pytest -q -rs calibrated_kabsch/tests` and `cd marker_tracking && ../.venv/bin/python -m pytest -q`
+- Passed / failed / skipped: calibrated_kabsch 445 / 0 / 5 (27.97 s). marker_tracking 154 / 0 / 0 (3.27 s).
+- Known failures: none. The 5 skips need SKEL exports in `output/` (`data/test_skel.py` x2, `sim/test_motion_table.py` x1, `sim/test_skel6dof_on_skel.py` x2), not the models themselves.
+- SKEL models present: yes (`models/skel/skel_female.pkl`, `skel_male.pkl`, copied from the old checkout `Knee-Tattoos-Rigidbody-Branch/Knee-Tattoos`).
+- Blender path: unknown, asked the user.
+- Environment: numpy 1.26.4, scipy 1.17.1, pandas 3.0.6, matplotlib 3.11.2, torch 2.15.0, skel 1.0, trimesh 5.2.1, pytest 9.2.0, ruff 0.17.7, hypothesis 6.177.0, opencv-python-headless 4.11.0.86 (`.venv/bin/python -m pip list`).
+
+## Log
+
+Newest entry on top. Per milestone: plan, what changed (files), commands run with results, open issues, next step.
+
+### M0 Bootstrap (2026-12-16)
+
+Plan:
+1. Branch `prototype/learned-correction` from `origin/skel-6dof`, venv, baseline test run before any change.
+2. Repo kit (CLAUDE.md, docs/plan, .claude settings, hooks, reviewer), `.gitignore` fix (CA-01), recovered docs.
+3. Root ruff config with temporary ignores, Makefile, CI.
+4. Regression guard: oracle and multi-pose runs on stand-in trials, references recorded on the Mac first.
+
+What changed:
+- `CLAUDE.md`, `docs/plan/{MASTER_PLAN,MILESTONES,PROGRESS,DEMO_SCRIPT,CODE_AUDIT}.md`, `.claude/settings.json`, `.claude/hooks/{format_py,stop_checks}.sh` (executable), `.claude/agents/reviewer.md`: from the repo kit, contents as in `REPO_KIT.md`.
+- `docs/MULTI_POSE_CALIBRATION.md`, `docs/ROBUST_FIT.md`: copied from the old checkout. The README and `cli.py` links now resolve (CA-01).
+- `.gitignore`: removed `*.md` and `!README.md`, added `notes/`, `*.local.md`, `*.egg-info/`, `.ruff_cache/`, `.pytest_cache/`.
+- `pyproject.toml` (root): ruff config from the kit, plus a temporary `extend-ignore` of the 11 codes that fire on the unchanged code. M1 removes it. Counts: I001 61, B905 38, SIM115 4, F401 4, B008 3, B904 3, SIM300 3, E731 2, W292 2, SIM401 1, F841 1, 122 total, from `.venv/bin/ruff check . --no-cache --isolated --select E,F,W,I,B,UP,SIM --ignore E501 --line-length 120 --target-version py312 --extend-exclude output,models,.venv,calibrated_kabsch/tests/regression --statistics`. An earlier count of 124 included 2 I001 findings in the then-unformatted regression files.
+- `calibrated_kabsch/pyproject.toml`, `marker_tracking/pyproject.toml`: `slow` marker registered.
+- `Makefile`, `.github/workflows/ci.yml`: from the kit, with the deviations below.
+- `calibrated_kabsch/tests/regression/`: `regression_cases.py` (the cases), `record.py` (`make regression-record`), `test_regression.py` (`make regression`), `data/<trial>/<run>/estimates.csv` (4 references).
+
+Regression design:
+- The cases mirror `calibrated_kabsch/scripts/compare_multi_pose.py` on the stand-in body, without SKEL and without `output/`. Each 6-DOF npz is made in a temp folder like `scripts/make_skel6dof.py` (`make_standin_npz` with the motion, `augment_to_6dof`, `apply_sta` with `configs/sta_default.json`, seed 0), then `dense_trial(n_per_segment=12)`.
+- Trials: `holds` (`calibration_holds`, calibration only, `calib_poses` from `calibration_hold_frames()`), `exam` (hip flexes by half the knee), `exam_fixed_hip` (`exam(hip_per_knee=0)`).
+- Runs per evaluation trial: `oracle` (default `RunConfig`) and `multi_pose_interp` (`multi_pose_oracle`, mode `interp`, calibrated on `holds`). Labels: synthetic stand-in, ASSUMED STA, TRACKING-ONLY.
+- 4 runs, 160 frames each, all status OK. Command: `.venv/bin/python -c "import pandas as pd, glob; [print(f, len(d), d.status.value_counts().to_dict()) for f in sorted(glob.glob('calibrated_kabsch/tests/regression/data/*/*/estimates.csv')) for d in [pd.read_csv(f)]]"`. Output: `160 {'OK': 160}` for each of exam/oracle, exam/multi_pose_interp, exam_fixed_hip/oracle and exam_fixed_hip/multi_pose_interp.
+- Tolerance switch (user decision): locally the new `estimates.csv` text must equal the reference byte for byte. With `CI=true` (GitHub Actions sets it) float columns may differ by at most 1e-9 absolute, and every other column must match exactly. Reason: Linux and macOS math libraries can differ in the last bits. The constant is `CI_ATOL` in `test_regression.py`.
+- Limit of the CI mode (found in review): columns far below 1e-9 (`rms_*_mm` near 1e-14, off-diagonal rotation entries near 1e-16) can change by up to 1e-9 there unnoticed. The byte-exact local `make regression` is the real guard. This is documented in the test docstring.
+- References recorded with `.venv/bin/python calibrated_kabsch/tests/regression/record.py` before any change to package code. Only test files existed at that point.
+- Mutation check: I backed up `data/exam/oracle/estimates.csv` to the scratchpad and added 1e-7 to `flexion_deg` at row 50 (`d = pd.read_csv(p); d.loc[50, "flexion_deg"] += 1e-7; d.to_csv(p, index=False)`; the value was 96.3065273151442). Then I ran `.venv/bin/python -m pytest -q calibrated_kabsch/tests/regression` with and without `CI=true`. Both gave "1 failed, 3 passed" (CI mode: "Max absolute difference: 1.00000008e-07"). After restoring the backup: "4 passed".
+
+Review: the reviewer instructions (`.claude/agents/reviewer.md`) ran through a general-purpose subagent on Sonnet. The project agent was not loaded, because this session started in the parent folder. No blocking findings. Six minor findings, all fixed:
+- Pinned `make setup`.
+- Corrected the lint count from 124 to 122, with its command.
+- Documented the CI tolerance limit.
+- Added commands next to the Python version, the status counts and the mutation check.
+- Completed the deviations list.
+The reviewer also ran the suites in a copy of the tracked and new files with `CI=true`: 449 passed and 5 skipped, 154 passed. `git add --dry-run` of the M0 paths lists 24 files, with no `models/`, `output/`, `.npz` or egg-info.
+
+Commands and results:
+- `make check-fast` (final, after the review fixes): exit 0. `ruff check .` "All checks passed!". calibrated_kabsch 449 passed, 5 skipped (30.51 s: baseline 445 plus 4 regression tests). marker_tracking 154 passed (0.41 s).
+- `make regression` (final): exit 0, 4 passed (12.14 s).
+- `CI=true make regression`: exit 0, 4 passed (5.44 s).
+
+Plan vs code (trusted the code, smallest change):
+- `pip install -e marker_tracking` fails, because `marker_tracking/pyproject.toml` has only pytest config and no `[project]` table ("Multiple top-level packages discovered: blender, marker_tracking"). Its tests run from its folder through `pythonpath = ["."]`. `make setup` and CI install `-r marker_tracking/requirements.txt` instead.
+- The audit counts 216 and 102 test functions. pytest collects 450 and 154 tests (parametrization). Not a contradiction in substance.
+- There is no `exam_fixed_hip` motion preset. `compare_multi_pose.py`'s fixed-hip file corresponds to `exam(hip_per_knee=0)`, so the regression cases use that.
+- Ruff from the repo root does not reliably see `calibrated_kabsch` as first-party (`src` unset). In the regression files it put `from calibrated_kabsch import pipeline` into its own import group. M1 should set `src` before sorting imports repo-wide.
+- `git checkout -b ... origin/skel-6dof` set `origin/skel-6dof` as upstream. Removed it with `git branch --unset-upstream`, so a bare `git push` can never target `skel-6dof`. The first push uses `-u origin prototype/learned-correction`.
+
+Deviations from `REPO_KIT.md`:
+- `Makefile lint`: `ruff check .` only, as the kit allows for M0. M1 restores `ruff format --check .`.
+- `Makefile setup`: `-r requirements.txt` (torch, SKEL, exact pins) only when `models/skel` exists. Then `-e calibrated_kabsch -r marker_tracking/requirements.txt` with the same pins as CI (scipy 1.17.1, pandas 3.0.6, matplotlib 3.11.2, pytest 9.2.0, ruff 0.17.7, hypothesis unpinned), so a setup without models gets the baseline versions too. `pip install --dry-run` with that line: exit 0.
+- `pyproject.toml` (root): the M0 `extend-ignore` list (see "What changed"). The kit has only `ignore = ["E501"]`.
+- CI and setup: `hypothesis` stays unpinned (used by no test yet). `opencv-python-headless` comes from `marker_tracking/requirements.txt` (4.11.0.86) instead of a separate unpinned entry.
+- CI pins the local baseline versions (numpy 1.26.4 and opencv 4.11.0.86 from `marker_tracking/requirements.txt`, scipy 1.17.1, pandas 3.0.6, matplotlib 3.11.2, pytest 9.2.0, ruff 0.17.7), so lint and numerics match the Mac. No torch in CI.
+
+Dependencies: torch 2.15.0 and skel 1.0 are installed locally only, from the existing `requirements.txt`, because the licensed models are present. No new dependency in any package.
+
+Open issues (for M1 unless noted):
+- Remove the M0 `extend-ignore` list and fix the 124 findings. Set ruff `src` first.
+- `calibrated_kabsch/calibrated_kabsch.egg-info/` is still tracked (CA-02), and `pip install -e` rewrites `SOURCES.txt`. Until M1 runs `git rm --cached`, restore it with `git checkout -- calibrated_kabsch/calibrated_kabsch.egg-info` before committing.
+- `sim/standin.make_standin_npz` prints "Wrote ..." on every call (seen in `make regression-record`), part of CA-10.
+- Blender path: waiting on the user.

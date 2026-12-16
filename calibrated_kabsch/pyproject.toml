@@ -21,4 +21,5 @@ include = ["calibrated_kabsch*"]
 "calibrated_kabsch.report" = ["templates/*.html"]
 
 [tool.pytest.ini_options]
+markers = ["slow: long-running tests, excluded from make check-fast"]
 testpaths = ["tests"]

@@ -1,0 +1,51 @@
+PY := .venv/bin/python
+VIZ_TESTS := $(wildcard viz/tests)
+
+.PHONY: setup lint test-fast check-fast check regression regression-record data-smoke exp-smoke demo demo-skel
+
+# marker_tracking has no [project] table, so it is not installable: its tests run from its folder
+# (pythonpath = ["."]) and only its requirements are installed. Torch and SKEL only with the licensed models.
+# Pins match requirements.txt and CI, so the byte-exact regression holds on every Mac setup.
+setup:
+	python3.12 -m venv .venv
+	$(PY) -m pip install -U pip
+	if [ -d models/skel ]; then $(PY) -m pip install -r requirements.txt; fi
+	$(PY) -m pip install -e calibrated_kabsch -r marker_tracking/requirements.txt \
+		scipy==1.17.1 pandas==3.0.6 matplotlib==3.11.2 pytest==9.2.0 ruff==0.17.7 hypothesis
+	if [ -d viz ]; then $(PY) -m pip install -e viz; fi
+
+# M0: ruff check only. M1 formats the code and adds: $(PY) -m ruff format --check .
+lint:
+	$(PY) -m ruff check .
+
+test-fast:
+	$(PY) -m pytest -q -m "not slow" calibrated_kabsch/tests
+	cd marker_tracking && ../$(PY) -m pytest -q
+	if [ -n "$(VIZ_TESTS)" ]; then $(PY) -m pytest -q -m "not slow" viz/tests; fi
+
+check-fast: lint test-fast
+
+check: lint
+	$(PY) -m pytest -q calibrated_kabsch/tests
+	cd marker_tracking && ../$(PY) -m pytest -q
+	if [ -n "$(VIZ_TESTS)" ]; then $(PY) -m pytest -q viz/tests; fi
+
+regression:
+	$(PY) -m pytest -q calibrated_kabsch/tests/regression
+
+regression-record:
+	$(PY) calibrated_kabsch/tests/regression/record.py
+
+data-smoke:
+	$(PY) -m calibrated_kabsch generate --config configs/datasets/smoke.json
+
+exp-smoke: data-smoke
+	$(PY) -m calibrated_kabsch compare --config configs/experiments/smoke.json
+
+demo:
+	$(PY) -m calibrated_kabsch compare --config configs/experiments/demo.json
+	$(PY) -m knee_viz dashboard --latest demo --open
+
+demo-skel:
+	$(PY) -m calibrated_kabsch compare --config configs/experiments/demo_skel.json
+	$(PY) -m knee_viz dashboard --latest demo_skel --open
