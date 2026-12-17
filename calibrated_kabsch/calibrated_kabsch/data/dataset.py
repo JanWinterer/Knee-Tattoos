@@ -29,7 +29,8 @@ Keys (F frames, N tattoos; metres; frame numbers index the first axis of the tru
     meta                    JSON        motion, seed, label, generator_version, config_hash, git_commit
 
 A dataset folder holds dataset.json, manifest.csv (one row per shard) and shards/<file>.npz. Full meshes
-stay out of shards: a viewer regenerates them from the body record.
+stay out of shards: a viewer regenerates them from the body record. dataset.json and manifest.csv hold no
+time, so generating a dataset twice gives the same bytes (sim/generate.py writes the time into its own log).
 """
 
 from __future__ import annotations
@@ -37,7 +38,6 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import asdict, dataclass, field
-from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -58,6 +58,7 @@ BODY_GENERATORS = ('standin', 'skel')
 SKEL_GENDERS = ('male', 'female')
 ARTEFACT_LABEL = 'ASSUMED amplitudes, not measured'
 NO_ARTEFACT = 'none'  # family of a shard without artefacts
+HOLDS_MOTION = 'calibration_holds'  # motion of the one holds shard of every body (MASTER_PLAN 5.5)
 # Body.anthropometrics names (sim/anthropometrics.py measures them at pose 0; MASTER_PLAN 5.5). Metres.
 ANTHROPOMETRICS = (
     'height_m',
@@ -368,14 +369,12 @@ def read_shard(path: str | Path) -> Shard:
 
 @dataclass
 class Manifest:
-    """dataset.json (name, generator version, config, creation time) and manifest.csv (shards)."""
+    """dataset.json (name, generator version, config and its hash) and manifest.csv (shards)."""
 
     name: str
     generator_version: str
     config: dict
     shards: pd.DataFrame  # one row per shard, MANIFEST_COLUMNS; 'file' is the name inside shards/
-    created: str = ''  # ISO time; write_manifest fills in the current time when empty (the one field that
-    # differs between two writes of the same dataset)
 
     @property
     def config_hash(self) -> str:
@@ -408,7 +407,6 @@ def write_manifest(manifest: Manifest, folder: str | Path) -> Path:
         'generator_version': manifest.generator_version,
         'config': manifest.config,
         'config_hash': manifest.config_hash,
-        'created': manifest.created or datetime.now().astimezone().isoformat(timespec='seconds'),
     }
     (folder / DATASET_JSON).write_text(json.dumps(meta, indent=1) + '\n')
     rows = manifest.shards[MANIFEST_COLUMNS].sort_values('file')  # KeyError if a column is missing
@@ -425,14 +423,15 @@ def read_manifest(folder: str | Path) -> Manifest:
     shards = pd.read_csv(folder / MANIFEST_CSV, dtype=dict.fromkeys(TEXT_COLUMNS, str), keep_default_na=False)
     if list(shards.columns) != MANIFEST_COLUMNS:
         raise ValueError(f'{folder / MANIFEST_CSV}: columns {list(shards.columns)}, expected {MANIFEST_COLUMNS}')
-    return Manifest(meta['name'], meta['generator_version'], meta['config'], shards, meta['created'])
+    return Manifest(meta['name'], meta['generator_version'], meta['config'], shards)
 
 
 def check_manifest(folder: str | Path) -> list[str]:
     """Problems of a dataset folder; empty when consistent. Checks the config hash, that every row names a
     distinct shard that exists and matches it (body, motion, family, seed, frame count), that every
-    shard in shards/ is listed, and that all shards of one body_id carry the same body record (the holds
-    shard of a body is linked to its motion shards by body_id, MASTER_PLAN 5.5)."""
+    shard in shards/ is listed, that every body has exactly one holds shard (motion HOLDS_MOTION), and
+    that all shards of one body_id carry the same body record (the holds shard of a body is linked to its
+    motion shards by body_id, MASTER_PLAN 5.5)."""
     folder = Path(folder)
     manifest = read_manifest(folder)
     problems = []
@@ -443,6 +442,12 @@ def check_manifest(folder: str | Path) -> list[str]:
     problems += [f'{name}: listed {files.count(name)} times' for name in sorted(set(files)) if files.count(name) > 1]
     on_disk = {path.name for path in (folder / SHARDS_DIR).glob('*.npz')}
     problems += [f'{name}: in {SHARDS_DIR}/ but not in {MANIFEST_CSV}' for name in sorted(on_disk - set(files))]
+    holds = manifest.shards.assign(is_holds=manifest.shards['motion'] == HOLDS_MOTION).groupby('body_id')['is_holds']
+    problems += [
+        f'body {body_id}: {count} holds shards ({HOLDS_MOTION}), expected 1'
+        for body_id, count in holds.sum().items()
+        if count != 1
+    ]
     first_body: dict[str, tuple[str, Body]] = {}  # body_id -> (file, record) of its first shard
     for row in manifest.shards.to_dict('records'):
         if row['file'] not in on_disk:

@@ -90,6 +90,17 @@ def measured(body: Body, npz: dict) -> Body:
     return dataclasses.replace(body, anthropometrics=measure_export(npz))
 
 
+def population_body(generator: str, seed: int, index: int, betas_std: float = 1.0) -> Body:
+    """Body `index` of a population: sample_bodies(n, generator, seed, betas_std)[index] for any n > index."""
+    if generator not in BODY_GENERATORS:
+        raise ValueError(f'generator {generator!r}, expected one of {BODY_GENERATORS}')
+    body_id, seed_i = f'{generator}_{index:03d}', body_seed(seed, generator, index)
+    if generator == 'standin':
+        return standin_body(body_id, seed_i, draw_standin_shape(seed_i))
+    gender = SKEL_GENDERS[index % len(SKEL_GENDERS)]
+    return Body(body_id, 'skel', gender, betas=tuple(draw_betas(seed_i, betas_std)), seed=seed_i)
+
+
 def sample_bodies(n: int, generator: str, seed: int, betas_std: float = 1.0) -> list[Body]:
     """n body records of a population (module docstring).
 
@@ -105,12 +116,4 @@ def sample_bodies(n: int, generator: str, seed: int, betas_std: float = 1.0) -> 
     """
     if generator not in BODY_GENERATORS:
         raise ValueError(f'generator {generator!r}, expected one of {BODY_GENERATORS}')
-    bodies = []
-    for index in range(n):
-        body_id, seed_i = f'{generator}_{index:03d}', body_seed(seed, generator, index)
-        if generator == 'standin':
-            bodies.append(standin_body(body_id, seed_i, draw_standin_shape(seed_i)))
-        else:
-            gender = SKEL_GENDERS[index % len(SKEL_GENDERS)]
-            bodies.append(Body(body_id, 'skel', gender, betas=tuple(draw_betas(seed_i, betas_std)), seed=seed_i))
-    return bodies
+    return [population_body(generator, seed, index, betas_std) for index in range(n)]

@@ -25,6 +25,7 @@ from calibrated_kabsch.data.trial import Trial, Truth
 SKEL_TO_ANAT = np.array([[-1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, 1.0, 0.0]])
 FEMUR_ID0, TIBIA_ID0 = 100, 200
 SKEL_NOTE = 'skin drift = SKEL skinning, not real soft tissue'
+STANDIN_NOTE = 'skin drift = stand-in blend skinning, not real soft tissue'
 # Label of every file made by sim/skel6dof.py (saved in the file as 'label', and added to trial notes).
 SKEL6DOF_LABEL = 'synthetic; assumed STA model; SKEL pose correctives not updated for non-flexion DOF'
 
@@ -74,10 +75,7 @@ def source_name(npz_path: str | Path, side: str) -> str:
 
 def skin_note(npz_path: str | Path) -> str:
     """What the 'skin drift' of this source really is (goes into every label)."""
-    if gender_of(npz_path) == 'standin':
-        note = 'skin drift = stand-in blend skinning, not real soft tissue'
-    else:
-        note = SKEL_NOTE
+    note = STANDIN_NOTE if gender_of(npz_path) == 'standin' else SKEL_NOTE
     if is_skel6dof(npz_path):
         note = f'{note}; 6-DOF generator: {SKEL6DOF_LABEL}'
     return note

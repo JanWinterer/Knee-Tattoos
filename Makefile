@@ -49,7 +49,7 @@ run:
 	$(PY) -m knee_viz report $(TRIAL)/$(RUN)
 
 data-smoke:
-	$(PY) -m calibrated_kabsch generate --config configs/datasets/smoke.json
+	$(PY) -m calibrated_kabsch generate --config configs/datasets/smoke.json --overwrite
 
 exp-smoke: data-smoke
 	$(PY) -m calibrated_kabsch compare --config configs/experiments/smoke.json

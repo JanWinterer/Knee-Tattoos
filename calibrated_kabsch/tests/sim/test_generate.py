@@ -1,0 +1,189 @@
+"""The generate command (sim/generate.py, cli generate): dataset folders, holds shards, split tags, determinism.
+
+The fast tests use a tiny config (2 stand-in bodies, the 46-frame knee bend, 4 tattoos per segment). The slow
+tests generate smoke twice, standin_pop64 once, and two SKEL bodies (skipped without the licensed models).
+Labels: synthetic, ASSUMED artefact amplitudes.
+"""
+
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from calibrated_kabsch import cli
+from calibrated_kabsch.data import dataset
+from calibrated_kabsch.data.dataset import DATASET_JSON, HOLDS_MOTION, SHARDS_DIR
+from calibrated_kabsch.paths import REPO
+from calibrated_kabsch.sim import generate as gen
+from calibrated_kabsch.sim.dataset_config import config_from_dict, load_dataset_config
+from calibrated_kabsch.sim.population import sample_bodies
+
+DATASETS = REPO / 'configs' / 'datasets'
+TINY = {
+    'name': 'tiny',
+    'label': 'synthetic: stand-in bodies (not SKEL); ASSUMED artefact amplitudes, not measured',
+    'generator': 'standin',
+    'n_bodies': 2,
+    'motions': ['knee_bend'],
+    'mixes': [['nonuniform', 'depth_noise_d456', 'dropout'], ['nonuniform', 'dropout']],  # cheap families
+    'n_tattoos_per_segment': 4,
+    'split': {'test_fraction': 0.5, 'seed': 0},
+}
+
+
+def folder_bytes(folder: Path) -> dict[str, bytes]:
+    """Every file of a dataset folder but the log, by relative path."""
+    return {
+        str(path.relative_to(folder)): path.read_bytes()
+        for path in sorted(folder.rglob('*'))
+        if path.is_file() and path.name != gen.GENERATE_JSON
+    }
+
+
+@pytest.fixture(scope='module')
+def tiny(tmp_path_factory):
+    """The tiny dataset, generated with one worker."""
+    out = tmp_path_factory.mktemp('tiny') / 'tiny'
+    return gen.generate(config_from_dict(TINY), out, workers=1, git_commit='abc1234', git_dirty=False)
+
+
+def test_tiny_dataset_is_consistent_with_one_holds_shard_per_body(tiny):
+    assert dataset.check_manifest(tiny) == []
+    rows = dataset.read_manifest(tiny).shards
+    assert len(rows) == 4 and set(rows['body_id']) == {'standin_000', 'standin_001'}
+    assert sorted(rows['motion']) == [HOLDS_MOTION, HOLDS_MOTION, 'knee_bend', 'knee_bend']
+    assert dict(zip(rows['motion'], rows['n_frames'], strict=True)) == {HOLDS_MOTION: 85, 'knee_bend': 46}
+    families = rows.groupby('body_id')['family'].unique().to_dict()
+    assert {body: list(f) for body, f in families.items()} == {
+        'standin_000': ['nonuniform+depth_noise_d456+dropout'],
+        'standin_001': ['nonuniform+dropout'],
+    }
+    assert len(set(rows['seed'])) == 4  # every shard its own recording noise
+
+
+def test_split_and_family_tags(tiny):
+    rows = dataset.read_manifest(tiny).shards
+    splits = gen.body_split(2, 0.5, 0)
+    for row in rows.itertuples():
+        mix = row.family.split('+')
+        index = int(row.body_id.removeprefix('standin_'))
+        assert row.split_tags.split(';') == [f'body:{splits[index]}'] + [f'family:{name}' for name in mix]
+    assert sorted(splits) == ['test', 'train']
+
+
+def test_body_records_and_shard_records(tiny):
+    """Every shard of a body carries its population record; skin families the body seed, recording ones the
+    shard seed (tissue seed rule); the config hash, version and commit are in every shard."""
+    config = config_from_dict(TINY)
+    bodies = {body.body_id: body for body in sample_bodies(2, 'standin', 0)}
+    for row in dataset.read_manifest(tiny).shards.itertuples():
+        info = dataset.shard_info(dataset.read_shard(tiny / SHARDS_DIR / row.file))
+        assert info.body == bodies[row.body_id]
+        assert [a.seed for a in info.artefacts] == [info.body.seed] + [info.seed] * (len(info.artefacts) - 1)
+        assert info.seed == gen.shard_seed(0, info.body.seed, info.motion)
+        assert (info.config_hash, info.generator_version, info.git_commit) == (
+            config.config_hash,
+            gen.GENERATOR_VERSION,
+            'abc1234',
+        )
+        assert info.label == TINY['label']
+
+
+def test_dataset_json_and_log(tiny):
+    meta = json.loads((tiny / DATASET_JSON).read_text())
+    assert meta['config'] == config_from_dict(TINY).to_dict()
+    log = json.loads((tiny / gen.GENERATE_JSON).read_text())
+    assert (log['workers'], log['n_bodies'], log['n_shards'], log['git_commit'], log['git_dirty']) == (
+        1,
+        2,
+        4,
+        'abc1234',
+        False,
+    )
+    assert log['shard_bytes'] == sum(p.stat().st_size for p in (tiny / SHARDS_DIR).iterdir())
+    assert not tiny.with_name('tiny.partial').exists()
+
+
+def test_generating_again_gives_the_same_bytes_with_any_worker_count(tiny, tmp_path, monkeypatch, capsys):
+    """Determinism, through the command line: 2 workers here, 1 in the fixture. Only generate.json differs."""
+    config = tmp_path / 'tiny.json'
+    config.write_text(json.dumps(TINY))
+    monkeypatch.setattr(cli.pipeline, 'git_commit', lambda: 'abc1234')
+    cli.main(['generate', '--config', str(config), '--out', str(tmp_path / 'again'), '--workers', '2'])
+    assert 'Wrote' in capsys.readouterr().out
+    again = folder_bytes(tmp_path / 'again')
+    assert again == folder_bytes(tiny)
+    assert len(again) == 6  # dataset.json, manifest.csv and 4 shards
+
+
+def test_an_existing_folder_is_replaced_only_on_request(tiny, tmp_path):
+    with pytest.raises(FileExistsError, match='overwrite'):
+        gen.generate(config_from_dict(TINY), tiny)
+    other = tmp_path / 'notes'
+    other.mkdir()
+    (other / 'mine.txt').write_text('keep me')
+    with pytest.raises(FileExistsError, match='not a dataset folder'):
+        gen.generate(config_from_dict(TINY), other, overwrite=True)
+    assert (other / 'mine.txt').read_text() == 'keep me'
+    with pytest.raises(SystemExit, match='generate: .*overwrite'):
+        cli.main(['generate', '--config', str(DATASETS / 'smoke.json'), '--out', str(tiny)])
+
+
+def test_shard_seeds_and_body_split():
+    seeds = {gen.shard_seed(0, body, motion) for body in (1, 2) for motion in ('exam', HOLDS_MOTION)}
+    assert len(seeds) == 4 and all(0 <= s < 2**32 for s in seeds)
+    assert gen.shard_seed(1, 1, 'exam') != gen.shard_seed(0, 1, 'exam')
+    split = gen.body_split(64, 0.25, 0)
+    assert split.count('test') == 16 and split == gen.body_split(64, 0.25, 0) != gen.body_split(64, 0.25, 1)
+    assert gen.body_split(3, 0.0, 0) == ['train'] * 3
+
+
+# --- slow: smoke twice, standin_pop64, SKEL -------------------------------------------------------------------
+
+
+@pytest.mark.slow
+def test_smoke_twice_gives_byte_identical_shards_and_manifest(tmp_path):
+    config = load_dataset_config(DATASETS / 'smoke.json')
+    first = gen.generate(config, tmp_path / 'first')
+    second = gen.generate(config, tmp_path / 'second', workers=3)
+    assert folder_bytes(first) == folder_bytes(second)
+    assert dataset.check_manifest(first) == []
+    rows = dataset.read_manifest(first).shards
+    assert len(rows) == 24 and (rows['motion'] == HOLDS_MOTION).sum() == 8
+    assert json.loads((first / gen.GENERATE_JSON).read_text())['wall_s'] < 60  # M7 acceptance (make data-smoke)
+
+
+@pytest.mark.slow
+def test_standin_pop64(tmp_path):
+    config = load_dataset_config(DATASETS / 'standin_pop64.json')
+    folder = gen.generate(config, tmp_path / config.name)
+    assert dataset.check_manifest(folder) == []
+    rows = dataset.read_manifest(folder).shards
+    assert len(rows) == 64 * (1 + len(config.motions))
+    bodies = rows.drop_duplicates('body_id')
+    assert bodies['split_tags'].str.startswith('body:test').sum() == 16
+    for mix in config.mixes:
+        assert (bodies['family'] == '+'.join(mix)).sum() == 16
+    holds = rows[rows['motion'] == HOLDS_MOTION]['body_id']
+    assert len(holds) == holds.nunique() == 64
+
+
+@pytest.mark.slow
+def test_skel_bodies(skel_models, tmp_path):
+    """Two SKEL bodies of skel_pop32 (male and female) with one motion: exported, measured, consistent."""
+    values = json.loads((DATASETS / 'skel_pop32.json').read_text())
+    config = config_from_dict(values | {'name': 'skel_two', 'n_bodies': 2, 'motions': ['screw_home']})
+    folder = gen.generate(config, tmp_path / config.name, workers=2)
+    assert dataset.check_manifest(folder) == []
+    rows = dataset.read_manifest(folder).shards
+    assert sorted(rows['gender']) == ['female', 'female', 'male', 'male']
+    population = {body.body_id: body for body in sample_bodies(2, 'skel', 0)}
+    for row in rows.itertuples():
+        shard = dataset.read_shard(folder / SHARDS_DIR / row.file)
+        body = dataset.shard_info(shard).body
+        assert body.betas == population[body.body_id].betas
+        assert list(body.anthropometrics) == list(dataset.ANTHROPOMETRICS)
+        trial = dataset.trial_from_shard(shard)
+        assert np.allclose(trial.truth.T_FT[0], np.eye(4), atol=1e-6)  # rest pose at frame 0
+        assert len(trial.markers[0]) == 2 * config.n_tattoos_per_segment

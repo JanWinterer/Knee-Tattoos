@@ -291,7 +291,7 @@ As built in M4: `calibrated_kabsch/calibrated_kabsch/data/dataset.py`, whose doc
 
 ### 5.2 Manifest
 
-`dataset.json`: name, generator version, config, config hash, creation time. `manifest.csv`: one row per shard with body id, motion, family, seed, split tags, file name, frame count.
+`dataset.json`: name, generator version, config, config hash. `manifest.csv`: one row per shard with body id, motion, family, seed, split tags, file name, frame count. As built in M7: no creation time in either file, so generating a dataset twice gives the same bytes; the time and the wall time go into `generate.json`, the generator's log. Split tags: `body:train` or `body:test`, and `family:<name>` per family of the shard's mix.
 
 ### 5.3 Run directory
 

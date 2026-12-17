@@ -26,7 +26,8 @@ from scipy.spatial.transform import Rotation
 
 from calibrated_kabsch.core.rigid_transforms import apply_T, inv_T
 from calibrated_kabsch.data.dataset import Body
-from calibrated_kabsch.data.skel import bone_indices, farthest_points, true_bone_frames
+from calibrated_kabsch.data.skel import true_bone_frames
+from calibrated_kabsch.sim import shards
 from calibrated_kabsch.sim.anthropometrics import patch_masks
 from calibrated_kabsch.sim.artefacts.base import MarkerContext, SkinMotion, family_rng
 from calibrated_kabsch.sim.artefacts.registry import (
@@ -45,16 +46,14 @@ from calibrated_kabsch.sim.motion_presets import (
 )
 from calibrated_kabsch.sim.motion_table import validate_motion_table
 from calibrated_kabsch.sim.population import sample_bodies
-from calibrated_kabsch.sim.skel6dof import augment_to_6dof
+from calibrated_kabsch.sim.shards import PATCH
 from calibrated_kabsch.sim.sta_field import SEGMENTS
-from calibrated_kabsch.sim.standin import StandinShape, standin_arrays
-from calibrated_kabsch.sim.tattoo_layout import LAYOUT_FPS, layout_camera
+from calibrated_kabsch.sim.tattoo_layout import LAYOUT_FPS
 
 FIGURE_LABEL = 'synthetic: stand-in bodies (not SKEL), right leg; ASSUMED artefact amplitudes, not measured'
 CURVE_COLUMNS = ['family', 'body_id', 'segment', 'panel', 'style', 'x_name', 'x', 'y_name', 'y']
 CURVES_CSV, ARTEFACTS_JSON = 'curves.csv', 'artefacts.json'
 SIDE = 'right'
-PATCH = {'FEMUR': 'thigh', 'TIBIA': 'shank'}
 N_TATTOOS = 8  # per segment, for the marker families
 KNEE_MOVE_S, PAUSE_S, HIP_MOVE_S = 3.0, 1.0, 2.0  # figure motion: each way, then the pause, then each way
 KNEE_MAX_DEG, HIP_MAX_DEG = 90.0, 45.0
@@ -84,8 +83,7 @@ def figure_motion(fps: float = LAYOUT_FPS) -> tuple[pd.DataFrame, np.ndarray]:
 
 def body_npz(body: Body, table: pd.DataFrame) -> dict:
     """The 6-DOF npz of a stand-in body moved by the table (right leg, no skin artefact)."""
-    arrays = standin_arrays(SIDE, motion=table, dtype=np.float64, shape=StandinShape(**body.shape))
-    return augment_to_6dof(arrays, table, SIDE)
+    return shards.body_npz(body, table, SIDE)[0]
 
 
 def rows(family: str, body_id: str, segment: str, panel: str, style: str, x_name: str, x, y_name: str, y) -> list:
@@ -118,19 +116,13 @@ def skin_rows(name: str, params, body: Body, npz: dict, table: pd.DataFrame, pha
 
 
 def tattoo_markers(npz: dict) -> tuple[dict, dict[str, list[int]]]:
-    """N_TATTOOS patch vertices per segment as markers in the layout camera frame, and the ids per segment."""
-    masks = patch_masks(npz)
-    _, tibia = bone_indices(SIDE)
-    T_cam_world = inv_T(layout_camera(np.asarray(npz['joints'], dtype=float)[0, tibia], SIDE))
+    """N_TATTOOS patch vertices per segment as markers in the layout camera frame (shards.body_layout, as in a
+    dataset shard), and the ids per segment."""
+    layout = shards.body_layout(npz, N_TATTOOS)
     skin = np.asarray(npz['skin_verts_no_sta'], dtype=float)
-    vertices, ids = [], {}
-    for segment in SEGMENTS:
-        candidates = np.flatnonzero(masks[PATCH[segment]])
-        chosen = candidates[farthest_points(skin[0, candidates], N_TATTOOS, 0)]
-        ids[segment] = list(range(len(vertices), len(vertices) + len(chosen)))
-        vertices += chosen.tolist()
-    in_camera = apply_T(T_cam_world, skin[:, vertices])  # (P, K, 3)
-    return {f: {k: in_camera[f, k] for k in range(len(vertices))} for f in range(len(skin))}, ids
+    in_camera = apply_T(inv_T(layout.T_world_cam), skin[:, list(layout.vertices)])  # (P, K, 3)
+    ids = {segment: [k for k, s in enumerate(layout.segments) if s == segment] for segment in SEGMENTS}
+    return {f: {k: in_camera[f, k] for k in range(len(layout.vertices))} for f in range(len(skin))}, ids
 
 
 def marker_rows(name: str, params, body: Body, shard_seed: int, npz: dict, table: pd.DataFrame, phases) -> list:

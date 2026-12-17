@@ -162,7 +162,8 @@ calibrated_kabsch/
                            folders, dataset shards: dataset.py)
     sim/                   synthetic data with known truth (incl. the 6-DOF generator: motion_table,
                            motion_presets, skel6dof, sta_field; body populations: population,
-                           anthropometrics; artefacts/: the artefact families, one file each)
+                           anthropometrics; artefacts/: the artefact families, one file each;
+                           datasets: dataset_config, shards, generate)
     evaluation/            errors against the truth; diagnostics.py: per-tattoo diagnostics of a run (the
                            viewers' decomposition, saved as diagnostics.npz)
     pipeline.py            one run: calibrate, estimate, score, write the run folder
@@ -184,7 +185,7 @@ together: `data/trial.py`, then `pipeline.py`.
 | sim | core, data |
 | evaluation | core, data |
 | pipeline | core, data, evaluation |
-| cli | core, data, evaluation, pipeline, sim (the artefacts command; M7 generate) |
+| cli | core, data, evaluation, pipeline, sim (the artefacts and generate commands) |
 | knee_viz (`viz/`, separate package) | core, data, evaluation, paths |
 
 Nothing in `calibrated_kabsch` imports `knee_viz`: the figures and the 3D viewers (`viz/knee_viz/viewers/`)
@@ -218,7 +219,9 @@ and `shards/<body>__<motion>__<family>__seed<k>.npz`. A shard is one trial plus 
 made: the body (generator, gender, SKEL betas or stand-in shape, anthropometrics), the artefact families
 with their ASSUMED settings, the motion table, and the label. `data/dataset.py` converts both ways
 (`shard_from_trial`, `trial_from_shard`) without changing a number, and `check_manifest` checks a folder,
-including that every shard of a body carries the same body record.
+including that every body has exactly one holds shard (motion `calibration_holds`) and that every shard of
+a body carries the same body record. `dataset.json` and `manifest.csv` hold no time, so a dataset generated
+twice has the same bytes.
 
 Bodies come from `sim/population.py`: `sample_bodies(n, 'standin' | 'skel', seed)` gives each body its own
 seed, which draws its shape (stand-in lengths and radii in ASSUMED ranges, or SKEL betas: standard normal
@@ -248,6 +251,31 @@ the body's tissue thickness over the average SKEL male's, and its label then say
 
 Both write to `output/calibrated_kabsch/artefacts/`. The knee_viz command runs the calibrated_kabsch one
 in its own process and draws the saved files.
+
+Datasets (M7) come from a dataset config in `configs/datasets/` (keys in `sim/dataset_config.py`):
+
+```
+make data-smoke     # = python -m calibrated_kabsch generate --config configs/datasets/smoke.json --overwrite
+.venv/bin/python -m calibrated_kabsch generate --config configs/datasets/standin_pop64.json
+.venv/bin/python -m calibrated_kabsch generate --config configs/datasets/skel_pop32.json   # SKEL models, local only
+```
+
+| Config | Bodies | Motions (plus one holds shard per body) | Artefact mixes, one per body in turn |
+|---|---|---|---|
+| `smoke.json` | 8 stand-in | exam, screw_home | linear_rigid, nonlinear_flexion or hysteresis; each + depth_noise_d456 + dropout |
+| `standin_pop64.json` | 64 stand-in | exam, screw_home, random | linear_rigid, nonlinear_flexion, hip_driven or hysteresis; each + nonuniform + press + depth_noise_d456 + dropout |
+| `skel_pop32.json` | 32 SKEL | as standin_pop64 | as standin_pop64 |
+
+Per body (`sim/generate.py`, one task of a process pool): the holds shard and one shard per motion, all
+with the same artefact mix, so the body has one tissue, and the same tattoos (`sim/shards.py`: 8 per segment
+in the tattoo patch region, chosen at the rest pose, markers and truth in the layout camera frame). Skin
+families take the body seed, recording families the shard seed. The markers are the true tattoo centres
+plus the recording families: no rendering, no tracker, no occlusion. Dropout never removes the calibration
+frames (the 0 deg hold, or frame 0). The manifest's split tags are `body:train` or `body:test` (the config's
+seeded body split) and `family:<name>` for each family of the mix, for leave-bodies-out and
+leave-family-out splits. Output: `output/calibrated_kabsch/datasets/<name>/`, plus `generate.json` (time,
+wall time, workers, git state), the one file that differs between two runs. Holds families
+(`frame_error_d0`, `hold_touch_noise`) are refused until M11 makes measured hold frames.
 
 When a trial has the true tattoo positions, the error is split in two by running the estimator on
 those too:

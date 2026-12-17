@@ -172,13 +172,13 @@ def _git(*args: str) -> subprocess.CompletedProcess | None:
         return None
 
 
-def _git_commit() -> str | None:
+def git_commit() -> str | None:
     """Current commit of the repo; None outside git."""
     done = _git('rev-parse', '--short', 'HEAD')
     return (done.stdout.strip() or None) if done is not None else None
 
 
-def _git_dirty() -> bool | None:
+def git_dirty() -> bool | None:
     """True if the work tree has changes git does not ignore (untracked files count); None outside git."""
     done = _git('status', '--porcelain')
     if done is None or done.returncode != 0:
@@ -225,8 +225,8 @@ def write(result: RunResult, folder: str | Path, trial_folder: str | Path | None
         'trial_source': trial.source,
         'tattoos_per_segment': {seg: sum(s == seg for s, _ in trial.segment_map.values()) for seg in SEGMENTS},
         'created': datetime.now().astimezone().isoformat(timespec='seconds'),
-        'git_commit': _git_commit(),
-        'git_dirty': _git_dirty(),
+        'git_commit': git_commit(),
+        'git_dirty': git_dirty(),
         'label': result.label,
         'calibration': {
             'method': c.method,

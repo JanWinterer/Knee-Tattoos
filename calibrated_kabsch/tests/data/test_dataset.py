@@ -301,24 +301,40 @@ def test_skel_exam_fixed_hip_round_trip_is_exact(kind, tmp_path):
 CONFIG = {'name': 'test', 'bodies': 2, 'motions': ['exam_fixed_hip'], 'families': ['sta_default'], 'seed': 0}
 
 
+def add_shards(folder: Path, manifest: dataset.Manifest, trial: Trial, infos) -> dataset.Manifest:
+    """Write the shards of trial with these records into folder, add their rows and rewrite the manifest."""
+    rows = []
+    for info in infos:
+        shard, name = dataset.shard_from_trial(trial, info), dataset.shard_file_name(info)
+        dataset.write_shard(shard, folder / dataset.SHARDS_DIR / name)
+        rows.append(dataset.manifest_row(shard, name))
+    manifest = dataclasses.replace(manifest, shards=pd.concat([manifest.shards, pd.DataFrame(rows)], ignore_index=True))
+    dataset.write_manifest(manifest, folder)
+    return manifest
+
+
 @pytest.fixture
 def dataset_folder(standin, tmp_path):
-    """Three shards of the stand-in trial with different records, their manifest, and the rows."""
+    """Five shards of the stand-in trial with different records (two bodies, each with one holds shard,
+    motion calibration_holds), their manifest, and the rows."""
     trial, npz, _ = standin
     base = info_of_export(npz, 'standin_000')
+    other_body = dataclasses.replace(base, body=dataset.Body('standin_001', 'standin', 'standin', seed=1), seed=1)
     infos = [
         base,
-        dataclasses.replace(base, body=dataset.Body('standin_001', 'standin', 'standin', seed=1), seed=1),
+        other_body,
         dataclasses.replace(base, artefacts=[], seed=2),
+        dataclasses.replace(base, motion=dataset.HOLDS_MOTION, seed=10),
+        dataclasses.replace(other_body, motion=dataset.HOLDS_MOTION, seed=11),
     ]
     folder = tmp_path / 'test'
     rows = []
-    for k, info in enumerate(infos):
+    for info in infos:
         shard = dataset.shard_from_trial(trial, info)
         name = dataset.shard_file_name(info)
         dataset.write_shard(shard, folder / dataset.SHARDS_DIR / name)
-        rows.append(dataset.manifest_row(shard, name, ('heldout_body',) if k == 1 else ()))
-    manifest = dataset.Manifest('test', 'test 1.0', CONFIG, pd.DataFrame(rows), created='2026-12-17T12:00:00+01:00')
+        rows.append(dataset.manifest_row(shard, name, ('heldout_body',) if info.body.body_id == 'standin_001' else ()))
+    manifest = dataset.Manifest('test', 'test 1.0', CONFIG, pd.DataFrame(rows))
     dataset.write_manifest(manifest, folder)
     return folder, manifest
 
@@ -326,24 +342,48 @@ def dataset_folder(standin, tmp_path):
 def test_manifest_round_trip_and_consistency(dataset_folder):
     folder, manifest = dataset_folder
     back = dataset.read_manifest(folder)
-    assert (back.name, back.generator_version, back.config, back.created) == (
-        'test',
-        'test 1.0',
-        CONFIG,
-        '2026-12-17T12:00:00+01:00',
-    )
+    assert (back.name, back.generator_version, back.config) == ('test', 'test 1.0', CONFIG)
     assert back.config_hash == manifest.config_hash == dataset.json_hash(CONFIG)
     expected = manifest.shards.sort_values('file').reset_index(drop=True)
     pd.testing.assert_frame_equal(back.shards, expected)
-    assert back.shards['family'].tolist() == ['none', 'sta_default', 'sta_default']
-    assert back.shards['split_tags'].tolist() == ['', '', 'heldout_body']
+    holds, exam = dataset.HOLDS_MOTION, 'exam_fixed_hip'
+    assert back.shards['motion'].tolist() == [holds, exam, exam, holds, exam]
+    assert back.shards['family'].tolist() == ['sta_default', 'none', 'sta_default', 'sta_default', 'sta_default']
+    assert back.shards['split_tags'].tolist() == ['', '', '', 'heldout_body', 'heldout_body']
     assert (back.shards['n_frames'] == 160).all()
     assert dataset.check_manifest(folder) == []
 
 
+def test_dataset_json_holds_no_time(dataset_folder):
+    """Writing the same manifest twice gives the same bytes (generating a dataset twice must, too)."""
+    folder, manifest = dataset_folder
+    before = [(folder / name).read_bytes() for name in (dataset.DATASET_JSON, dataset.MANIFEST_CSV)]
+    dataset.write_manifest(manifest, folder)
+    assert [(folder / name).read_bytes() for name in (dataset.DATASET_JSON, dataset.MANIFEST_CSV)] == before
+    assert set(json.loads(before[0])) == {'format_version', 'name', 'generator_version', 'config', 'config_hash'}
+
+
+def test_check_manifest_needs_exactly_one_holds_shard_per_body(standin, dataset_folder):
+    trial, npz, _ = standin
+    folder, manifest = dataset_folder
+    holds = manifest.shards[manifest.shards['motion'] == dataset.HOLDS_MOTION]
+    second = holds[holds['body_id'] == 'standin_001']['file'].item()
+    (folder / dataset.SHARDS_DIR / second).unlink()
+    manifest = dataclasses.replace(manifest, shards=manifest.shards[manifest.shards['file'] != second])
+    dataset.write_manifest(manifest, folder)
+    assert dataset.check_manifest(folder) == [f'body standin_001: 0 holds shards ({dataset.HOLDS_MOTION}), expected 1']
+    again = dataclasses.replace(info_of_export(npz, 'standin_000'), motion=dataset.HOLDS_MOTION, seed=12)
+    add_shards(folder, manifest, trial, [again])
+    assert dataset.check_manifest(folder) == [
+        f'body standin_000: 2 holds shards ({dataset.HOLDS_MOTION}), expected 1',
+        f'body standin_001: 0 holds shards ({dataset.HOLDS_MOTION}), expected 1',
+    ]
+
+
 def test_check_manifest_finds_each_problem(dataset_folder):
-    folder, _ = dataset_folder
-    first, second, third = sorted(path.name for path in (folder / dataset.SHARDS_DIR).iterdir())
+    folder, manifest = dataset_folder
+    motion_shards = manifest.shards[manifest.shards['motion'] != dataset.HOLDS_MOTION]  # holds counts stay right
+    first, second, third = sorted(motion_shards['file'])
     rows = pd.read_csv(folder / dataset.MANIFEST_CSV, keep_default_na=False)
     true_seed = int(rows.loc[rows['file'] == second, 'seed'].iloc[0])
     rows.loc[rows['file'] == second, 'seed'] = 9
@@ -369,23 +409,16 @@ def test_check_manifest_finds_each_problem(dataset_folder):
 
 
 def test_check_manifest_needs_one_record_per_body(standin, dataset_folder):
-    """A holds shard of a body (motion calibration_holds) carries the body's record; another record is reported."""
+    """The holds shard of a body (motion calibration_holds) carries the body's record; another record is reported."""
     trial, npz, _ = standin
     folder, manifest = dataset_folder
     base = info_of_export(npz, 'standin_000')
-    holds = dataclasses.replace(base, motion='calibration_holds')
     other = dataclasses.replace(base, body=dataclasses.replace(base.body, seed=5), seed=4)
-    rows = [manifest.shards]
-    for info in (holds, other):
-        shard, name = dataset.shard_from_trial(trial, info), dataset.shard_file_name(info)
-        dataset.write_shard(shard, folder / dataset.SHARDS_DIR / name)
-        rows.append(pd.DataFrame([dataset.manifest_row(shard, name)]))
-        dataset.write_manifest(dataclasses.replace(manifest, shards=pd.concat(rows, ignore_index=True)), folder)
-        problems = dataset.check_manifest(folder)
-        if info is holds:
-            assert problems == []
-    first = dataset.shard_file_name(holds)  # the manifest is sorted by file: the holds shard comes first
-    assert problems == [f'{dataset.shard_file_name(other)}: body standin_000 has another record than in {first}']
+    add_shards(folder, manifest, trial, [other])
+    first = dataset.shard_file_name(dataclasses.replace(base, motion=dataset.HOLDS_MOTION, seed=10))  # sorted first
+    assert dataset.check_manifest(folder) == [
+        f'{dataset.shard_file_name(other)}: body standin_000 has another record than in {first}'
+    ]
 
 
 def test_read_manifest_refuses_other_columns_or_format(dataset_folder):

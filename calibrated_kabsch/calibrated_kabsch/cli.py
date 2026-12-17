@@ -2,6 +2,7 @@
 
     python -m calibrated_kabsch list
     python -m calibrated_kabsch artefacts <family config or folder> [--out DIR] [--bodies 3] [--seed 0]
+    python -m calibrated_kabsch generate --config configs/datasets/<name>.json [--out DIR] [--workers N] [--overwrite]
     python -m calibrated_kabsch run --trial <name or folder> [--fitter kabsch] [--clean-points seen|all] [--name <run>]
 
 Robust per-segment fit (core/robust/, docs/ROBUST_FIT.md), every part off unless asked for:
@@ -30,6 +31,9 @@ python -m knee_viz report <trial>/<run> (viz/knee_viz).
 
 artefacts writes the figure data of the artefact families (sim/artefacts/curves.py: curves.csv and
 artefacts.json, default output/calibrated_kabsch/artefacts/); python -m knee_viz artefacts draws them.
+
+generate writes a dataset folder (sim/generate.py: dataset.json, manifest.csv, shards/, generate.json), default
+output/calibrated_kabsch/datasets/<name>/. Synthetic: stand-in or SKEL bodies, ASSUMED artefact amplitudes.
 """
 
 from __future__ import annotations
@@ -51,6 +55,8 @@ from calibrated_kabsch.core.segment_fit import FITTERS
 from calibrated_kabsch.data import trial as trial_io
 from calibrated_kabsch.data.trial import Trial
 from calibrated_kabsch.sim.artefacts.curves import write_curves
+from calibrated_kabsch.sim.dataset_config import load_dataset_config
+from calibrated_kabsch.sim.generate import GENERATE_JSON, generate
 
 
 def robust_run_label(robust: RobustConfig) -> str | None:
@@ -226,6 +232,29 @@ def resolve_trial(arg: str) -> Path:
     raise SystemExit(f'no trial at {arg!r} or {paths.TRIALS / arg}; see python -m calibrated_kabsch list')
 
 
+def generate_dataset(config_path: str, out: str | None, workers: int | None, overwrite: bool) -> Path:
+    """The generate command: write the dataset folder and print what it holds."""
+    try:
+        config = load_dataset_config(config_path)
+        folder = generate(
+            config,
+            out or paths.DATASETS / config.name,
+            workers,
+            overwrite,
+            git_commit=pipeline.git_commit(),
+            git_dirty=pipeline.git_dirty(),
+        )
+    except (ValueError, FileExistsError) as error:
+        raise SystemExit(f'generate: {error}') from error
+    log = json.loads((folder / GENERATE_JSON).read_text())
+    print(f'{config.label}')
+    print(
+        f'Wrote {folder}: {log["n_shards"]} shards of {log["n_bodies"]} bodies, '
+        f'{log["shard_bytes"] / 1e6:.1f} MB, {log["wall_s"]:.1f} s with {log["workers"]} workers'
+    )
+    return folder
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(
         prog='python -m calibrated_kabsch', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -274,7 +303,16 @@ def main(argv=None) -> None:
     art.add_argument('--out', default=str(paths.ARTEFACTS), help='output folder (default %(default)s)')
     art.add_argument('--bodies', type=int, default=3, help='stand-in bodies (default %(default)s)')
     art.add_argument('--seed', type=int, default=0, help='population seed (default %(default)s)')
+    gen = sub.add_parser('generate', help='dataset shards and manifest from a dataset config (synthetic)')
+    gen.add_argument('--config', required=True, help='dataset config, e.g. configs/datasets/smoke.json')
+    gen.add_argument('--out', help=f'dataset folder (default {paths.DATASETS}/<name>)')
+    gen.add_argument('--workers', type=int, help='worker processes (default: cores, at most 8; 2 for SKEL)')
+    gen.add_argument('--overwrite', action='store_true', help='replace an existing dataset folder')
     a = ap.parse_args(argv)
+
+    if a.cmd == 'generate':
+        generate_dataset(a.config, a.out, a.workers, a.overwrite)
+        return
 
     if a.cmd == 'artefacts':
         try:

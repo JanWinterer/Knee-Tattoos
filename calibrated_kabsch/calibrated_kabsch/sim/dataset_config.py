@@ -1,0 +1,199 @@
+"""Dataset configs (configs/datasets/<name>.json) for `python -m calibrated_kabsch generate` (sim/generate.py).
+
+Keys (all but name, label, generator, n_bodies, motions and mixes have defaults):
+
+    name                    dataset name; the default output folder is output/calibrated_kabsch/datasets/<name>/
+    label                   the caveat every shard keeps; must say 'synthetic' and 'ASSUMED'
+    generator               'standin' or 'skel' (SKEL needs torch, skel and the licensed models in models/skel/)
+    n_bodies                bodies standin_000, ... or skel_000, ... (sim/population.population_body)
+    population_seed         body seeds (sim/population.body_seed), default 0
+    betas_std               SKEL only: std of the betas before the +-2.5 clip, default 1
+    side                    'right' (default) or 'left'
+    motions                 motion presets (sim/motion_presets.PRESETS) each body performs; every body also gets
+                            one holds shard (motion calibration_holds), which is not listed here
+    motion_seed             seed of the 'random' preset, the same motion for every body; default 0
+    mixes                   artefact mixes, each a list of family names (sim/artefacts/). Body i gets mix
+                            i mod len(mixes) in all its shards, its holds shard included, so each body has one
+                            tissue (tissue seed rule, MASTER_PLAN 5.5). Holds families are refused: they act on
+                            measured hold bone frames, which M11 makes.
+    artefact_configs        folder of the family configs, relative to the repo; default configs/artefacts
+    recording_seed          root of the shard seeds, which draw only recording noise; default 0
+    n_tattoos_per_segment   default 8
+    split                   {"test_fraction": 0.25, "seed": 0}: the default body split, tagged in the manifest
+
+The resolved config (to_dict: every value, the family parameters instead of the folder) goes into
+dataset.json, and its hash into every shard, so the hash changes with any setting that changes the data.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+from calibrated_kabsch.data.dataset import BODY_GENERATORS, HOLDS_MOTION, json_hash
+from calibrated_kabsch.paths import REPO
+from calibrated_kabsch.sim.artefacts.base import TISSUE_LINK_LABEL
+from calibrated_kabsch.sim.artefacts.registry import get_family, load_family_config
+from calibrated_kabsch.sim.motion_presets import PRESETS
+
+DEFAULT_ARTEFACT_CONFIGS = 'configs/artefacts'
+SIDES = ('right', 'left')
+MIN_TATTOOS = 3  # per segment: a rigid fit needs three points
+
+
+@dataclass(frozen=True)
+class Split:
+    """Default body split: round(test_fraction * n_bodies) test bodies, chosen with the seed."""
+
+    test_fraction: float = 0.25
+    seed: int = 0
+
+    def __post_init__(self):
+        if not 0.0 <= self.test_fraction < 1.0:
+            raise ValueError(f'split test_fraction {self.test_fraction}, expected 0 <= fraction < 1')
+
+
+@dataclass(frozen=True)
+class DatasetConfig:
+    """A resolved dataset config (module docstring). params: family name -> its Params (sim/artefacts/)."""
+
+    name: str
+    label: str
+    generator: str
+    n_bodies: int
+    motions: tuple[str, ...]
+    mixes: tuple[tuple[str, ...], ...]
+    params: dict = field(default_factory=dict)
+    population_seed: int = 0
+    betas_std: float = 1.0
+    side: str = 'right'
+    motion_seed: int = 0
+    recording_seed: int = 0
+    n_tattoos_per_segment: int = 8
+    split: Split = Split()
+
+    def __post_init__(self):
+        problems = []
+        if not self.name or any(c in self.name for c in '/\\') or self.name.startswith('.'):
+            problems.append(f'name {self.name!r} must be a plain folder name')
+        if 'synthetic' not in self.label.lower() or 'ASSUMED' not in self.label:
+            problems.append("the label must say 'synthetic' and 'ASSUMED'")
+        if self.generator not in BODY_GENERATORS:
+            problems.append(f'generator {self.generator!r}, expected one of {BODY_GENERATORS}')
+        if self.n_bodies < 1:
+            problems.append(f'n_bodies {self.n_bodies}, expected at least 1')
+        if self.side not in SIDES:
+            problems.append(f'side {self.side!r}, expected one of {SIDES}')
+        if not self.motions:
+            problems.append('motions is empty: name at least one motion preset')
+        for motion in self.motions:
+            if motion == HOLDS_MOTION:
+                problems.append(f'{HOLDS_MOTION} is not a motion here: every body gets its holds shard anyway')
+            elif motion not in PRESETS:
+                problems.append(f'motion {motion!r}, expected one of {sorted(set(PRESETS) - {HOLDS_MOTION})}')
+        if len(set(self.motions)) != len(self.motions):
+            problems.append(f'motions {list(self.motions)} name a motion twice')
+        if not self.mixes or not all(self.mixes):
+            problems.append('mixes must be a non-empty list of non-empty lists of family names')
+        for mix in self.mixes:
+            if len(set(mix)) != len(mix):
+                problems.append(f'mix {list(mix)} names a family twice')
+            for name in mix:
+                if name not in self.params:
+                    problems.append(f'mix {list(mix)}: no parameters for {name!r}')
+                elif get_family(name).kind == 'holds':
+                    problems.append(
+                        f'{name} is a holds family: it acts on measured hold bone frames, which M11 makes; '
+                        'generate does not apply it yet'
+                    )
+        if self.n_tattoos_per_segment < MIN_TATTOOS:
+            problems.append(f'n_tattoos_per_segment {self.n_tattoos_per_segment}, expected at least {MIN_TATTOOS}')
+        if self.betas_std <= 0:
+            problems.append(f'betas_std {self.betas_std}, expected above 0')
+        if problems:
+            raise ValueError(f'dataset config {self.name!r}: ' + '; '.join(problems))
+
+    def mix_of(self, body_index: int) -> tuple[str, ...]:
+        """The artefact mix of body body_index (round robin over mixes)."""
+        return self.mixes[body_index % len(self.mixes)]
+
+    def shard_label(self, mix: tuple[str, ...]) -> str:
+        """The label, plus TISSUE_LINK_LABEL when a family of the mix has its tissue link on."""
+        linked = any(getattr(self.params[name], 'tissue_link', False) for name in mix)
+        return f'{self.label}; {TISSUE_LINK_LABEL}' if linked else self.label
+
+    def to_dict(self) -> dict:
+        """Every setting as plain JSON values, the family parameters included (dataset.json 'config')."""
+        values = asdict(self)
+        values['params'] = {name: asdict(self.params[name]) for name in sorted(self.params)}
+        values['motions'] = list(self.motions)
+        values['mixes'] = [list(mix) for mix in self.mixes]
+        values['holds_motion'] = HOLDS_MOTION
+        return values
+
+    @property
+    def config_hash(self) -> str:
+        return json_hash(self.to_dict())
+
+
+KEYS = {
+    'name',
+    'label',
+    'generator',
+    'n_bodies',
+    'population_seed',
+    'betas_std',
+    'side',
+    'motions',
+    'motion_seed',
+    'mixes',
+    'artefact_configs',
+    'recording_seed',
+    'n_tattoos_per_segment',
+    'split',
+}
+
+
+def family_params(names: set[str], folder: str | Path) -> dict:
+    """name -> Params, from <folder>/<name>.json (registry.load_family_config checks the ASSUMED notes)."""
+    folder = Path(folder)
+    params = {}
+    for name in sorted(names):
+        path = folder / f'{name}.json'
+        if not path.exists():
+            get_family(name)  # an unknown name says so; a known one lacks its config file
+            raise ValueError(f'{path}: no config for the artefact family {name!r}')
+        loaded_name, params[name] = load_family_config(path)
+        if loaded_name != name:
+            raise ValueError(f'{path}: family {loaded_name!r}, expected {name!r}')
+    return params
+
+
+def config_from_dict(values: dict) -> DatasetConfig:
+    """The resolved DatasetConfig of a config file's values (module docstring)."""
+    unknown = sorted(set(values) - KEYS)
+    if unknown:
+        raise ValueError(f'dataset config: unknown keys {unknown}, expected some of {sorted(KEYS)}')
+    values = dict(values)
+    motions, mixes = values.pop('motions', []), values.pop('mixes', [])
+    if not isinstance(motions, list) or not (isinstance(mixes, list) and all(isinstance(m, list) for m in mixes)):
+        raise ValueError('dataset config: motions must be a list of names, mixes a list of lists of names')
+    folder = REPO / values.pop('artefact_configs', DEFAULT_ARTEFACT_CONFIGS)
+    params = family_params({name for mix in mixes for name in mix}, folder)
+    return DatasetConfig(
+        motions=tuple(motions),
+        mixes=tuple(tuple(mix) for mix in mixes),
+        params=params,
+        split=Split(**values.pop('split', {})),
+        **values,
+    )
+
+
+def load_dataset_config(path: str | Path) -> DatasetConfig:
+    """The resolved DatasetConfig of configs/datasets/<name>.json."""
+    path = Path(path)
+    try:
+        return config_from_dict(json.loads(path.read_text()))
+    except (TypeError, ValueError) as error:
+        raise ValueError(f'{path}: {error}') from error

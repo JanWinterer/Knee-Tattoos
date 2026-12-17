@@ -1,0 +1,106 @@
+"""Dataset configs (sim/dataset_config.py): the three configs of configs/datasets/, resolution, refusals."""
+
+import json
+from dataclasses import asdict
+
+import pytest
+
+from calibrated_kabsch.data.dataset import HOLDS_MOTION
+from calibrated_kabsch.paths import REPO
+from calibrated_kabsch.sim.artefacts.base import TISSUE_LINK_LABEL
+from calibrated_kabsch.sim.artefacts.registry import load_family_config
+from calibrated_kabsch.sim.dataset_config import config_from_dict, load_dataset_config
+
+DATASETS = REPO / 'configs' / 'datasets'
+SMOKE = json.loads((DATASETS / 'smoke.json').read_text())
+
+
+def test_smoke_has_8_standin_bodies_2_motions_and_3_families():
+    config = load_dataset_config(DATASETS / 'smoke.json')
+    assert (config.generator, config.n_bodies, len(config.motions)) == ('standin', 8, 2)
+    skin = {mix[0] for mix in config.mixes}
+    assert skin == {'linear_rigid', 'nonlinear_flexion', 'hysteresis'}
+    assert all(mix[1:] == ('depth_noise_d456', 'dropout') for mix in config.mixes)
+
+
+@pytest.mark.parametrize(
+    ('name', 'generator', 'n_bodies'), [('standin_pop64', 'standin', 64), ('skel_pop32', 'skel', 32)]
+)
+def test_population_configs(name, generator, n_bodies):
+    config = load_dataset_config(DATASETS / f'{name}.json')
+    assert (config.name, config.generator, config.n_bodies) == (name, generator, n_bodies)
+    assert 'hysteresis' in {mix[0] for mix in config.mixes}  # E2 holds it out
+
+
+def test_family_parameters_come_from_the_artefact_configs():
+    config = load_dataset_config(DATASETS / 'smoke.json')
+    for name, params in config.params.items():
+        assert load_family_config(REPO / 'configs' / 'artefacts' / f'{name}.json') == (name, params)
+    values = config.to_dict()
+    assert values['params']['hysteresis'] == asdict(config.params['hysteresis'])
+    assert values['holds_motion'] == HOLDS_MOTION
+    assert 'artefact_configs' not in values  # the parameters are hashed, not where they were read from
+
+
+def test_hash_follows_every_setting_and_is_stable():
+    config = config_from_dict(SMOKE)
+    assert config.config_hash == config_from_dict(dict(SMOKE)).config_hash
+    for change in ({'recording_seed': 1}, {'motion_seed': 1}, {'n_tattoos_per_segment': 6}, {'split': {'seed': 1}}):
+        assert config_from_dict(SMOKE | change).config_hash != config.config_hash, change
+
+
+def test_mixes_go_round_robin_over_bodies():
+    config = config_from_dict(SMOKE)
+    assert [config.mix_of(i)[0] for i in range(5)] == [
+        'linear_rigid',
+        'nonlinear_flexion',
+        'hysteresis',
+        'linear_rigid',
+        'nonlinear_flexion',
+    ]
+
+
+def test_tissue_link_goes_into_the_shard_label(tmp_path):
+    for path in (REPO / 'configs' / 'artefacts').glob('*.json'):
+        values = json.loads(path.read_text())
+        if values['family'] == 'linear_rigid':
+            values['params']['tissue_link'] = True
+        (tmp_path / path.name).write_text(json.dumps(values))
+    config = config_from_dict(SMOKE | {'artefact_configs': str(tmp_path)})
+    assert config.shard_label(config.mix_of(0)).endswith(f'; {TISSUE_LINK_LABEL}')
+    assert config.shard_label(config.mix_of(1)) == SMOKE['label']
+
+
+@pytest.mark.parametrize(
+    ('change', 'message'),
+    [
+        ({'colour': 'red'}, 'unknown keys'),
+        ({'label': 'synthetic stand-in'}, "must say 'synthetic' and 'ASSUMED'"),
+        ({'generator': 'blender'}, 'generator'),
+        ({'n_bodies': 0}, 'n_bodies'),
+        ({'side': 'middle'}, 'side'),
+        ({'motions': []}, 'motions is empty'),
+        ({'motions': ['exam', 'exam']}, 'twice'),
+        ({'motions': ['jog']}, "motion 'jog'"),
+        ({'motions': [HOLDS_MOTION]}, 'every body gets its holds shard anyway'),
+        ({'mixes': [[]]}, 'non-empty'),
+        ({'mixes': [['dropout', 'dropout']]}, 'names a family twice'),
+        ({'mixes': [['frame_error_d0']]}, 'holds family'),
+        ({'mixes': [['wobble']]}, 'unknown artefact family'),
+        ({'n_tattoos_per_segment': 2}, 'n_tattoos_per_segment'),
+        ({'split': {'test_fraction': 1.0}}, 'test_fraction'),
+        ({'name': '../smoke'}, 'plain folder name'),
+        ({'motions': 'exam'}, 'motions must be a list'),
+        ({'mixes': ['linear_rigid', 'dropout']}, 'mixes a list of lists'),
+    ],
+)
+def test_bad_configs_are_refused(change, message):
+    with pytest.raises(ValueError, match=message):
+        config_from_dict(SMOKE | change)
+
+
+def test_load_names_the_file(tmp_path):
+    path = tmp_path / 'bad.json'
+    path.write_text(json.dumps(SMOKE | {'n_bodies': 0}))
+    with pytest.raises(ValueError, match='bad.json'):
+        load_dataset_config(path)

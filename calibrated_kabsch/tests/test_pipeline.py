@@ -90,12 +90,12 @@ def test_config_hash_follows_the_settings_only():
 @pytest.mark.skipif(shutil.which('git') is None, reason='needs the git binary')
 def test_git_dirty_sees_changes_and_none_outside_git(tmp_path, monkeypatch):
     monkeypatch.setattr(pipeline, 'REPO', tmp_path)
-    assert pipeline._git_dirty() is None  # not a repository
+    assert pipeline.git_dirty() is None  # not a repository
     git = ['git', '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-C', str(tmp_path)]
     subprocess.run([*git, 'init', '-q'], check=True)
     (tmp_path / 'a.txt').write_text('1')
     subprocess.run([*git, 'add', 'a.txt'], check=True)
     subprocess.run([*git, 'commit', '-q', '-m', 'one'], check=True)
-    assert pipeline._git_dirty() is False
+    assert pipeline.git_dirty() is False
     (tmp_path / 'a.txt').write_text('2')
-    assert pipeline._git_dirty() is True
+    assert pipeline.git_dirty() is True
