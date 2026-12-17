@@ -294,8 +294,8 @@ const PRESET_INFO = Object.fromEntries(D.presets.map(p => [p.key, p]));
 const PRESET_VAR = {off: '--ink'}; PRESETS.filter(k => k !== 'off').forEach((k, i) => PRESET_VAR[k] = `--c${i + 1}`);
 const pcol = k => css(PRESET_VAR[k] || '--ink');
 const VERDICT_VAR = ['--v-kept', '--v-down', '--v-pre', '--v-res', '--v-tukey'];
-const VERDICT_SHORT = ['kept', `weight < ${D.down_weighted_below}`, 'pre-gate', 'residual gate', 'Tukey 0', 'not seen', 'no P0'];
-const vcol = code => code >= 5 ? 'transparent' : css(VERDICT_VAR[code]);
+const VERDICT_SHORT = ['kept', `weight < ${D.down_weighted_below}`, 'pre-gate', 'residual gate', 'Tukey 0', 'not seen', 'no P0', 'fit failed'];
+const vcol = code => code < VERDICT_VAR.length ? css(VERDICT_VAR[code]) : 'transparent';  // no verdict: not in the fit
 
 function dec(s, T) { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new T(u.buffer); }
 const scCache = new Map(), runCache = new Map();
@@ -543,7 +543,7 @@ let heatCursor = null, heatSel = null;
 function heatValue(metric, sc, r, t, k) {
   switch (metric) {
     case 'verdict': return at(r.why, t, k);
-    case 'weight': return at(r.why, t, k) === 5 ? NaN : at(r.w, t, k);
+    case 'weight': return at(r.w, t, k);  // NaN when not in the fit
     case 'residual': return at(r.res, t, k);
     case 'pregate': return at(sc.pregate, t, k);
     case 'motion': return at(sc.motion, t, k);
@@ -596,7 +596,7 @@ function tattooTip(t, k) {
   const sc = scData(S.sc), r = run(S.sc, S.focus), why = at(r.why, t, k);
   return `<b>tattoo ${D.tattoos.ids[k]}</b> · ${SEG_NAME[D.tattoos.seg[k]]}, ${D.tattoos.height_mm[k] / 10} cm from the knee<br>${phaseLine(t)}
    <table style="margin-top:4px"><tr><td>verdict (${S.focus})</td><td class="l"><span class="sw" style="background:${vcol(why)}"></span> ${D.reasons[why]}</td></tr>
-   <tr><td>weight</td><td>${why >= 5 ? '–' : fmt(at(r.w, t, k), 3)}</td></tr><tr><td>residual</td><td>${fmt(at(r.res, t, k))} mm</td></tr>
+   <tr><td>weight</td><td>${fmt(at(r.w, t, k), 3)}</td></tr><tr><td>residual</td><td>${fmt(at(r.res, t, k))} mm</td></tr>
    <tr><td>Δd (pre-gate)</td><td>${fmt(at(sc.pregate, t, k))} mm</td></tr><tr><td>skin motion vs bone</td><td>${fmt(at(sc.motion, t, k))} mm</td></tr>
    ${at(sc.corrupted, t, k) ? '<tr><td colspan=2><b>deliberately corrupted</b></td></tr>' : ''}</table>`;
 }
@@ -665,7 +665,7 @@ function updateTattooTable() {
   ORDER.forEach(k => { const why = at(r.why, t, k);
     html += `<tr class="click${k === S.sel ? ' sel' : ''}" data-k="${k}"><td>${at(sc.corrupted, t, k) ? '● ' : ''}${D.tattoos.ids[k]} <span class="muted">${SEG_NAME[D.tattoos.seg[k]]}</span></td>
       <td>${(D.tattoos.height_mm[k] / 10).toFixed(0)} cm</td><td>${fmt(at(sc.pregate, t, k), 1)}</td><td>${fmt(at(r.res, t, k), 1)}</td>
-      <td>${why >= 5 ? '–' : fmt(at(r.w, t, k), 2)}</td><td class="l"><span class="sw" style="background:${vcol(why)}"></span> ${VERDICT_SHORT[why]}</td></tr>`; });
+      <td>${fmt(at(r.w, t, k), 2)}</td><td class="l"><span class="sw" style="background:${vcol(why)}"></span> ${VERDICT_SHORT[why]}</td></tr>`; });
   $('#tattoos').innerHTML = html;
   $('#tattoos').querySelectorAll('tr[data-k]').forEach(tr => tr.onclick = () => selectTattoo(+tr.dataset.k));
 }

@@ -25,8 +25,9 @@ _mm or _deg):
     residual_mm (P, K)                         |Q - M P0|
     residual_rms_mm_<seg> (P,)                 rms of Q - M P0 over the tattoos the fit kept (weight > 0)
     *_rms_mm_<seg>                             NaN where no tattoo gives a finite value (failed fit, no truth)
-    weight (P, K), reason (P, K) uint8         robust weight and REASONS code of each tattoo (weight 0 when
-                                               not seen or not calibrated: the fit did not use it)
+    weight (P, K), reason (P, K) uint8         robust weight and REASONS code of each tattoo; weight NaN when
+                                               the fit did not consider it (not seen, not calibrated, or its
+                                               segment fit failed)
     scale_mm_<seg> (P,)                        robust scale of the last reweighting (NaN when it did not run)
     pregate_change_mm (P, K)                   median distance change to the other tattoos of the segment
   multi-pose calibrations only:
@@ -52,7 +53,7 @@ from calibrated_kabsch.core.segments import SEGMENTS
 from calibrated_kabsch.data.trial import Trial
 
 # reason codes per tattoo and frame
-KEPT, DOWN_WEIGHTED, PREGATE, RESIDUAL_GATE, WEIGHT_ZERO, NOT_SEEN, NOT_CALIBRATED = 0, 1, 2, 3, 4, 5, 6
+KEPT, DOWN_WEIGHTED, PREGATE, RESIDUAL_GATE, WEIGHT_ZERO, NOT_SEEN, NOT_CALIBRATED, FIT_FAILED = range(8)
 # Display threshold, not a method setting: Tukey gives a weight below 1 to every non-zero residual, so only
 # weights below this count as 'down-weighted' (the exact weight is stored as well).
 DOWN_WEIGHTED_BELOW = 0.9
@@ -64,6 +65,7 @@ REASONS = [
     'weight 0 (Tukey)',
     'not seen',
     'seen, not calibrated (no P0)',
+    'its segment fit failed',
 ]
 NAN_T = np.full((4, 4), np.nan)
 NAN_T.flags.writeable = False
@@ -114,10 +116,16 @@ def rms_over_tattoos(vectors_m: np.ndarray, mask: np.ndarray) -> np.ndarray:
 
 
 def weights_and_reasons(
-    results: list[PoseResult], ids: list[int], segments: list[str], seen: np.ndarray, calibrated: np.ndarray
+    results: list[PoseResult],
+    ids: list[int],
+    segments: list[str],
+    seen: np.ndarray,
+    calibrated: np.ndarray,
+    fitted: dict[str, np.ndarray],
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Per frame and tattoo: final weight and reason code (see REASONS). seen (P, K), calibrated (K,): bool."""
-    weights = np.zeros((len(results), len(ids)))
+    """Per frame and tattoo: final weight and reason code (see REASONS). seen (P, K), calibrated (K,) and
+    fitted (P,) per segment: bool. Weight NaN where the fit did not consider the tattoo."""
+    weights = np.full((len(results), len(ids)), np.nan)
     reasons = np.full((len(results), len(ids)), NOT_SEEN, dtype=np.uint8)
     for p, result in enumerate(results):
         for k, (marker_id, seg) in enumerate(zip(ids, segments, strict=True)):
@@ -126,9 +134,12 @@ def weights_and_reasons(
             if not calibrated[k]:  # no P0: the estimator cannot use it
                 reasons[p, k] = NOT_CALIBRATED
                 continue
+            if not fitted[seg][p]:  # too few tattoos or a degenerate fit: no pose, so no weight
+                reasons[p, k] = FIT_FAILED
+                continue
             info = result.robust_info.get(seg)
             if info is None or marker_id not in info.weights:  # plain fit: every seen tattoo counts fully
-                weights[p, k] = 1.0 if result.n_used[seg] > 0 else 0.0
+                weights[p, k] = 1.0
                 reasons[p, k] = KEPT
                 continue
             weights[p, k] = info.weights[marker_id]
@@ -170,15 +181,14 @@ def pregate_changes_mm(P0: np.ndarray, Q: np.ndarray, segments: list[str], seen:
     return out
 
 
-def detection_counts(
-    corrupted: set, frames: list[int], ids: list[int], weights: np.ndarray, reasons: np.ndarray
-) -> dict | None:
-    """How the corrupted (frame, id) pairs ended up: weight 0, weight below DOWN_WEIGHTED_BELOW, or more; and
-    how many uncorrupted tattoo-frames got weight 0. None when nothing was corrupted."""
+def detection_counts(corrupted: set, frames: list[int], ids: list[int], weights: np.ndarray) -> dict | None:
+    """How the corrupted (frame, id) pairs the fit considered ended up: weight 0, weight below
+    DOWN_WEIGHTED_BELOW, or more; and how many uncorrupted tattoo-frames got weight 0. None when nothing was
+    corrupted."""
     if not corrupted:
         return None
     is_corrupted = np.array([[(frame, marker_id) in corrupted for marker_id in ids] for frame in frames])
-    seen = reasons < NOT_SEEN  # seen and calibrated: the fit could use it
+    seen = np.isfinite(weights)  # the fit considered it
     dropped = seen & (weights == 0.0)
     lowered = seen & (weights > 0.0) & (weights < DOWN_WEIGHTED_BELOW)
     return {
@@ -240,7 +250,8 @@ def compute(trial: Trial, calib: Calibration, results: list[PoseResult]) -> dict
     M = {seg: np.stack([r.M.get(seg, NAN_T) for r in results]) for seg in SEGMENTS}
     B0_used = used_reference_frames(results)
     fitted = per_tattoo(M, P0, segments)  # M P0: where the fit puts each tattoo
-    weights, reasons = weights_and_reasons(results, ids, segments, seen, np.all(np.isfinite(P0), axis=1))
+    fitted_ok = {seg: np.all(np.isfinite(M[seg]), axis=(1, 2)) for seg in SEGMENTS}
+    weights, reasons = weights_and_reasons(results, ids, segments, seen, np.all(np.isfinite(P0), axis=1), fitted_ok)
     out = {
         'frame': np.asarray(frames),
         'ids': np.asarray(ids),

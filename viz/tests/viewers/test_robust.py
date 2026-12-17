@@ -2,6 +2,7 @@
 come from the run and trial folders. Synthetic stand-in, ASSUMED STA amplitudes, TRACKING-ONLY."""
 
 import base64
+import re
 
 import golden_inputs as gi
 import golden_payloads as gp
@@ -9,6 +10,7 @@ import numpy as np
 import pytest
 
 from calibrated_kabsch.evaluation import diagnostics
+from knee_viz.viewers.page import TEMPLATES
 from knee_viz.viewers.robust import write_viewer
 
 
@@ -47,9 +49,15 @@ def test_detection_counts_add_up(built):
 
 
 def test_reason_codes_are_the_page_legend(built):
+    """The page gets every reason, has a short label for each, and treats codes without a verdict colour by
+    the stored NaN weight, not by a code number."""
     payload, _ = built
     assert payload['reasons'] == diagnostics.REASONS
     assert payload['down_weighted_below'] == diagnostics.DOWN_WEIGHTED_BELOW
+    template = (TEMPLATES / 'robust.html').read_text()
+    short = re.search(r'const VERDICT_SHORT = \[(.*)\];', template).group(1)
+    assert len(re.findall(r"'[^']*'|`[^`]*`", short)) == len(diagnostics.REASONS)
+    assert not re.search(r'why (===|>=) \d', template)
 
 
 def test_page_is_written_and_works_offline(built, tmp_path):

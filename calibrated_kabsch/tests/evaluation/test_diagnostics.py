@@ -74,7 +74,7 @@ def test_a_moved_tattoo_is_dropped_by_the_gates_and_shows_in_its_residual(trial)
     assert d['weight'][p, k] == 0.0 and d['reason'][p, k] in (dg.PREGATE, dg.RESIDUAL_GATE)
     assert d['residual_mm'][p, k] > 25.0 and d['pregate_change_mm'][p, k] > 10.0
     assert d[key('residual_rms_mm', 'FEMUR')][p] < 1e-6  # the kept tattoos still fit exactly
-    counts = dg.detection_counts({(frame, marker_id)}, list(d['frame']), list(d['ids']), d['weight'], d['reason'])
+    counts = dg.detection_counts({(frame, marker_id)}, list(d['frame']), list(d['ids']), d['weight'])
     assert counts['corrupted'] == counts['dropped'] == 1 and counts['false_drops'] == 0
 
 
@@ -87,11 +87,12 @@ def test_an_unseen_tattoo_is_nan_and_not_seen(trial):
     result = pipeline.run(lost)
     d = dg.compute(lost, result.calib, result.results)
     assert np.isnan(d['Q'][4, -1]).all() and np.isnan(d['residual_mm'][4, -1]) and np.isnan(d['skin_motion_mm'][4, -1])
-    assert d['reason'][4, -1] == dg.NOT_SEEN and d['weight'][4, -1] == 0.0
+    assert d['reason'][4, -1] == dg.NOT_SEEN and np.isnan(d['weight'][4, -1])
 
 
 def test_a_failed_fit_gives_nan_not_zero(trial):
-    """Two femur tattoos left at frame 3: the femur fit fails, so its residual and absorbed rms are missing."""
+    """Two femur tattoos left at frame 3: the femur fit fails, so its residual and absorbed rms are missing,
+    and its tattoos are not 'kept': they have no weight and their own reason."""
     frame, femur_ids = trial.frames[3], sorted(m for m, (seg, _) in trial.segment_map.items() if seg == 'FEMUR')
     markers = {
         f: {m: x for m, x in points.items() if f != frame or m not in femur_ids[2:]}
@@ -104,6 +105,13 @@ def test_a_failed_fit_gives_nan_not_zero(trial):
     assert np.isnan(d[key('residual_rms_mm', 'FEMUR')][3]) and np.isnan(d[key('absorbed_rms_mm', 'FEMUR')][3])
     assert d[key('skin_motion_rms_mm', 'FEMUR')][3] < 1e-6  # truth and P0 exist: this one is known
     assert d[key('residual_rms_mm', 'FEMUR')][4] < 1e-6
+    femur = np.array(list(d['segment'])) == 'FEMUR'
+    seen_femur = femur & np.isfinite(d['Q'][3]).all(axis=1)
+    assert seen_femur.sum() == 2
+    assert np.all(d['reason'][3, seen_femur] == dg.FIT_FAILED) and np.isnan(d['weight'][3, seen_femur]).all()
+    assert np.all(d['reason'][3, ~femur] == dg.KEPT) and np.all(d['weight'][3, ~femur] == 1.0)  # tibia fit fine
+    counts = dg.detection_counts({(frame, femur_ids[0])}, list(d['frame']), list(d['ids']), d['weight'])
+    assert counts['corrupted'] == 0 and counts['full_weight'] == 0  # the failed fit considered nothing
 
 
 def test_a_seen_tattoo_without_p0_is_not_calibrated(trial):
@@ -118,12 +126,10 @@ def test_a_seen_tattoo_without_p0_is_not_calibrated(trial):
     result = pipeline.run(missed)
     d = dg.compute(missed, result.calib, result.results)
     assert np.isnan(d['P0'][0]).all() and np.isfinite(d['Q'][5, 0]).all()
-    assert np.all(d['reason'][1:, 0] == dg.NOT_CALIBRATED) and np.all(d['weight'][1:, 0] == 0.0)
+    assert np.all(d['reason'][1:, 0] == dg.NOT_CALIBRATED) and np.isnan(d['weight'][1:, 0]).all()
     assert dg.REASONS[dg.NOT_CALIBRATED].startswith('seen, not calibrated')
     assert np.nanmax(d[key('residual_rms_mm', 'FEMUR')]) < 1e-6
-    counts = dg.detection_counts(
-        {(trial.frames[5], marker_id)}, list(d['frame']), list(d['ids']), d['weight'], d['reason']
-    )
+    counts = dg.detection_counts({(trial.frames[5], marker_id)}, list(d['frame']), list(d['ids']), d['weight'])
     assert counts['corrupted'] == 0  # not a tattoo the fit could use
 
 
@@ -160,7 +166,7 @@ def test_rms_and_pose_errors_on_small_inputs():
     T = np.stack([np.eye(4), np.full((4, 4), np.nan)])
     rotation, translation = dg.knee_pose_errors(np.stack([np.eye(4)] * 2), T)
     assert rotation[0] == 0.0 and translation[0] == 0.0 and np.isnan(rotation[1]) and np.isnan(translation[1])
-    assert dg.detection_counts(set(), [0], [1], np.ones((1, 1)), np.zeros((1, 1))) is None
+    assert dg.detection_counts(set(), [0], [1], np.ones((1, 1))) is None
 
 
 def test_pipeline_writes_them_and_they_come_back_exactly(trial, rigid, tmp_path):

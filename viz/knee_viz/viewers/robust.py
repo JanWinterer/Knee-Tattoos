@@ -87,7 +87,7 @@ def run_payload(run_dir: Path, corrupted: set) -> dict:
                 status: int(count) for status, count in estimates['status'].value_counts().items() if status != 'OK'
             },
         },
-        'detection': diagnostics.detection_counts(corrupted, frames, ids, weights, reasons),
+        'detection': diagnostics.detection_counts(corrupted, frames, ids, weights),
     }
 
 
