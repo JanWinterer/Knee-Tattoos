@@ -1,5 +1,5 @@
 {
- "payload_sha256": "c395925c72409850589b48c459e1cf20798b2a7ef95e09092c3bfda9bd8e2c5e",
+ "payload_sha256": "8075f774a8d8b6f118d097edcdef07f79277418a7dc7ae5a3344e77a073c3f45",
  "tree": {
   "label": "golden input \u00b7 synthetic stand-in, not evidence about real tissue",
   "notes": [
@@ -27,8 +27,8 @@
    }
   ],
   "reasons": {
-   "sha256": "3249fbbbfa6a8add02e64a419cfdcec8922cb03900b8a05a8d200a53b9f1c479",
-   "size": 6
+   "sha256": "a58b1e76585a10bf6c66e95ecb69487d94dbf14345aadd1665e08777487915b9",
+   "size": 7
   },
   "down_weighted_below": 0.9,
   "dof": [

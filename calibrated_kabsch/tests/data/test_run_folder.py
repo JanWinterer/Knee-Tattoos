@@ -112,3 +112,17 @@ def test_trial_folder_is_stored_absolute(result, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     pipeline.write(result, tmp_path / 'run', trial_folder='trials/demo')
     assert run_folder.read(tmp_path / 'run').meta['trial_folder'] == str((tmp_path / 'trials' / 'demo').resolve())
+
+
+def test_a_second_run_in_the_same_folder_leaves_no_stale_table(trial, result, tmp_path):
+    """The first run has the error split; the second has no truth. Its folder must not show the first run's
+    truth, error and marker tables. Files that pipeline.write does not own (figures) stay."""
+    pipeline.write(result, tmp_path)
+    assert (tmp_path / run_folder.TRUTH).exists() and (tmp_path / run_folder.errors_file('tracking')).exists()
+    (tmp_path / 'dof.png').write_bytes(b'figure')
+    exam = dataclasses.replace(trial, truth=None, name='exam')
+    pipeline.write(pipeline.run(exam, calibration_trial=trial), tmp_path)
+    run = run_folder.read(tmp_path)
+    assert run.truth is None and run.errors == {} and run.marker_errors is None
+    left = {path.name for path in tmp_path.iterdir()}
+    assert left == {'run.json', 'calib.json', 'estimates.csv', 'bone_frames.npz', 'diagnostics.npz', 'dof.png'}

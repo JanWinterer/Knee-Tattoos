@@ -90,6 +90,43 @@ def test_an_unseen_tattoo_is_nan_and_not_seen(trial):
     assert d['reason'][4, -1] == dg.NOT_SEEN and d['weight'][4, -1] == 0.0
 
 
+def test_a_failed_fit_gives_nan_not_zero(trial):
+    """Two femur tattoos left at frame 3: the femur fit fails, so its residual and absorbed rms are missing."""
+    frame, femur_ids = trial.frames[3], sorted(m for m, (seg, _) in trial.segment_map.items() if seg == 'FEMUR')
+    markers = {
+        f: {m: x for m, x in points.items() if f != frame or m not in femur_ids[2:]}
+        for f, points in trial.markers.items()
+    }
+    few = dataclasses.replace(trial, markers=markers)
+    result = pipeline.run(few)
+    d = dg.compute(few, result.calib, result.results)
+    assert result.results[3].status != 'OK'
+    assert np.isnan(d[key('residual_rms_mm', 'FEMUR')][3]) and np.isnan(d[key('absorbed_rms_mm', 'FEMUR')][3])
+    assert d[key('skin_motion_rms_mm', 'FEMUR')][3] < 1e-6  # truth and P0 exist: this one is known
+    assert d[key('residual_rms_mm', 'FEMUR')][4] < 1e-6
+
+
+def test_a_seen_tattoo_without_p0_is_not_calibrated(trial):
+    """A tattoo missed in the calibration frame has no P0: the estimator never uses it."""
+    marker_id = sorted(trial.segment_map)[0]
+    calib_frame = trial.calib_frames[0]
+    markers = {
+        f: {m: x for m, x in points.items() if (f, m) != (calib_frame, marker_id)}
+        for f, points in trial.markers.items()
+    }
+    missed = dataclasses.replace(trial, markers=markers)
+    result = pipeline.run(missed)
+    d = dg.compute(missed, result.calib, result.results)
+    assert np.isnan(d['P0'][0]).all() and np.isfinite(d['Q'][5, 0]).all()
+    assert np.all(d['reason'][1:, 0] == dg.NOT_CALIBRATED) and np.all(d['weight'][1:, 0] == 0.0)
+    assert dg.REASONS[dg.NOT_CALIBRATED].startswith('seen, not calibrated')
+    assert np.nanmax(d[key('residual_rms_mm', 'FEMUR')]) < 1e-6
+    counts = dg.detection_counts(
+        {(trial.frames[5], marker_id)}, list(d['frame']), list(d['ids']), d['weight'], d['reason']
+    )
+    assert counts['corrupted'] == 0  # not a tattoo the fit could use
+
+
 def test_without_truth_only_the_fit_diagnostics(trial):
     no_truth = dataclasses.replace(trial, truth=None)
     result = pipeline.run(no_truth, calibration_trial=trial)
@@ -116,6 +153,10 @@ def test_rms_and_pose_errors_on_small_inputs():
     vectors = np.array([[[0.003, 0.0, 0.0], [0.0, 0.004, 0.0]], [[0.001, 0.0, 0.0], [0.0, 0.0, 0.0]]])
     rms = dg.rms_over_tattoos(vectors, np.array([[True, True], [False, False]]))
     assert rms[0] == pytest.approx(np.sqrt((9 + 16) / 2)) and np.isnan(rms[1])
+    vectors[0, 1] = np.nan  # a NaN vector counts as no tattoo, not as zero
+    rms = dg.rms_over_tattoos(vectors, np.array([[True, True], [True, False]]))
+    assert rms[0] == pytest.approx(3.0) and rms[1] == pytest.approx(1.0)
+    assert np.isnan(dg.rms_over_tattoos(np.full((1, 2, 3), np.nan), np.ones((1, 2), bool))[0])
     T = np.stack([np.eye(4), np.full((4, 4), np.nan)])
     rotation, translation = dg.knee_pose_errors(np.stack([np.eye(4)] * 2), T)
     assert rotation[0] == 0.0 and translation[0] == 0.0 and np.isnan(rotation[1]) and np.isnan(translation[1])

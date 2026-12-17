@@ -7,10 +7,11 @@ import base64
 import golden_inputs as gi
 import golden_payloads as gp
 import numpy as np
+import pandas as pd
 import pytest
 
 from calibrated_kabsch.core.rigid_transforms import inv_T
-from knee_viz.viewers.multi_pose import write_viewer
+from knee_viz.viewers.multi_pose import first_pass_flexion_deg, write_viewer
 
 
 def decode(text: str, shape: tuple) -> np.ndarray:
@@ -80,3 +81,11 @@ def test_page_is_written_and_works_offline(built, tmp_path):
     text = write_viewer(payload, tmp_path / 'page.html').read_text()
     assert 'window.MP_DATA={' in text and '/*__INLINE_DATA__*/' not in text
     assert 'cdn.jsdelivr' not in text and '<script src=' not in text and 'fonts.googleapis' not in text
+
+
+def test_first_pass_flexion_is_nan_when_no_frame_had_one():
+    """results_table leaves the column out when no frame is OK; the page then shows no first pass."""
+    estimates = pd.DataFrame({'status': ['TOO_FEW', 'TOO_FEW']})
+    assert np.isnan(first_pass_flexion_deg(estimates)).all() and len(first_pass_flexion_deg(estimates)) == 2
+    with_column = pd.DataFrame({'flexion_first_pass_deg': [1.5, np.nan]})
+    np.testing.assert_array_equal(first_pass_flexion_deg(with_column), [1.5, np.nan])

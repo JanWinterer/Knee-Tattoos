@@ -213,9 +213,11 @@ def bone_frames(result: RunResult) -> dict[str, np.ndarray]:
 
 def write(result: RunResult, folder: str | Path, trial_folder: str | Path | None = None) -> Path:
     """Write the run folder (data/run_folder.py): tables, run.json, and the numbers the figures and viewers
-    draw (diagnostics.npz: evaluation/diagnostics.py). The figures come from python -m knee_viz report <folder>."""
+    draw (diagnostics.npz: evaluation/diagnostics.py). The figures come from python -m knee_viz report <folder>.
+    The data files of an earlier run in the same folder are deleted first."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
+    files.remove_written_files(folder)
     c, trial = result.calib, result.trial
     meta = {
         'trial': trial.name,

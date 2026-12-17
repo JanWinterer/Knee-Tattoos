@@ -44,6 +44,14 @@ def errors_file(source: str) -> str:
     return f'{ERRORS_PREFIX}{source}.csv'
 
 
+def remove_written_files(folder: Path) -> None:
+    """Delete the files an earlier pipeline.write left in folder, so a table the next run does not write is
+    absent rather than stale (read() takes an absent table as 'none'). Figures and other files stay."""
+    names = [RUN_JSON, CALIB, ESTIMATES, ESTIMATES_TRUE_POINTS, SUMMARY, TRUTH, MARKER_ERRORS, BONE_FRAMES]
+    for path in [folder / name for name in [*names, DIAGNOSTICS]] + sorted(folder.glob(f'{ERRORS_PREFIX}*.csv')):
+        path.unlink(missing_ok=True)
+
+
 def _csv(path: Path) -> pd.DataFrame:
     # round_trip: the floats come back exactly as pandas wrote them
     return pd.read_csv(path, float_precision='round_trip')

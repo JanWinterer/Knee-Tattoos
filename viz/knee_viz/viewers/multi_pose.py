@@ -49,6 +49,14 @@ def flat12(transforms: np.ndarray) -> str:
     return b64(transforms[:, :3, :].reshape(len(transforms), 12), np.float32)
 
 
+def first_pass_flexion_deg(estimates) -> np.ndarray:
+    """Per frame flexion of the first pass; NaN everywhere when no frame had one (results_table then leaves the
+    column out)."""
+    if 'flexion_first_pass_deg' in estimates:
+        return estimates['flexion_first_pass_deg'].to_numpy(dtype=float)
+    return np.full(len(estimates), np.nan)
+
+
 def run_payload(run_dir: Path) -> dict:
     """Everything the page needs about one variant on one trial."""
     run = run_folder.read(run_dir)
@@ -62,7 +70,7 @@ def run_payload(run_dir: Path) -> dict:
         'X_F': flat12(diag['X_femur']),
         'X_T': flat12(diag['X_tibia']),
         'weights': b64(diag['pose_weights'], np.float32),
-        'first_flexion_deg': rounded(estimates['flexion_first_pass_deg'], 2),
+        'first_flexion_deg': rounded(first_pass_flexion_deg(estimates), 2),
         'rot_err_deg': rounded(diag['rot_err_deg'], 3),
         'trans_err_mm': rounded(diag['trans_err_mm'], 2),
         'slide_left_mm': {seg: rounded(diag[key('absorbed_rms_mm', seg)], 2) for seg in SEGMENTS},
