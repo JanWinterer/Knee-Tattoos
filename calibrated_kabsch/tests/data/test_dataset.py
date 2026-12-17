@@ -48,8 +48,10 @@ def info_of_export(npz: dict, body_id: str, anthropometrics: dict | None = None)
     config's own ASSUMED note), motion and seed."""
     config = json.loads(npz['sta_config'])
     sta = dataset.Artefact('sta_default', config, int(npz['sta_seed']), config['note'])
+    gender = str(npz['gender'])
+    generator, betas = ('standin', ()) if gender == 'standin' else ('skel', tuple(np.asarray(npz['betas'], float)))
     return dataset.ShardInfo(
-        body=dataset.body_from_export(npz, body_id, anthropometrics),
+        body=dataset.Body(body_id, generator, gender, betas=betas, anthropometrics=dict(anthropometrics or {})),
         motion='exam_fixed_hip',
         artefacts=[sta],
         seed=0,
@@ -233,14 +235,6 @@ def test_skel_body_record_round_trips_with_betas_shape_and_anthropometrics(stand
         info = dataclasses.replace(info_of_export(npz, 'x'), body=body)
         assert dataset.shard_info(through_file(trial, info, tmp_path)).body == body
     assert dataset.Body('a', 'skel', 'male', betas=np.float32([0.1])).betas == (float(np.float32(0.1)),)
-
-
-def test_body_from_export(standin):
-    _, npz, _ = standin
-    body = dataset.body_from_export(npz, 'standin_000', {'thigh_length_m': 0.42})
-    assert body == dataset.Body('standin_000', 'standin', 'standin', anthropometrics={'thigh_length_m': 0.42})
-    skel = dataset.body_from_export(npz | {'gender': 'male', 'betas': np.ones(10, np.float32)}, 'skel_male_000')
-    assert skel.generator == 'skel' and skel.betas == (1.0,) * 10
 
 
 def test_body_refuses_unknown_anthropometrics():

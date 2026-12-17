@@ -262,14 +262,11 @@ def calibration_hold_frames(
     """Frames of each hold of calibration_holds(fps, ..., flexions_deg, hold_s, move_s), in hold order:
     the Trial.calib_poses of a trial made from that motion."""
     phases = calibration_hold_phases(flexions_deg, hold_s, move_s)
-    groups, first = [], 0
-    for (_name, _duration, _start, _end, hold), n_phase_frames in zip(
-        phases, _phase_frame_counts(phases, fps), strict=True
-    ):
-        if hold is not None:
-            groups.append(list(range(first, first + n_phase_frames)))
-        first += n_phase_frames
-    return groups
+    return [
+        list(range(start, end))
+        for (_name, start, end), (*_rest, hold) in zip(phase_frames(phases, fps), phases, strict=True)
+        if hold is not None
+    ]
 
 
 def screw_home(n_frames: int = 61, max_flexion_deg: float = 90.0) -> pd.DataFrame:
@@ -351,6 +348,20 @@ PRESETS = {
     'random': random_motion,
     'calibration_holds': calibration_holds,
 }
+
+
+PRESET_FPS = 10.0  # frame rate of make_preset's exam and calibration_holds
+PRESET_PHASES = {'exam': EXAM_PHASES, 'calibration_holds': calibration_hold_phases()}  # presets with phases
+
+
+def preset_phase_frames(name: str, fps: float = PRESET_FPS) -> list[tuple[str, int, int]] | None:
+    """(name, first frame, end frame) of each phase of preset name at fps; None for a preset without phases."""
+    return phase_frames(PRESET_PHASES[name], fps) if name in PRESET_PHASES else None
+
+
+def preset_hold_frames(name: str) -> list[list[int]] | None:
+    """Frames of each hold of make_preset(name), its Trial.calib_poses; None for a preset without holds."""
+    return calibration_hold_frames(PRESET_FPS) if name == 'calibration_holds' else None
 
 
 def make_preset(name: str, seed: int = 0) -> pd.DataFrame:

@@ -6,7 +6,6 @@ models. Shapes and betas are synthetic; the stand-in ranges are ASSUMED.
 
 import ast
 import dataclasses
-import importlib.util
 import json
 import subprocess
 import sys
@@ -146,21 +145,14 @@ def test_export_script_has_the_population_number_of_betas():
 # --- SKEL (licensed models only) ------------------------------------------------------------------------------
 
 
-def skel_available() -> bool:
-    has_models = all((REPO / 'models' / 'skel' / f'skel_{g}.pkl').exists() for g in ('male', 'female'))
-    return has_models and all(importlib.util.find_spec(name) for name in ('torch', 'skel'))
-
-
-@pytest.mark.skipif(not skel_available(), reason='needs torch, skel and the licensed SKEL models in models/skel/')
-def test_skel_export_refuses_betas_beyond_the_clip(tmp_path):
+def test_skel_export_refuses_betas_beyond_the_clip(tmp_path, skel_models):
     export = [sys.executable, 'scripts/knee_bend_export.py', '--betas=0,-2.6', '--out', str(tmp_path / 'x.npz')]
     refused = subprocess.run(export, cwd=REPO, capture_output=True, text=True)
     assert refused.returncode == 2 and 'within +-2.5' in refused.stderr
     assert not (tmp_path / 'x.npz').exists()
 
 
-@pytest.mark.skipif(not skel_available(), reason='needs torch, skel and the licensed SKEL models in models/skel/')
-def test_skel_export_of_a_sampled_body(tmp_path):
+def test_skel_export_of_a_sampled_body(tmp_path, skel_models):
     """The female body of a population: exported with its betas seed, checked, measured."""
     body = population.sample_bodies(2, 'skel', seed=0)[1]
     out = tmp_path / f'knee_bend_anim_{body.body_id}_female_right.npz'

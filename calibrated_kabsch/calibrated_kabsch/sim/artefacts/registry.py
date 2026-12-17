@@ -29,7 +29,6 @@ from calibrated_kabsch.sim.artefacts import (
     press,
 )
 from calibrated_kabsch.sim.artefacts.base import (
-    TISSUE_LINK_LABEL,
     HoldFamily,
     MarkerContext,
     MarkerFamily,
@@ -37,7 +36,10 @@ from calibrated_kabsch.sim.artefacts.base import (
     SkinFamily,
     SkinMotion,
     family_rng,
+    family_seed,
+    tissue_linked,
     tissue_scale,
+    with_tissue_link,
 )
 from calibrated_kabsch.sim.motion_table import validate_motion_table
 
@@ -105,13 +107,13 @@ def config_paths(path: str | Path) -> list[Path]:
 
 def artefact_label(params) -> str:
     """ARTEFACT_LABEL, plus TISSUE_LINK_LABEL when the family's tissue link is on."""
-    return f'{ARTEFACT_LABEL}; {TISSUE_LINK_LABEL}' if getattr(params, 'tissue_link', False) else ARTEFACT_LABEL
+    return with_tissue_link(ARTEFACT_LABEL, tissue_linked(params))
 
 
 def make_artefact(name: str, params, body_seed: int, shard_seed: int) -> Artefact:
     """The shard record of one family. A skin family keeps the body seed, a marker or holds family the
     shard seed (tissue seed rule)."""
-    seed = body_seed if get_family(name).kind == 'skin' else shard_seed
+    seed = family_seed(get_family(name).kind, body_seed, shard_seed)
     return Artefact(family=name, params=asdict(params), seed=seed, label=artefact_label(params))
 
 
@@ -129,7 +131,7 @@ def skin_displacement(
     if family.kind != 'skin':
         raise ValueError(f'{name} is a {family.kind} family, not a skin family')
     motion = SkinMotion(motion.npz, validate_motion_table(motion.table), motion.side, motion.fps)
-    scale = tissue_scale(getattr(params, 'tissue_link', False), anthropometrics)
+    scale = tissue_scale(tissue_linked(params), anthropometrics)
     return family.displacement(motion, params, skin_coefficients(name, params, body_seed), scale)
 
 

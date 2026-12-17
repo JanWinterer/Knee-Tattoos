@@ -14,6 +14,7 @@ OUTPUT = REPO / 'output' / 'calibrated_kabsch'
 TRIALS = OUTPUT / 'trials'
 RUNS = OUTPUT / 'runs'
 ARTEFACTS = OUTPUT / 'artefacts'
+CURVES_CSV, ARTEFACTS_JSON = 'curves.csv', 'artefacts.json'  # artefact figure data (sim/artefacts/curves.py)
 DATASETS = OUTPUT / 'datasets'
 
 

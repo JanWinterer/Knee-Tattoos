@@ -14,14 +14,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from calibrated_kabsch.sim.artefacts.base import (
-    MarkerContext,
-    MarkerFamily,
-    Markers,
-    array_to_markers,
-    check_range,
-    markers_to_array,
-)
+from calibrated_kabsch.data.dataset import points_dict
+from calibrated_kabsch.sim.artefacts.base import MarkerContext, MarkerFamily, Markers, check_range, markers_to_array
 from calibrated_kabsch.sim.scenario import NOISE
 
 
@@ -61,7 +55,7 @@ def apply(markers: Markers, params: Params, rng: np.random.Generator, context: M
     missing = missing_mask(params, rng, len(frames), len(ids))
     missing[np.isin(frames, context.keep_frames)] = False
     array[missing] = np.nan
-    return array_to_markers(frames, ids, array)
+    return points_dict(frames, ids, array)
 
 
-FAMILY = MarkerFamily('dropout', Params, apply)
+FAMILY = MarkerFamily('dropout', Params, apply, removes=True)

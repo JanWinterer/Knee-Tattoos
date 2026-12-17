@@ -25,7 +25,7 @@ from calibrated_kabsch.data import io
 from calibrated_kabsch.data import trial as trial_io
 from calibrated_kabsch.sim import scenario
 from calibrated_kabsch.sim.marker_corruption import add_camera_noise
-from calibrated_kabsch.sim.motion_presets import EXAM_PHASES, calibration_hold_phases, phase_frames
+from calibrated_kabsch.sim.motion_presets import preset_phase_frames
 from calibrated_kabsch.sim.tattoo_layout import LAYOUT_NOTE
 from knee_viz.plots import run as plots
 from knee_viz.report import write_report
@@ -49,12 +49,8 @@ NOTES = [
 def motion_phases(motion_name: str, n_frames: int, fps: int) -> tuple[np.ndarray, list]:
     """Phase index per frame and (name, start s, end s) per phase of a preset motion; one phase if the motion
     is not a preset with phases or its frame count differs."""
-    if motion_name in ('exam', 'exam_fixed_hip'):
-        ranges = phase_frames(EXAM_PHASES, fps)
-    elif motion_name == 'calibration_holds':
-        ranges = phase_frames(calibration_hold_phases(), fps)
-    else:
-        ranges = []
+    preset = 'exam' if motion_name == 'exam_fixed_hip' else motion_name  # the exam with the hip still
+    ranges = preset_phase_frames(preset, fps) or []
     if not ranges or ranges[-1][2] != n_frames:
         ranges = [(motion_name, 0, n_frames)]
     phase = np.zeros(n_frames, dtype=int)

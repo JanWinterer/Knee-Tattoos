@@ -68,14 +68,23 @@ def gender_of(npz_path: str | Path) -> str:
     return name_parts[-2]
 
 
+def source_label(gender: str) -> str:
+    """The mesh of a body of this gender ('male', 'female' or 'standin')."""
+    return 'STAND-IN mesh (not SKEL)' if gender == 'standin' else f'SKEL {gender}'
+
+
+def drift_note(gender: str) -> str:
+    """What the 'skin drift' of a body of this gender really is (goes into every label)."""
+    return STANDIN_NOTE if gender == 'standin' else SKEL_NOTE
+
+
 def source_name(npz_path: str | Path, side: str) -> str:
-    g = gender_of(npz_path)
-    return f'STAND-IN mesh (not SKEL), {side} knee' if g == 'standin' else f'SKEL {g}, {side} knee'
+    return f'{source_label(gender_of(npz_path))}, {side} knee'
 
 
 def skin_note(npz_path: str | Path) -> str:
-    """What the 'skin drift' of this source really is (goes into every label)."""
-    note = STANDIN_NOTE if gender_of(npz_path) == 'standin' else SKEL_NOTE
+    """drift_note of this source, plus the 6-DOF generator label for its files."""
+    note = drift_note(gender_of(npz_path))
     if is_skel6dof(npz_path):
         note = f'{note}; 6-DOF generator: {SKEL6DOF_LABEL}'
     return note

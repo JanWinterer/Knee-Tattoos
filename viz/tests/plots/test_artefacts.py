@@ -8,14 +8,9 @@ import pandas as pd
 import pytest
 
 from calibrated_kabsch import paths
+from calibrated_kabsch.paths import ARTEFACTS_JSON, CURVES_CSV
 from knee_viz import cli
-from knee_viz.plots.artefacts import (
-    ARTEFACTS_JSON,
-    CURVES_CSV,
-    family_label,
-    read_artefact_data,
-    write_artefact_figures,
-)
+from knee_viz.plots.artefacts import family_label, read_artefact_data, write_artefact_figures
 
 CONFIGS = paths.REPO / 'configs' / 'artefacts'
 LABEL = 'synthetic: stand-in bodies (not SKEL), right leg; ASSUMED artefact amplitudes, not measured'
@@ -90,13 +85,6 @@ def test_cli_draws_saved_data_with_curves(tmp_path, capsys):
 def test_cli_refuses_configs_together_with_curves(tmp_path):
     with pytest.raises(SystemExit, match='not both'):
         cli.main(['artefacts', str(CONFIGS / 'press.json'), '--curves', str(tmp_path)])
-
-
-def test_file_names_match_the_writer():
-    """knee_viz keeps its own copy of the file names (it may not import sim); the test may."""
-    from calibrated_kabsch.sim.artefacts import curves
-
-    assert (CURVES_CSV, ARTEFACTS_JSON) == (curves.CURVES_CSV, curves.ARTEFACTS_JSON)
 
 
 def test_cli_needs_a_config_or_curves():

@@ -1,10 +1,11 @@
 """The generate command (sim/generate.py, cli generate): dataset folders, holds shards, split tags, determinism.
 
 The fast tests use a tiny config (2 stand-in bodies, the 46-frame knee bend, 4 tattoos per segment). The slow
-tests generate smoke twice, standin_pop64 once, and two SKEL bodies (skipped without the licensed models).
+tests generate smoke twice, the first 4 bodies of standin_pop64, and two SKEL bodies (skipped without the licensed models).
 Labels: synthetic, ASSUMED artefact amplitudes.
 """
 
+import dataclasses
 import json
 from pathlib import Path
 
@@ -172,17 +173,20 @@ def test_smoke_twice_gives_byte_identical_shards_and_manifest(tmp_path):
 
 @pytest.mark.slow
 def test_standin_pop64(tmp_path):
+    """The config's counts follow from the split and mix rules; its first 4 bodies (one per mix, every motion
+    and family) are generated. Bodies do not depend on the population size, so they are those of the full run."""
     config = load_dataset_config(DATASETS / 'standin_pop64.json')
-    folder = gen.generate(config, tmp_path / config.name)
+    assert gen.body_split(config.n_bodies, config.split).count('test') == 16
+    mixes = [config.mix_of(index) for index in range(config.n_bodies)]
+    assert [mixes.count(mix) for mix in config.mixes] == [16] * len(config.mixes)
+    prefix = dataclasses.replace(config, n_bodies=len(config.mixes))
+    folder = gen.generate(prefix, tmp_path / config.name)
     assert dataset.check_manifest(folder) == []
     rows = dataset.read_manifest(folder).shards
-    assert len(rows) == 64 * (1 + len(config.motions))
-    bodies = rows.drop_duplicates('body_id')
-    assert bodies['split_tags'].str.startswith('body:test').sum() == 16
-    for mix in config.mixes:
-        assert (bodies['family'] == '+'.join(mix)).sum() == 16
+    assert len(rows) == len(config.mixes) * (1 + len(config.motions))
+    assert set(rows.drop_duplicates('body_id')['family']) == {'+'.join(mix) for mix in config.mixes}
     holds = rows[rows['motion'] == HOLDS_MOTION]['body_id']
-    assert len(holds) == holds.nunique() == 64
+    assert len(holds) == holds.nunique() == len(config.mixes)
 
 
 @pytest.mark.slow

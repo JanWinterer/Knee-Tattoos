@@ -8,8 +8,9 @@ import pytest
 from scipy.spatial.transform import Rotation
 
 from calibrated_kabsch.core.rigid_transforms import apply_T, inv_T, make_T
+from calibrated_kabsch.data.dataset import points_dict
 from calibrated_kabsch.sim.artefacts import depth_noise_d456, dropout, frame_error_d0, hold_touch_noise
-from calibrated_kabsch.sim.artefacts.base import MarkerContext, array_to_markers, family_rng, markers_to_array
+from calibrated_kabsch.sim.artefacts.base import MarkerContext, family_rng, markers_to_array
 from calibrated_kabsch.sim.tattoo_layout import look_at_cv
 
 
@@ -32,7 +33,7 @@ def test_markers_array_round_trip():
     del markers[1][2]
     frames, ids, array = markers_to_array(markers)
     assert frames == [0, 1, 2] and ids == [0, 1, 2, 3] and np.isnan(array[1, 2]).all()
-    back = array_to_markers(frames, ids, array)
+    back = points_dict(frames, ids, array)
     assert set(back[1]) == {0, 1, 3}
     np.testing.assert_array_equal(back[2][3], markers[2][3])
 

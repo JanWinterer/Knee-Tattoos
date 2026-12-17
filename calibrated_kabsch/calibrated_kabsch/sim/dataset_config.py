@@ -28,12 +28,12 @@ dataset.json, and its hash into every shard, so the hash changes with any settin
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
 from calibrated_kabsch.data.dataset import BODY_GENERATORS, HOLDS_MOTION, json_hash
 from calibrated_kabsch.paths import REPO
-from calibrated_kabsch.sim.artefacts.base import TISSUE_LINK_LABEL
+from calibrated_kabsch.sim.artefacts.base import tissue_linked, with_tissue_link
 from calibrated_kabsch.sim.artefacts.registry import get_family, load_family_config
 from calibrated_kabsch.sim.motion_presets import PRESETS
 
@@ -130,8 +130,7 @@ class DatasetConfig:
 
     def shard_label(self, mix: tuple[str, ...]) -> str:
         """The label, plus TISSUE_LINK_LABEL when a family of the mix has its tissue link on."""
-        linked = any(getattr(self.params[name], 'tissue_link', False) for name in mix)
-        return f'{self.label}; {TISSUE_LINK_LABEL}' if linked else self.label
+        return with_tissue_link(self.label, any(tissue_linked(self.params[name]) for name in mix))
 
     def to_dict(self) -> dict:
         """Every setting as plain JSON values, the family parameters included (dataset.json 'config')."""
@@ -147,22 +146,7 @@ class DatasetConfig:
         return json_hash(self.to_dict())
 
 
-KEYS = {
-    'name',
-    'label',
-    'generator',
-    'n_bodies',
-    'population_seed',
-    'betas_std',
-    'side',
-    'motions',
-    'motion_seed',
-    'mixes',
-    'artefact_configs',
-    'recording_seed',
-    'n_tattoos_per_segment',
-    'split',
-}
+KEYS = {f.name for f in fields(DatasetConfig)} - {'params'} | {'artefact_configs'}  # the keys of a config file
 
 
 def family_params(names: set[str], folder: str | Path) -> dict:

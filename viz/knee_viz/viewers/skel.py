@@ -283,7 +283,7 @@ def build_payload(run_dir: str | Path) -> dict:
         'footer': footer_lines(source, side, stats, ids, spec, height_mm, seg, cam, cam_dist, rendered, motion),
         'side': side,
         'n': n,
-        'fps': spec['fps'] if rendered else trial.fps,  # a layout trial plays at the motion's rate
+        'fps': trial.fps,  # rendered: spec.json's rate; layout: the motion's rate
         'knee_deg': rounded(knee_deg, 2),
         'knee0': rounded(knee0, 4),
         'cam': mat12(T_W_C),

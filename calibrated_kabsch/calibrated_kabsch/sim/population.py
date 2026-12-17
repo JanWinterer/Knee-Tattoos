@@ -35,15 +35,21 @@ LENGTH_SPREAD_M = 0.04
 RADIUS_SCALE = (0.85, 1.15)
 
 
+def derived_seed(*entropy: int) -> int:
+    """An int below 2**32 from the ints of entropy (numpy SeedSequence): equal entropy, equal seed."""
+    return int(np.random.SeedSequence([int(value) for value in entropy]).generate_state(1)[0])
+
+
 def body_seed(population_seed: int, generator: str, index: int) -> int:
     """The seed of body `index` of a population: an int below 2**32, the same for every population size."""
-    entropy = [int(population_seed), BODY_GENERATORS.index(generator), int(index)]
-    return int(np.random.SeedSequence(entropy).generate_state(1)[0])
+    return derived_seed(population_seed, BODY_GENERATORS.index(generator), index)
 
 
-def body_rng(seed: int, stream: str) -> np.random.Generator:
-    """The generator of one stream ('shape' or 'tissue') of a body seed. Streams are independent."""
-    return np.random.default_rng(np.random.SeedSequence(int(seed), spawn_key=(BODY_STREAMS.index(stream),)))
+def body_rng(seed: int, stream: str, *key: int) -> np.random.Generator:
+    """The generator of one stream ('shape' or 'tissue') of a body seed, or of its child `key` (an artefact
+    family's own stream). Streams are independent."""
+    spawn_key = (BODY_STREAMS.index(stream), *key)
+    return np.random.default_rng(np.random.SeedSequence(int(seed), spawn_key=spawn_key))
 
 
 def draw_betas(seed: int, std: float = 1.0, n_betas: int = N_BETAS) -> np.ndarray:
@@ -114,6 +120,4 @@ def sample_bodies(n: int, generator: str, seed: int, betas_std: float = 1.0) -> 
         Bodies standin_000, ... (measured) or skel_000, ... (gender and betas; measure them on their
         exports with `measured`).
     """
-    if generator not in BODY_GENERATORS:
-        raise ValueError(f'generator {generator!r}, expected one of {BODY_GENERATORS}')
     return [population_body(generator, seed, index, betas_std) for index in range(n)]

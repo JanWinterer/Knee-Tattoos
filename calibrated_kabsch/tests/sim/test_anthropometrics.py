@@ -112,10 +112,11 @@ def test_patch_region_is_the_lateral_band_of_each_segment():
     npz = standin_arrays('right', dtype=np.float64)
     masks = anthropometrics.patch_masks(npz)
     skin, knee = npz['skin_verts'][0], npz['joints'][0, 2]
+    assert list(masks) == ['FEMUR', 'TIBIA']
     for segment, mask in masks.items():
         assert mask.sum() > 50, segment
         height = skin[mask, 1] - knee[1]
-        assert ((height > 0.10) if segment == 'thigh' else (height < -0.05)).all()
+        assert ((height > 0.10) if segment == 'FEMUR' else (height < -0.05)).all()
         assert (np.abs(height) < 0.32).all()
         assert (skin[mask, 0] < knee[0]).all()  # lateral of the right knee: SKEL world x points to the left
 
@@ -144,7 +145,8 @@ def test_empty_patch_region_leaves_the_thickness_absent_with_a_warning(caplog):
     npz['skin_label'] = np.full_like(npz['skin_label'], 7)  # no skin vertex on the right femur or tibia
     with caplog.at_level('WARNING', logger='calibrated_kabsch.sim.anthropometrics'):
         assert anthropometrics.tissue_thickness(npz) == {}
-    assert 'no thigh tissue thickness: 0 patch vertices' in caplog.text and 'no shank' in caplog.text
+    assert 'no tissue_thickness_thigh_m: 0 patch vertices' in caplog.text
+    assert 'no tissue_thickness_shank_m' in caplog.text
 
 
 def test_skel_export_without_height_has_no_height():

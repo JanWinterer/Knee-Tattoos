@@ -51,7 +51,7 @@ from calibrated_kabsch.data.dataset import (
 from calibrated_kabsch.sim.artefacts.registry import make_artefact
 from calibrated_kabsch.sim.dataset_config import DatasetConfig, Split
 from calibrated_kabsch.sim.motion_presets import make_preset
-from calibrated_kabsch.sim.population import measured, population_body
+from calibrated_kabsch.sim.population import derived_seed, measured, population_body
 from calibrated_kabsch.sim.shards import body_layout, body_npz, make_shard
 
 GENERATOR_VERSION = 'generate 1.0'
@@ -65,8 +65,7 @@ logger = logging.getLogger(__name__)
 
 def shard_seed(recording_seed: int, body_seed: int, motion: str) -> int:
     """The seed of one shard's recording noise: an int below 2**32, distinct per body and motion."""
-    entropy = [int(recording_seed), int(body_seed), zlib.crc32(motion.encode())]
-    return int(np.random.SeedSequence(entropy).generate_state(1)[0])
+    return derived_seed(recording_seed, body_seed, zlib.crc32(motion.encode()))
 
 
 def body_split(n_bodies: int, split: Split) -> list[str]:

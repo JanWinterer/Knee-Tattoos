@@ -1,5 +1,8 @@
 PY := .venv/bin/python
 VIZ_TESTS := $(wildcard viz/tests)
+# Tests run with one BLAS thread, as the generate workers do: the test arrays are small, and waking BLAS
+# threads for them cost more than the arithmetic (Phase 2 review). CI sets the same variables.
+TEST_ENV := OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
 
 .PHONY: setup lint test-fast check-fast check regression regression-record golden-record run data-smoke exp-smoke demo demo-skel
 
@@ -19,19 +22,19 @@ lint:
 	$(PY) -m ruff format --check .
 
 test-fast:
-	$(PY) -m pytest -q -m "not slow" calibrated_kabsch/tests
-	cd marker_tracking && ../$(PY) -m pytest -q
-	if [ -n "$(VIZ_TESTS)" ]; then $(PY) -m pytest -q -m "not slow" viz/tests; fi
+	$(TEST_ENV) $(PY) -m pytest -q -m "not slow" calibrated_kabsch/tests
+	cd marker_tracking && $(TEST_ENV) ../$(PY) -m pytest -q
+	if [ -n "$(VIZ_TESTS)" ]; then $(TEST_ENV) $(PY) -m pytest -q -m "not slow" viz/tests; fi
 
 check-fast: lint test-fast
 
 check: lint
-	$(PY) -m pytest -q calibrated_kabsch/tests
-	cd marker_tracking && ../$(PY) -m pytest -q
-	if [ -n "$(VIZ_TESTS)" ]; then $(PY) -m pytest -q viz/tests; fi
+	$(TEST_ENV) $(PY) -m pytest -q calibrated_kabsch/tests
+	cd marker_tracking && $(TEST_ENV) ../$(PY) -m pytest -q
+	if [ -n "$(VIZ_TESTS)" ]; then $(TEST_ENV) $(PY) -m pytest -q viz/tests; fi
 
 regression:
-	$(PY) -m pytest -q calibrated_kabsch/tests/regression
+	$(TEST_ENV) $(PY) -m pytest -q calibrated_kabsch/tests/regression
 
 regression-record:
 	$(PY) calibrated_kabsch/tests/regression/record.py

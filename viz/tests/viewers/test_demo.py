@@ -13,6 +13,7 @@ from calibrated_kabsch.core.rigid_transforms import apply_T, inv_T
 from calibrated_kabsch.data import io
 from calibrated_kabsch.paths import REPO
 from calibrated_kabsch.sim.motion_presets import EXAM_PHASES
+from calibrated_kabsch.sim.scenario import HIP_W, R_W_ANAT0
 from knee_viz.viewers import demo
 
 
@@ -43,10 +44,6 @@ def test_load_real_reads_the_rigid_scene_summary(tmp_path):
     real = demo.load_real(tmp_path)
     assert real['frames'] == 3 and real['frames_ok'] == 2 and real['markers'] == 3
     assert real['dof']['ap_mm'] == {'median': 0.1, 'p95': 0.3}
-
-
-R_W_ANAT0 = np.column_stack([[0.0, -1.0, 0.0], [0.0, 0.0, 1.0], [-1.0, 0.0, 0.0]])  # as sim/scenario.py
-HIP_W = np.array([0.0, -0.09, 0.10])
 
 
 def layout_scene(layout_inputs) -> demo.DemoScene:

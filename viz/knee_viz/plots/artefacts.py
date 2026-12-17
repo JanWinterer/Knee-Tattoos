@@ -12,9 +12,9 @@ from pathlib import Path
 
 import pandas as pd
 
+from calibrated_kabsch.paths import ARTEFACTS_JSON, CURVES_CSV
 from knee_viz.style import AQUA, BLUE, ORANGE, TEXT, TEXT_2, plt, style_axis
 
-CURVES_CSV, ARTEFACTS_JSON = 'curves.csv', 'artefacts.json'  # as in calibrated_kabsch.sim.artefacts.curves
 BODY_COLOURS = (BLUE, ORANGE, AQUA)  # validated categorical slots 1 to 3; more bodies are not drawn
 SEGMENT_NAMES = {'FEMUR': 'Thigh (femur)', 'TIBIA': 'Shank (tibia)'}
 AXIS_NAMES = {

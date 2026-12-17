@@ -18,15 +18,17 @@ from __future__ import annotations
 
 import json
 from dataclasses import asdict
+from functools import partial
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from scipy.spatial.transform import Rotation
 
-from calibrated_kabsch.core.rigid_transforms import apply_T, inv_T
+from calibrated_kabsch.core.rigid_transforms import inv_T
 from calibrated_kabsch.data.dataset import Body
 from calibrated_kabsch.data.skel import true_bone_frames
+from calibrated_kabsch.paths import ARTEFACTS_JSON, CURVES_CSV
 from calibrated_kabsch.sim import shards
 from calibrated_kabsch.sim.anthropometrics import patch_masks
 from calibrated_kabsch.sim.artefacts.base import MarkerContext, SkinMotion, family_rng
@@ -39,20 +41,18 @@ from calibrated_kabsch.sim.artefacts.registry import (
 )
 from calibrated_kabsch.sim.motion_presets import (
     CALIBRATION_HOLD_FLEXIONS_DEG,
-    calibration_hold_frames,
-    calibration_holds,
     cosine_ease,
     empty_table,
+    make_preset,
+    preset_hold_frames,
 )
 from calibrated_kabsch.sim.motion_table import validate_motion_table
 from calibrated_kabsch.sim.population import sample_bodies
-from calibrated_kabsch.sim.shards import PATCH
 from calibrated_kabsch.sim.sta_field import SEGMENTS
-from calibrated_kabsch.sim.tattoo_layout import LAYOUT_FPS
+from calibrated_kabsch.sim.tattoo_layout import LAYOUT_FPS, camera_points
 
 FIGURE_LABEL = 'synthetic: stand-in bodies (not SKEL), right leg; ASSUMED artefact amplitudes, not measured'
 CURVE_COLUMNS = ['family', 'body_id', 'segment', 'panel', 'style', 'x_name', 'x', 'y_name', 'y']
-CURVES_CSV, ARTEFACTS_JSON = 'curves.csv', 'artefacts.json'
 SIDE = 'right'
 N_TATTOOS = 8  # per segment, for the marker families
 KNEE_MOVE_S, PAUSE_S, HIP_MOVE_S = 3.0, 1.0, 2.0  # figure motion: each way, then the pause, then each way
@@ -93,25 +93,22 @@ def rows(family: str, body_id: str, segment: str, panel: str, style: str, x_name
     ]
 
 
-def skin_rows(name: str, params, body: Body, npz: dict, table: pd.DataFrame, phases: np.ndarray) -> list:
-    """Mean patch displacement (mm) per segment against flexion, hip flexion or time."""
+def skin_rows(name: str, params, body: Body, npz: dict, masks: dict, table: pd.DataFrame, phases: np.ndarray) -> list:
+    """Mean patch displacement (mm) per segment against flexion, hip flexion or time. masks: patch_masks(npz)."""
     family = get_family(name)
     motion = SkinMotion(npz, table, SIDE)
     size_mm = np.linalg.norm(skin_displacement(name, params, motion, body.seed, body.anthropometrics), axis=-1) * 1e3
-    masks = patch_masks(npz)
     panels = [('flexion', 'flexion_deg', phases == 'knee')]
     if 'hip' in family.drivers:
         panels.append(('hip', 'hip_flex_deg', phases == 'hip'))
     if {'hand_press', 'flexion_speed'} & set(family.drivers):
         panels.append(('time', 'time_s', np.ones(len(phases), dtype=bool)))
-    out = []
+    add, out = partial(rows, name, body.body_id), []
     for segment in SEGMENTS:
-        mean_mm = size_mm[:, masks[PATCH[segment]]].mean(axis=1)
+        mean_mm = size_mm[:, masks[segment]].mean(axis=1)
         for panel, x_name, keep in panels:
             x = table['frame'].to_numpy() / LAYOUT_FPS if x_name == 'time_s' else table[x_name].to_numpy()
-            out += rows(
-                name, body.body_id, segment, panel, 'line', x_name, x[keep], 'patch_displacement_mm', mean_mm[keep]
-            )
+            out += add(segment, panel, 'line', x_name, x[keep], 'patch_displacement_mm', mean_mm[keep])
     return out
 
 
@@ -119,90 +116,50 @@ def tattoo_markers(npz: dict) -> tuple[dict, dict[str, list[int]]]:
     """N_TATTOOS patch vertices per segment as markers in the layout camera frame (shards.body_layout, as in a
     dataset shard), and the ids per segment."""
     layout = shards.body_layout(npz, N_TATTOOS)
-    skin = np.asarray(npz['skin_verts_no_sta'], dtype=float)
-    in_camera = apply_T(inv_T(layout.T_world_cam), skin[:, list(layout.vertices)])  # (P, K, 3)
+    skin = np.asarray(npz['skin_verts_no_sta'], dtype=float)[:, list(layout.vertices)]  # (P, K, 3) world
     ids = {segment: [k for k, s in enumerate(layout.segments) if s == segment] for segment in SEGMENTS}
-    return {f: {k: in_camera[f, k] for k in range(len(layout.vertices))} for f in range(len(skin))}, ids
+    return camera_points(layout.T_world_cam, skin, list(range(len(layout.vertices)))), ids
 
 
 def marker_rows(name: str, params, body: Body, shard_seed: int, npz: dict, table: pd.DataFrame, phases) -> list:
     """dropout: share missing against time; depth noise: RMS ray error (mm) against flexion and depth."""
     markers, ids = tattoo_markers(npz)
-    rng = family_rng(name, 'markers', shard_seed)
-    noisy = get_family(name).apply(markers, params, rng, MarkerContext(keep_frames=(0,)))
+    family = get_family(name)
+    noisy = family.apply(markers, params, family_rng(name, 'markers', shard_seed), MarkerContext(keep_frames=(0,)))
     frames = sorted(markers)
     time_s = np.asarray(frames) / LAYOUT_FPS
-    out = []
+    knee, flexion = phases == 'knee', table['flexion_deg'].to_numpy()
+    add, out = partial(rows, name, body.body_id), []
     for segment in SEGMENTS:
-        if name == 'dropout':
+        if family.removes:
             missing = [np.mean([m not in noisy[f] for m in ids[segment]]) for f in frames]
-            out += rows(name, body.body_id, segment, 'time', 'line', 'time_s', time_s, 'missing_share', missing)
+            out += add(segment, 'time', 'line', 'time_s', time_s, 'missing_share', missing)
             continue
         true = np.array([[markers[f][m] for m in ids[segment]] for f in frames])  # (P, K, 3) camera frame
         error = np.array([[noisy[f][m] for m in ids[segment]] for f in frames]) - true
         rms_mm = np.sqrt(np.mean(np.sum(error**2, axis=-1), axis=1)) * 1e3
-        knee = phases == 'knee'
-        flexion = table['flexion_deg'].to_numpy()
-        out += rows(
-            name,
-            body.body_id,
-            segment,
-            'flexion',
-            'line',
-            'flexion_deg',
-            flexion[knee],
-            'ray_error_rms_mm',
-            rms_mm[knee],
-        )
-        out += rows(
-            name,
-            body.body_id,
-            segment,
-            'depth',
-            'points',
-            'depth_m',
-            true[..., 2].mean(axis=1),
-            'ray_error_rms_mm',
-            rms_mm,
-        )
+        out += add(segment, 'flexion', 'line', 'flexion_deg', flexion[knee], 'ray_error_rms_mm', rms_mm[knee])
+        out += add(segment, 'depth', 'points', 'depth_m', true[..., 2].mean(axis=1), 'ray_error_rms_mm', rms_mm)
     return out
 
 
-def hold_rows(name: str, params, body: Body, shard_seed: int) -> list:
-    """Rotation (deg) and translation (mm) error of the measured bone frame at each calibration hold."""
-    table = calibration_holds()
-    hold_frames = [list(frames)[len(frames) // 2] for frames in calibration_hold_frames()]  # middle of each hold
-    T_world_femur, T_world_tibia = true_bone_frames(body_npz(body, table), SIDE)
+def hold_rows(name: str, params, body: Body, holds_npz: dict, shard_seed: int) -> list:
+    """Rotation (deg) and translation (mm) error of the measured bone frame at each calibration hold.
+    holds_npz: the body moved by calibration_holds."""
+    hold_frames = [frames[len(frames) // 2] for frames in preset_hold_frames('calibration_holds')]  # middles
+    T_world_femur, T_world_tibia = true_bone_frames(holds_npz, SIDE)
     true = {'FEMUR': T_world_femur[hold_frames], 'TIBIA': T_world_tibia[hold_frames]}
     measured = get_family(name).apply(true, params, family_rng(name, 'holds', shard_seed))
-    out = []
+    add, out = partial(rows, name, body.body_id), []
     for segment in SEGMENTS:
         error = inv_T(true[segment]) @ measured[segment]
         rotation_deg = np.degrees(Rotation.from_matrix(error[:, :3, :3]).magnitude())
         translation_mm = np.linalg.norm(error[:, :3, 3], axis=1) * 1e3
-        x = CALIBRATION_HOLD_FLEXIONS_DEG
-        out += rows(
-            name,
-            body.body_id,
-            segment,
-            'hold_rotation',
-            'points',
-            'hold_flexion_deg',
-            x,
-            'rotation_error_deg',
-            rotation_deg,
-        )
-        out += rows(
-            name,
-            body.body_id,
-            segment,
-            'hold_translation',
-            'points',
-            'hold_flexion_deg',
-            x,
-            'translation_error_mm',
-            translation_mm,
-        )
+        for panel, y_name, y in (
+            ('hold_rotation', 'rotation_error_deg', rotation_deg),
+            ('hold_translation', 'translation_error_mm', translation_mm),
+        ):
+            out += add(segment, panel, 'points', 'hold_flexion_deg', CALIBRATION_HOLD_FLEXIONS_DEG, y_name, y)
     return out
 
 
@@ -212,24 +169,27 @@ def family_curves(configs: list[tuple[str, object]], bodies: list[Body]) -> pd.D
     out = []
     for index, body in enumerate(bodies):
         npz = body_npz(body, table)
+        masks, holds_npz = patch_masks(npz), None
         for name, params in configs:
             kind = get_family(name).kind
             if kind == 'skin':
-                out += skin_rows(name, params, body, npz, table, phases)
+                out += skin_rows(name, params, body, npz, masks, table, phases)
             elif kind == 'markers':
                 out += marker_rows(name, params, body, index, npz, table, phases)
             else:
-                out += hold_rows(name, params, body, index)
+                if holds_npz is None:  # built once per body, for its first holds family
+                    holds_npz = body_npz(body, make_preset('calibration_holds'))
+                out += hold_rows(name, params, body, holds_npz, index)
     return pd.DataFrame(out, columns=CURVE_COLUMNS)
 
 
-def write_curves(config: str | Path | list, out_dir: str | Path, n_bodies: int = 3, seed: int = 0) -> list[Path]:
-    """Write curves.csv and artefacts.json for the family config(s) (a file, a folder, or a list of them).
+def write_curves(configs: list, out_dir: str | Path, n_bodies: int = 3, seed: int = 0) -> list[Path]:
+    """Write curves.csv and artefacts.json for the family configs (each a file or a folder of them).
 
     Returns:
         [curves.csv, artefacts.json].
     """
-    paths = [p for c in (config if isinstance(config, list) else [config]) for p in config_paths(c)]
+    paths = [p for c in configs for p in config_paths(c)]
     configs = [load_family_config(path) for path in paths]
     bodies = sample_bodies(n_bodies, 'standin', seed)
     curves = family_curves(configs, bodies)

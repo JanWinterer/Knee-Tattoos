@@ -16,7 +16,7 @@ from calibrated_kabsch.sim.anthropometrics import patch_masks
 from calibrated_kabsch.sim.artefacts.registry import make_artefact, params_from_dict
 from calibrated_kabsch.sim.motion_presets import calibration_hold_frames, make_preset
 from calibrated_kabsch.sim.population import population_body
-from calibrated_kabsch.sim.shards import PATCH, body_layout, body_npz, make_shard, shard_trial, tattoo_vertices
+from calibrated_kabsch.sim.shards import body_layout, body_npz, make_shard, shard_trial, tattoo_vertices
 from calibrated_kabsch.sim.tattoo_layout import layout_camera
 
 SIDE = 'right'
@@ -76,7 +76,7 @@ def test_tattoo_sites_are_spread_over_the_patch_region(moved):
     sites = tattoo_vertices(npz, N)
     masks = patch_masks(npz)
     for segment, vertices in sites.items():
-        assert len(set(vertices.tolist())) == N and masks[PATCH[segment]][vertices].all()
+        assert len(set(vertices.tolist())) == N and masks[segment][vertices].all()
     assert {k: v.tolist() for k, v in tattoo_vertices(npz, N).items()} == {k: v.tolist() for k, v in sites.items()}
     with pytest.raises(ValueError, match='patch vertices'):
         tattoo_vertices(npz, 10_000)

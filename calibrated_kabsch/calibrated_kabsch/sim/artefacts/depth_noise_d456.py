@@ -17,14 +17,8 @@ from dataclasses import dataclass
 import numpy as np
 
 from calibrated_kabsch.core.rigid_transforms import apply_T, inv_T
-from calibrated_kabsch.sim.artefacts.base import (
-    MarkerContext,
-    MarkerFamily,
-    Markers,
-    array_to_markers,
-    check_range,
-    markers_to_array,
-)
+from calibrated_kabsch.data.dataset import points_dict
+from calibrated_kabsch.sim.artefacts.base import MarkerContext, MarkerFamily, Markers, check_range, markers_to_array
 
 
 @dataclass(frozen=True)
@@ -52,7 +46,7 @@ def apply(markers: Markers, params: Params, rng: np.random.Generator, context: M
     depth = in_camera[..., 2]
     ray = in_camera / np.linalg.norm(in_camera, axis=-1, keepdims=True)
     noisy = in_camera + (draws * ray_sigma_m(params, depth))[..., None] * ray
-    return array_to_markers(frames, ids, apply_T(context.T_markers_cam, noisy))
+    return points_dict(frames, ids, apply_T(context.T_markers_cam, noisy))
 
 
 FAMILY = MarkerFamily('depth_noise_d456', Params, apply)

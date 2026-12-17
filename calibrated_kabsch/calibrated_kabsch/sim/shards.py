@@ -26,30 +26,28 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from calibrated_kabsch.core.rigid_transforms import apply_T, inv_T
 from calibrated_kabsch.data import io
-from calibrated_kabsch.data.dataset import HOLDS_MOTION, Body, Shard, ShardInfo, shard_file_name, shard_from_trial
+from calibrated_kabsch.data.dataset import Body, Shard, ShardInfo, shard_file_name, shard_from_trial
 from calibrated_kabsch.data.skel import (
     SKEL6DOF_LABEL,
-    SKEL_NOTE,
-    STANDIN_NOTE,
     bone_indices,
+    drift_note,
     farthest_points,
+    source_label,
     true_bone_frames,
 )
-from calibrated_kabsch.data.trial import Trial, Truth
+from calibrated_kabsch.data.trial import Trial
 from calibrated_kabsch.paths import REPO
 from calibrated_kabsch.sim.anthropometrics import patch_masks
 from calibrated_kabsch.sim.artefacts.base import MarkerContext, SkinMotion
 from calibrated_kabsch.sim.artefacts.registry import apply_markers, apply_skin
-from calibrated_kabsch.sim.motion_presets import PRESET_NOTE, calibration_hold_frames
+from calibrated_kabsch.sim.motion_presets import PRESET_NOTE, preset_hold_frames
 from calibrated_kabsch.sim.motion_table import read_motion_csv, write_motion_csv
 from calibrated_kabsch.sim.skel6dof import augment_to_6dof
 from calibrated_kabsch.sim.sta_field import SEGMENTS
 from calibrated_kabsch.sim.standin import StandinShape, standin_arrays
-from calibrated_kabsch.sim.tattoo_layout import LAYOUT_FPS, layout_camera
+from calibrated_kabsch.sim.tattoo_layout import LAYOUT_FPS, camera_points, camera_truth, layout_camera
 
-PATCH = {'FEMUR': 'thigh', 'TIBIA': 'shank'}  # segment -> its patch region in anthropometrics.patch_masks
 EXPORT_SCRIPT = REPO / 'scripts' / 'knee_bend_export.py'
 SHARD_NOTE = 'dataset shard: true tattoo centres plus the recording families (no rendering, no tracker)'
 
@@ -118,7 +116,7 @@ def tattoo_vertices(npz: dict, n_per_segment: int) -> dict[str, np.ndarray]:
     skin0 = np.asarray(npz['skin_verts_no_sta'], dtype=float)[0]
     out = {}
     for segment in SEGMENTS:
-        candidates = np.flatnonzero(masks[PATCH[segment]])
+        candidates = np.flatnonzero(masks[segment])
         if len(candidates) < n_per_segment:
             raise ValueError(f'{segment}: {len(candidates)} patch vertices, fewer than {n_per_segment} tattoos')
         out[segment] = candidates[farthest_points(skin0[candidates], n_per_segment, 0)]
@@ -141,34 +139,23 @@ def shard_trial(npz: dict, layout: BodyLayout, info: ShardInfo) -> Trial:
     """The Trial of one shard: npz has the skin families applied (registry.apply_skin); the recording
     families of info.artefacts are applied here, from their seeds (the shard seed)."""
     side = str(npz['side'])
-    T_cam_world = inv_T(layout.T_world_cam)
-    centres = apply_T(T_cam_world, np.asarray(npz['skin_verts'], dtype=float)[:, list(layout.vertices)])
-    ids = range(len(layout.vertices))
-    true_points = {frame: {k: centres[frame, k] for k in ids} for frame in range(len(centres))}
-    B_world_F, B_world_T = true_bone_frames(npz, side)
-    B_F, B_T = T_cam_world @ B_world_F, T_cam_world @ B_world_T
-    truth = Truth(
-        T_FT=inv_T(B_F) @ B_T,
-        B_F=B_F,
-        B_T=B_T,
-        points=true_points,
-        knee_deg=np.asarray(npz['knee_deg'], dtype=float),
-    )
-    calib_poses = calibration_hold_frames() if info.motion == HOLDS_MOTION else None  # make_preset's holds
+    centres = np.asarray(npz['skin_verts'], dtype=float)[:, list(layout.vertices)]  # (P, K, 3) world
+    true_points = camera_points(layout.T_world_cam, centres, list(range(len(layout.vertices))))
+    truth = camera_truth(layout.T_world_cam, *true_bone_frames(npz, side), true_points, npz['knee_deg'])
+    calib_poses = preset_hold_frames(info.motion)  # the holds of the holds motion; None for the others
     calib_frames = list(calib_poses[0]) if calib_poses else [0]  # the reference hold, or the rest frame
     context = MarkerContext(keep_frames=tuple(calib_frames))  # markers in the camera frame: identity camera
     body = info.body
-    source = 'STAND-IN mesh (not SKEL)' if body.generator == 'standin' else f'SKEL {body.gender}'
     return Trial(
         name=Path(shard_file_name(info)).stem,
         markers=apply_markers(true_points, info.artefacts, context),
         segment_map={k: (segment, True) for k, segment in enumerate(layout.segments)},
         side=side,
         fps=LAYOUT_FPS,
-        source=f'{source} body {body.body_id}, {side} knee, dataset shard',
+        source=f'{source_label(body.gender)} body {body.body_id}, {side} knee, dataset shard',
         notes=[
             SHARD_NOTE,
-            STANDIN_NOTE if body.generator == 'standin' else SKEL_NOTE,
+            drift_note(body.gender),
             f'6-DOF generator: {SKEL6DOF_LABEL}',
             info.label,
             PRESET_NOTE,

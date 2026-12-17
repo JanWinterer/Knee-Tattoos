@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections import Counter
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -52,8 +53,8 @@ DATASET_JSON = 'dataset.json'
 MANIFEST_CSV = 'manifest.csv'
 SHARDS_DIR = 'shards'
 MANIFEST_COLUMNS = ['file', 'body_id', 'generator', 'gender', 'motion', 'family', 'seed', 'n_frames', 'split_tags']
-SHARD_COLUMNS = ['body_id', 'generator', 'gender', 'motion', 'family', 'seed', 'n_frames']  # set by the shard
-TEXT_COLUMNS = ['file', 'body_id', 'generator', 'gender', 'motion', 'family', 'split_tags']  # read as str
+SHARD_COLUMNS = [c for c in MANIFEST_COLUMNS if c not in ('file', 'split_tags')]  # set by the shard
+TEXT_COLUMNS = [c for c in MANIFEST_COLUMNS if c not in ('seed', 'n_frames')]  # read as str
 BODY_GENERATORS = ('standin', 'skel')
 SKEL_GENDERS = ('male', 'female')
 ARTEFACT_LABEL = 'ASSUMED amplitudes, not measured'
@@ -160,19 +161,11 @@ def json_hash(value) -> str:
     return hashlib.sha1(json.dumps(value, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 
 
-def body_from_export(npz: dict, body_id: str, anthropometrics: dict[str, float] | None = None) -> Body:
-    """The body record of a SKEL or stand-in export (io.load_npz). The stand-in's zero betas are dropped."""
-    gender = str(npz['gender'])
-    generator = 'standin' if gender == 'standin' else 'skel'
-    betas = tuple(np.asarray(npz['betas'], dtype=float)) if generator == 'skel' else ()
-    return Body(body_id, generator, gender, betas=betas, anthropometrics=dict(anthropometrics or {}))
-
-
 # --- points: {frame: {id: xyz}} <-> (frames, ids, (F, N, 3)) -------------------------------------------------
 
 
-def _points_array(points: dict, frames: list[int], ids: list[int]) -> np.ndarray:
-    """(F, N, 3) float64, NaN where a frame has no position for an id."""
+def points_array(points: dict, frames: list[int], ids: list[int]) -> np.ndarray:
+    """(F, N, 3) float64 positions of {frame: {id: (3,)}} for these frames and ids, NaN where absent."""
     out = np.full((len(frames), len(ids), 3), np.nan)
     column = {marker_id: k for k, marker_id in enumerate(ids)}
     for i, frame in enumerate(frames):
@@ -181,9 +174,10 @@ def _points_array(points: dict, frames: list[int], ids: list[int]) -> np.ndarray
     return out
 
 
-def _points_dict(frames: np.ndarray, ids: np.ndarray, array: np.ndarray) -> dict[int, dict[int, np.ndarray]]:
-    """Inverse of _points_array: a position is present where all three coordinates are finite."""
-    array = np.array(array, dtype=float)  # a copy: trials never share memory with the shard
+def points_dict(frames, ids, array: np.ndarray) -> dict[int, dict[int, np.ndarray]]:
+    """Inverse of points_array: every frame is kept (maybe empty); a position is present where all three
+    coordinates are finite."""
+    array = np.array(array, dtype=float)  # a copy: the points never share memory with the input
     present = np.isfinite(array).all(axis=2)
     return {
         int(frame): {int(marker_id): array[i, k] for k, marker_id in enumerate(ids) if present[i, k]}
@@ -191,7 +185,8 @@ def _points_dict(frames: np.ndarray, ids: np.ndarray, array: np.ndarray) -> dict
     }
 
 
-def _ids(points: dict) -> list[int]:
+def point_ids(points: dict) -> list[int]:
+    """Sorted ids of {frame: {id: (3,)}}, over all frames."""
     return sorted({marker_id for pts in points.values() for marker_id in pts})
 
 
@@ -201,7 +196,7 @@ def _ids(points: dict) -> list[int]:
 def shard_from_trial(trial: Trial, info: ShardInfo, motion_table: pd.DataFrame | None = None) -> Shard:
     """The shard arrays of a trial (module docstring). motion_table: one row per trial frame, numeric."""
     frames = trial.frames
-    ids = sorted(set(trial.segment_map) | set(_ids(trial.markers)))
+    ids = sorted(set(trial.segment_map) | set(point_ids(trial.markers)))
     segment = [trial.segment_map.get(marker_id, ('', False)) for marker_id in ids]
     shard: Shard = {
         'format_version': np.array(SHARD_FORMAT_VERSION),
@@ -219,7 +214,7 @@ def shard_from_trial(trial: Trial, info: ShardInfo, motion_table: pd.DataFrame |
         ),
         'frames': np.array(frames, dtype=np.int64),
         'marker_ids': np.array(ids, dtype=np.int64),
-        'markers': _points_array(trial.markers, frames, ids),
+        'markers': points_array(trial.markers, frames, ids),
         'marker_segment': np.array([name for name, _ in segment], dtype=str),
         'marker_admissible': np.array([admissible for _, admissible in segment], dtype=bool),
         'hold_frames': json.dumps(
@@ -253,10 +248,10 @@ def shard_from_trial(trial: Trial, info: ShardInfo, motion_table: pd.DataFrame |
         if truth.knee_deg is not None:
             shard['knee_deg'] = np.array(truth.knee_deg, dtype=float)
         if truth.points is not None:
-            point_frames, point_ids = sorted(truth.points), _ids(truth.points)
+            point_frames, true_ids = sorted(truth.points), point_ids(truth.points)
             shard['true_point_frames'] = np.array(point_frames, dtype=np.int64)
-            shard['true_point_ids'] = np.array(point_ids, dtype=np.int64)
-            shard['true_points'] = _points_array(truth.points, point_frames, point_ids)
+            shard['true_point_ids'] = np.array(true_ids, dtype=np.int64)
+            shard['true_points'] = points_array(truth.points, point_frames, true_ids)
     if motion_table is not None:
         if len(motion_table) != len(frames):
             raise ValueError(f'motion table has {len(motion_table)} rows, the trial {len(frames)} frames')
@@ -273,7 +268,7 @@ def trial_from_shard(shard: Shard) -> Trial:
     if 'T_FT' in shard:
         points = None
         if 'true_points' in shard:
-            points = _points_dict(shard['true_point_frames'], shard['true_point_ids'], shard['true_points'])
+            points = points_dict(shard['true_point_frames'], shard['true_point_ids'], shard['true_points'])
         truth = Truth(
             T_FT=np.array(shard['T_FT'], dtype=float),
             B_F=np.array(shard['B_F'], dtype=float),
@@ -299,7 +294,7 @@ def trial_from_shard(shard: Shard) -> Trial:
         times = {int(f): float(t) for f, t in zip(frames, shard['times_s'], strict=True)}
     return Trial(
         name=meta['name'],
-        markers=_points_dict(frames, shard['marker_ids'], shard['markers']),
+        markers=points_dict(frames, shard['marker_ids'], shard['markers']),
         segment_map=segment_map,
         side=meta['side'],
         fps=meta['fps'],
@@ -439,7 +434,7 @@ def check_manifest(folder: str | Path) -> list[str]:
     if stored_hash != manifest.config_hash:
         problems.append(f'{DATASET_JSON}: config_hash {stored_hash} is not the hash of its config')
     files = manifest.shards['file'].tolist()
-    problems += [f'{name}: listed {files.count(name)} times' for name in sorted(set(files)) if files.count(name) > 1]
+    problems += [f'{name}: listed {count} times' for name, count in sorted(Counter(files).items()) if count > 1]
     on_disk = {path.name for path in (folder / SHARDS_DIR).glob('*.npz')}
     problems += [f'{name}: in {SHARDS_DIR}/ but not in {MANIFEST_CSV}' for name in sorted(on_disk - set(files))]
     holds = manifest.shards.assign(is_holds=manifest.shards['motion'] == HOLDS_MOTION).groupby('body_id')['is_holds']

@@ -21,17 +21,17 @@ import numpy as np
 import pandas as pd
 from scipy.spatial.transform import Rotation
 
-from calibrated_kabsch.sim.population import BODY_STREAMS
+from calibrated_kabsch.data.dataset import point_ids, points_array
+from calibrated_kabsch.sim.anthropometrics import TISSUE_KEYS
+from calibrated_kabsch.sim.population import body_rng
 from calibrated_kabsch.sim.sta_field import SEGMENTS, STAConfig, segment_skin_weights
 from calibrated_kabsch.sim.tattoo_layout import LAYOUT_FPS
 
 KINDS = ('skin', 'markers', 'holds')
-STREAMS = {'skin': 'tissue', 'markers': 'recording', 'holds': 'recording'}
 TISSUE_LINK_LABEL = 'ASSUMED tissue link'
 # Tissue link reference, metres: the average SKEL male (betas 0), from the M5 anthropometrics table in
 # docs/plan/PROGRESS.md (sim/anthropometrics.measure_export). A body this thick keeps the configured amplitude.
 TISSUE_REFERENCE_M = {'FEMUR': 0.054, 'TIBIA': 0.025}
-TISSUE_KEYS = {'FEMUR': 'tissue_thickness_thigh_m', 'TIBIA': 'tissue_thickness_shank_m'}
 KNEE_BAND = STAConfig()  # the knee band of sta_field (100 mm above, 50 mm below): skin slides fade out there
 Markers = dict[int, dict[int, np.ndarray]]  # {frame: {tattoo id: (3,) metres}}
 
@@ -77,11 +77,14 @@ class SkinFamily:
 
 @dataclass(frozen=True)
 class MarkerFamily:
-    """A marker family: apply(markers, params, rng, context) -> new markers; the input is not changed."""
+    """A marker family: apply(markers, params, rng, context) -> new markers; the input is not changed.
+    removes: True for a family that removes tattoos (dropout) instead of moving them; the figures then show
+    the share missing, not a position error."""
 
     name: str
     params: type
     apply: Callable
+    removes: bool = False
     kind: str = 'markers'
 
 
@@ -95,20 +98,36 @@ class HoldFamily:
     kind: str = 'holds'
 
 
-def family_rng(name: str, kind: str, seed: int) -> np.random.Generator:
-    """The family's own generator.
+def family_seed(kind: str, body_seed: int, shard_seed: int) -> int:
+    """The seed a family of this kind draws from (tissue seed rule, MASTER_PLAN 5.5): the body seed for a
+    skin family, so every shard of a body shares its tissue; the shard seed for a markers or holds family."""
+    if kind not in KINDS:
+        raise ValueError(f'kind {kind!r}, expected one of {KINDS}')
+    return body_seed if kind == 'skin' else shard_seed
 
-    skin: seed is the body seed; a child of its tissue stream (population.body_rng), keyed by the family name.
-    markers, holds: seed is the shard seed; a child keyed by the family name.
+
+def family_rng(name: str, kind: str, seed: int) -> np.random.Generator:
+    """The family's own generator; seed is family_seed(kind, body seed, shard seed).
+
+    skin: a child of the body seed's tissue stream (population.body_rng), keyed by the family name.
+    markers, holds: a child of the shard seed, keyed by the family name.
     """
     key = zlib.crc32(name.encode())
-    if kind == 'skin':
-        spawn_key = (BODY_STREAMS.index('tissue'), key)
-    elif kind in KINDS:
-        spawn_key = (key,)
-    else:
+    if kind not in KINDS:
         raise ValueError(f'kind {kind!r}, expected one of {KINDS}')
-    return np.random.default_rng(np.random.SeedSequence(int(seed), spawn_key=spawn_key))
+    if kind == 'skin':
+        return body_rng(seed, 'tissue', key)
+    return np.random.default_rng(np.random.SeedSequence(int(seed), spawn_key=(key,)))
+
+
+def tissue_linked(params) -> bool:
+    """Whether a family's tissue link is on (only skin families have one)."""
+    return bool(getattr(params, 'tissue_link', False))
+
+
+def with_tissue_link(label: str, linked: bool) -> str:
+    """label, plus TISSUE_LINK_LABEL when a tissue link is on."""
+    return f'{label}; {TISSUE_LINK_LABEL}' if linked else label
 
 
 def tissue_scale(tissue_link: bool, anthropometrics: dict[str, float] | None) -> dict[str, float]:
@@ -141,20 +160,7 @@ def check_range(name: str, value: float, low: float, high: float | None = None) 
 
 
 def markers_to_array(markers: Markers) -> tuple[list[int], list[int], np.ndarray]:
-    """Sorted frames, sorted marker ids (union of all frames) and (F, N, 3) positions, NaN where absent."""
-    frames = sorted(markers)
-    ids = sorted({m for points in markers.values() for m in points})
-    column = {m: k for k, m in enumerate(ids)}
-    array = np.full((len(frames), len(ids), 3), np.nan)
-    for row, frame in enumerate(frames):
-        for m, xyz in markers[frame].items():
-            array[row, column[m]] = xyz
-    return frames, ids, array
-
-
-def array_to_markers(frames: list[int], ids: list[int], array: np.ndarray) -> Markers:
-    """Inverse of markers_to_array: every frame is kept (maybe empty), NaN positions are left out."""
-    return {
-        frame: {m: array[row, k].copy() for k, m in enumerate(ids) if np.all(np.isfinite(array[row, k]))}
-        for row, frame in enumerate(frames)
-    }
+    """Sorted frames, sorted marker ids (union of all frames) and (F, N, 3) positions, NaN where absent.
+    data.dataset.points_dict is the inverse."""
+    frames, ids = sorted(markers), point_ids(markers)
+    return frames, ids, points_array(markers, frames, ids)

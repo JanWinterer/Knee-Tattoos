@@ -38,7 +38,7 @@ from calibrated_kabsch.core.rigid_transforms import inv_T
 from calibrated_kabsch.data.skel import bone_indices, true_bone_frames
 from calibrated_kabsch.sim.motion_table import HIP_COLUMNS, validate_motion_table
 from calibrated_kabsch.sim.skel6dof import transform_points
-from calibrated_kabsch.sim.tattoo_layout import vertex_normals
+from calibrated_kabsch.sim.tattoo_layout import SKEL_UP, outward_vertex_normals
 
 STA_VERSION = 'sta 1.0'
 ASSUMED_NOTE = 'All STA amplitudes and shapes are ASSUMED test settings, not measured soft-tissue values.'
@@ -46,7 +46,6 @@ SEGMENTS = ('FEMUR', 'TIBIA')
 SEGMENT_WEIGHT_KEYS = {'FEMUR': 'skin_w_femur', 'TIBIA': 'skin_w_tibia_chain'}
 DRIVER_COLUMNS = ('flexion_deg',) + HIP_COLUMNS  # what drives the rigid slide
 PRESS_DIRECTIONS = ('anterior', 'posterior', 'medial', 'lateral')
-SKEL_UP = np.array([0.0, 1.0, 0.0])  # SKEL world: y up, x subject left, z forward
 SKEL_ANTERIOR = np.array([0.0, 0.0, 1.0])
 
 
@@ -332,24 +331,6 @@ def slide_displacement(
         shift_in_world = np.einsum('pij,pnj->pni', T_world_bone[:, :3, :3], shift_in_bone)
         displacement += weights[segment][None, :, None] * shift_in_world
     return displacement
-
-
-def outward_vertex_normals(skin_verts: np.ndarray, skin_faces: np.ndarray) -> np.ndarray:
-    """Unit vertex normals pointing out of the leg, per frame.
-
-    Args:
-        skin_verts: (P, V, 3).
-        skin_faces: (F, 3).
-
-    Returns:
-        (P, V, 3) unit normals.
-    """
-    normals = vertex_normals(skin_verts, np.asarray(skin_faces))
-    centre = skin_verts[0].mean(axis=0)
-    # if most normals point towards the centre at pose 0, the mesh is wound inward: flip them all
-    if np.mean(np.sum(normals[0] * (skin_verts[0] - centre), axis=1)) < 0:
-        normals = -normals
-    return normals
 
 
 def bump_component(npz: dict, table: pd.DataFrame, config: STAConfig) -> np.ndarray:

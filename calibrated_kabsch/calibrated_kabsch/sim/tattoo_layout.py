@@ -32,6 +32,7 @@ LAYOUT_FPS = 10.0  # frame rate of a layout trial: that of the exam and calibrat
 # height above the knee of the thigh band and below it of the shank band, the largest distance from the knee,
 # and the largest angle between the skin normal and the view ray.
 BAND_ABOVE_MM, BAND_BELOW_MM, MAX_DIST_MM, MAX_VIEW_DEG = 100.0, 50.0, 320.0, 60.0
+SKEL_UP = np.array([0.0, 1.0, 0.0])  # SKEL world: y up, x subject left, z forward
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +46,65 @@ def vertex_normals(V: np.ndarray, F: np.ndarray) -> np.ndarray:
     for k in range(3):
         np.add.at(N, (slice(None), F[:, k]), fn)  # add each face normal to its three vertices
     return N / np.linalg.norm(N, axis=-1, keepdims=True)
+
+
+def outward_vertex_normals(skin_verts: np.ndarray, skin_faces: np.ndarray) -> np.ndarray:
+    """Unit vertex normals pointing out of the leg, per frame.
+
+    Args:
+        skin_verts: (P, V, 3).
+        skin_faces: (F, 3).
+
+    Returns:
+        (P, V, 3) unit normals.
+    """
+    normals = vertex_normals(skin_verts, np.asarray(skin_faces))
+    centre = skin_verts[0].mean(axis=0)
+    # if most normals point towards the centre at pose 0, the mesh is wound inward: flip them all
+    if np.mean(np.sum(normals[0] * (skin_verts[0] - centre), axis=1)) < 0:
+        normals = -normals
+    return normals
+
+
+def band_masks(
+    verts0: np.ndarray,
+    label: np.ndarray,
+    knee0: np.ndarray,
+    side: str,
+    band_above_mm: float = BAND_ABOVE_MM,
+    band_below_mm: float = BAND_BELOW_MM,
+    max_dist_mm: float = MAX_DIST_MM,
+) -> dict[str, np.ndarray]:
+    """The tattoo bands at pose 0, {'FEMUR': (V,) bool, 'TIBIA': (V,) bool}: thigh skin more than band_above_mm
+    above the knee, shank skin more than band_below_mm below it, both within max_dist_mm of the knee height.
+
+    Args:
+        verts0: (V, 3) skin vertices at pose 0, SKEL world. label: (V,) bone index per vertex.
+        knee0: (3,) knee centre at pose 0.
+    """
+    femur, tibia = bone_indices(side)
+    height = (verts0 - knee0) @ SKEL_UP  # height of every skin vertex above the knee
+    near = np.abs(height) < max_dist_mm / 1000
+    return {
+        'FEMUR': (label == femur) & (height > band_above_mm / 1000) & near,
+        'TIBIA': (label == tibia) & (height < -band_below_mm / 1000) & near,
+    }
+
+
+def camera_points(T_world_cam: np.ndarray, points_world: np.ndarray, ids: list[int]) -> dict:
+    """(P, K, 3) world points as {frame: {ids[k]: (3,) camera frame}}."""
+    in_camera = apply_T(inv_T(T_world_cam), points_world)
+    return {frame: {i: in_camera[frame, k] for k, i in enumerate(ids)} for frame in range(len(in_camera))}
+
+
+def camera_truth(
+    T_world_cam: np.ndarray, B_world_F: np.ndarray, B_world_T: np.ndarray, points: dict, knee_deg
+) -> Truth:
+    """Truth in the camera frame: the true bone frames (P, 4, 4) moved from the world into the camera, the
+    true points (already in the camera frame), and the flexion per frame (deg)."""
+    T_cam_world = inv_T(T_world_cam)
+    B_F, B_T = T_cam_world @ B_world_F, T_cam_world @ B_world_T
+    return Truth(T_FT=inv_T(B_F) @ B_T, B_F=B_F, B_T=B_T, points=points, knee_deg=np.asarray(knee_deg, dtype=float))
 
 
 def look_at_cv(position: np.ndarray, target: np.ndarray, up: np.ndarray) -> np.ndarray:
@@ -105,15 +165,12 @@ def prepare(
     (out / 'aruco').mkdir(parents=True, exist_ok=True)
     npz = io.load_npz(npz_path)
     side = str(npz['side'])
-    fi, ti = bone_indices(side)
+    _, ti = bone_indices(side)
     V = np.asarray(npz['skin_verts'], dtype=float)  # (P,N,3) SKEL world
     F = np.asarray(npz['skin_faces'])
     label = np.asarray(npz['skin_label'])
-    N = vertex_normals(V, F)
-    if np.mean(np.sum(N[0] * (V[0] - V[0].mean(axis=0)), axis=1)) < 0:  # mesh wound inward: flip
-        N = -N
+    N = outward_vertex_normals(V, F)
     knee0 = np.asarray(npz['joints'], dtype=float)[0, ti]
-    up = np.array([0, 1.0, 0])
 
     fx = width / 2 / np.tan(np.radians(hfov_deg) / 2)  # focal length in pixels from the horizontal field of view
     cx, cy = width / 2 - 0.5, height / 2 - 0.5  # pixel-centre convention of marker_tracking
@@ -121,7 +178,6 @@ def prepare(
     cam_pos = T_W_C[:3, 3]
 
     # candidate tattoo sites
-    h = (V[0] - knee0) @ up  # height of every skin vertex above the knee at pose 0
     view = (T_W_C[:3, 3] - V) / np.linalg.norm(T_W_C[:3, 3] - V, axis=-1, keepdims=True)
     # faces the camera within max_view_deg in every pose
     facing = (np.sum(N * view, axis=-1) > np.cos(np.radians(max_view_deg))).all(axis=0)
@@ -134,11 +190,7 @@ def prepare(
         & (uv[..., 1] < height - margin)
         & (z > 0.2)
     ).all(axis=0)
-    far = np.abs(h) < max_dist_mm / 1000
-    seg_masks = {
-        'FEMUR': (label == fi) & (h > band_above_mm / 1000) & far,
-        'TIBIA': (label == ti) & (h < -band_below_mm / 1000) & far,
-    }
+    seg_masks = band_masks(V[0], label, knee0, side, band_above_mm, band_below_mm, max_dist_mm)
     chosen, segment_map = [], {}
     for seg, base in seg_masks.items():
         cand = np.flatnonzero(base & facing & inside)
@@ -229,23 +281,10 @@ def layout_trial(npz_path: str | Path, folder: str | Path, n_per_segment: int) -
     Returns:
         A Trial in the camera frame, like a rendered trial, with truth (bone frames and tattoo centres).
     """
-    prepare(npz_path, folder, n_per_segment=n_per_segment)
+    prepare(npz_path, folder, n_per_segment=n_per_segment, fps=LAYOUT_FPS)  # spec.json: the motion's rate
     scene = np.load(Path(folder) / 'scene.npz')
-    T_cam_world = inv_T(scene['T_world_cam'])  # world -> camera
-    centres_cam = apply_T(T_cam_world, scene['centres'])  # (P, K, 3) true tattoo centres, camera frame
-    marker_ids = [int(marker_id) for marker_id in scene['ids']]
-    markers = {
-        frame: {marker_id: centres_cam[frame, k] for k, marker_id in enumerate(marker_ids)}
-        for frame in range(len(centres_cam))
-    }
-    T_cam_femur, T_cam_tibia = T_cam_world @ scene['B_F'], T_cam_world @ scene['B_T']  # true frames, camera
-    truth = Truth(
-        T_FT=inv_T(T_cam_femur) @ T_cam_tibia,
-        B_F=T_cam_femur,
-        B_T=T_cam_tibia,
-        points=markers,
-        knee_deg=np.asarray(scene['knee_deg'], dtype=float),
-    )
+    markers = camera_points(scene['T_world_cam'], scene['centres'], [int(i) for i in scene['ids']])  # true centres
+    truth = camera_truth(scene['T_world_cam'], scene['B_F'], scene['B_T'], markers, scene['knee_deg'])
     side = str(scene['side'])
     return Trial(
         name=Path(folder).name,

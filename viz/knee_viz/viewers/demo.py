@@ -23,7 +23,7 @@ from calibrated_kabsch.data.rendered import SCENE_FILE
 from calibrated_kabsch.data.skel import bone_indices
 from calibrated_kabsch.evaluation.metrics import SOURCE_NAMES
 from knee_viz.viewers import page
-from knee_viz.viewers.payload import dof_summary, rounded
+from knee_viz.viewers.payload import dof_summary, local_points, rounded
 
 TEMPLATE = 'demo.html'
 SIM_RADIUS = {'FEMUR': 0.07, 'TIBIA': 0.055}  # m, skin cylinders of the simulated scene
@@ -91,7 +91,8 @@ def scene_from_layout(
         scene = {key: z[key] for key in z.files}
     side = str(scene['side'])
     femur_index, tibia_index = bone_indices(side)
-    joints = np.asarray(io.load_npz(str(scene['npz']))['joints'], dtype=float)[0]
+    with np.load(str(scene['npz'])) as export:  # only the joints: the export holds every frame's meshes
+        joints = np.asarray(export['joints'][0], dtype=float)
     femur_len = float(np.linalg.norm(joints[femur_index] - joints[tibia_index]))
     tibia_len = float(np.linalg.norm(joints[tibia_index] - joints[tibia_index + 1]))  # the talus joint is next
     B_F_W0 = make_T(R_W_anat0, np.asarray(hip_W, dtype=float) - femur_len * R_W_anat0[:, 2])
@@ -102,7 +103,7 @@ def scene_from_layout(
     segments = [segment_map[i][0] for i in ids]
     radius = {}
     for seg, B0 in (('FEMUR', B_F[0]), ('TIBIA', B_T[0])):
-        local = apply_T(inv_T(B0), apply_T(T_W_model, scene['centres'][0][[s == seg for s in segments]]))
+        local = local_points(B0, apply_T(T_W_model, scene['centres'][0][[s == seg for s in segments]]))
         radius[seg] = round(float(np.median(np.hypot(local[:, 0], local[:, 1]))), 4)
     n = len(B_F)
     return DemoScene(

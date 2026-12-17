@@ -27,14 +27,7 @@ from scipy.spatial import ConvexHull, QhullError
 
 from calibrated_kabsch.data.dataset import ANTHROPOMETRICS
 from calibrated_kabsch.data.skel import bone_indices
-from calibrated_kabsch.sim.tattoo_layout import (
-    BAND_ABOVE_MM,
-    BAND_BELOW_MM,
-    MAX_DIST_MM,
-    MAX_VIEW_DEG,
-    layout_camera,
-    vertex_normals,
-)
+from calibrated_kabsch.sim.tattoo_layout import MAX_VIEW_DEG, SKEL_UP, band_masks, layout_camera, outward_vertex_normals
 
 # Greater-trochanter height as a fraction of stature (Winter, Biomechanics and Motor Control of Human
 # Movement, segment-length figure). ASSUMED for the stand-in only; with the default stand-in it gives 1.70 m.
@@ -43,7 +36,7 @@ CALF_SEARCH = (0.10, 0.70)  # fractions of the shank length below the knee where
 CALF_SLICES = 31
 SLICE_RADIUS_M = 0.20  # cross-section points further than this from the slice centre are not part of the leg
 REST_TOLERANCE = 1e-6  # how close frame 0 must be to the rest pose: pose parameters (rad), 6-DOF values (deg, mm)
-UP = np.array([0.0, 1.0, 0.0])  # SKEL world y
+TISSUE_KEYS = {'FEMUR': 'tissue_thickness_thigh_m', 'TIBIA': 'tissue_thickness_shank_m'}  # segment -> name
 ML = np.array([1.0, 0.0, 0.0])  # SKEL world x, the medial-lateral direction at the rest pose
 
 logger = logging.getLogger(__name__)
@@ -84,7 +77,7 @@ def slice_points(verts: np.ndarray, edges: np.ndarray, origin: np.ndarray, norma
 
 def in_plane(points: np.ndarray, normal: np.ndarray) -> np.ndarray:
     """2-D coordinates of points in a plane with the given unit normal: (K, 2)."""
-    u = np.cross(normal, ML if abs(normal @ ML) < 0.9 else UP)
+    u = np.cross(normal, ML if abs(normal @ ML) < 0.9 else SKEL_UP)
     u /= np.linalg.norm(u)
     return np.column_stack([points @ u, points @ np.cross(normal, u)])
 
@@ -142,26 +135,19 @@ def point_mesh_distance(points: np.ndarray, verts: np.ndarray, faces: np.ndarray
 
 
 def patch_masks(npz: dict) -> dict[str, np.ndarray]:
-    """Skin vertices of the tattoo patch region at pose 0, {'thigh': (Vs,) bool, 'shank': (Vs,) bool}:
-    the segment's band of sim/tattoo_layout.py, facing the layout camera within MAX_VIEW_DEG."""
+    """Skin vertices of the tattoo patch region at pose 0, {'FEMUR': (Vs,) bool, 'TIBIA': (Vs,) bool}:
+    the segment's band of sim/tattoo_layout.py (band_masks), facing the layout camera within MAX_VIEW_DEG."""
     side = str(npz['side'])
-    femur, tibia = bone_indices(side)
+    _, tibia = bone_indices(side)
     verts = np.asarray(npz['skin_verts'], dtype=float)[:1]  # (1, Vs, 3): pose 0
-    normals = vertex_normals(verts, np.asarray(npz['skin_faces']))[0]
+    normals = outward_vertex_normals(verts, npz['skin_faces'])[0]
     verts = verts[0]
-    if np.mean(np.sum(normals * (verts - verts.mean(axis=0)), axis=1)) < 0:  # mesh wound inward, as in prepare
-        normals = -normals
     knee0 = np.asarray(npz['joints'], dtype=float)[0, tibia]
     camera = layout_camera(knee0, side)[:3, 3]
     view = (camera - verts) / np.linalg.norm(camera - verts, axis=1, keepdims=True)
     facing = np.sum(normals * view, axis=1) > np.cos(np.radians(MAX_VIEW_DEG))
-    height = (verts - knee0) @ UP
-    near = np.abs(height) < MAX_DIST_MM / 1000
-    label = np.asarray(npz['skin_label'])
-    return {
-        'thigh': (label == femur) & (height > BAND_ABOVE_MM / 1000) & near & facing,
-        'shank': (label == tibia) & (height < -BAND_BELOW_MM / 1000) & near & facing,
-    }
+    bands = band_masks(verts, np.asarray(npz['skin_label']), knee0, side)
+    return {segment: band & facing for segment, band in bands.items()}
 
 
 def tissue_thickness(npz: dict) -> dict[str, float]:
@@ -172,13 +158,13 @@ def tissue_thickness(npz: dict) -> dict[str, float]:
     bone_faces, bone_label = np.asarray(npz['bone_faces']), np.asarray(npz['bone_label'])
     masks = patch_masks(npz)
     out = {}
-    for segment, bone in (('thigh', femur), ('shank', tibia)):
+    for segment, bone in (('FEMUR', femur), ('TIBIA', tibia)):
         mask = masks[segment]
         faces = bone_faces[np.all(bone_label[bone_faces] == bone, axis=1)]  # faces wholly on the bone
         if not (mask.any() and len(faces)):
-            logger.warning('no %s tissue thickness: %d patch vertices, %d bone faces', segment, mask.sum(), len(faces))
+            logger.warning('no %s: %d patch vertices, %d bone faces', TISSUE_KEYS[segment], mask.sum(), len(faces))
             continue
-        out[f'tissue_thickness_{segment}_m'] = float(point_mesh_distance(skin[mask], bones, faces).mean())
+        out[TISSUE_KEYS[segment]] = float(point_mesh_distance(skin[mask], bones, faces).mean())
     return out
 
 
