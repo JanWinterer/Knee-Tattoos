@@ -17,7 +17,8 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M5 Body population | DONE | see `git log --grep '^M5'` | 2026-12-17 |
 | M6 Artefact families | DONE | see `git log --grep '^M6'` | 2026-12-17 |
 | M7 Generate command | DONE | see `git log --grep '^M7'` | 2026-12-17 |
-| M8 SE(3) and targets | TODO | | |
+| M8 SE(3) and targets | DONE | see `git log --grep '^M8:'` | 2026-12-17 |
+| M8b Learning slice | TODO | | |
 | M9 Features and basis | TODO | | |
 | M10 Correction model and population fit | TODO | | |
 | M11 Holds, fine-tuning, estimator integration | TODO | | |
@@ -44,6 +45,46 @@ Recorded on the Mac (Python 3.12.16, `.venv/bin/python --version`) at `a32a3b8`,
 Newest entry on top. Per milestone: plan, what changed (files), commands run with results, open issues, next step.
 
 Phase tags: `phase-0-done` on `8b89a8d` (M1). `phase-1-done` on the commit that adds the Phase 1 review entry below (the last commit, as the user asked). `phase-2-done` on the commit that adds the Phase 2 review entry below, the same way.
+
+### M8 SE(3) and targets (2026-12-17)
+
+Plan:
+1. `core/correction/se3.py`: `se3_log` and `se3_exp` for one or a stack of transforms. Exact se(3) (rotation vector, then `V^-1 t`), with series near the identity and a stable rotation log near pi.
+2. `learning/targets.py`: oracle calibration on the reference hold, Kabsch per frame on the tracked or the true points, and per frame and segment `y = se3_log(inv(K) @ B_true)`. NaN where a frame fails.
+3. Tests: hypothesis property tests (round trip both ways, inverse, composition along one twist, near identity and near pi). Targets are zero to 1e-9 on a rigid trial without STA. Targets on a shard calibrated on its body's holds shard.
+4. Architecture test: the new `learning` layer imports only core, data and learning. cli may import it.
+
+First, the M7 CI time (one BLAS thread since `4d66ad8`):
+- `17f9479`, push, `gh run view 50102894629`: success. calibrated_kabsch 886 passed, 9 skipped, 3 deselected (73.88 s). marker_tracking 154 (0.74 s). viz 103 (38.08 s).
+- The same commit on the PR #1 event, `gh run view 50102913923`: 75.62 s and 39.60 s.
+- For comparison, `0922bd8` (default threads): 46.07 s on push (`50052731757`), but 72.03 s on the PR event (`50052740100`), viz 22.02 s and 33.24 s.
+- So two runs of one commit differ by up to 26 s on the runner, and one BLAS thread shows no clear effect there. The fast suite is over the 60 s budget in 3 of these 4 runs. Open issue.
+
+What changed:
+- `core/correction/se3.py` (new package `core/correction/`): `se3_exp` (twists (..., 6) to transforms (..., 4, 4)), `se3_log` (the inverse, rotation angle in [0, pi], NaN for a non-finite transform), `hat`. Taylor series below `SMALL_RAD` = 1e-4 rad; the rotation vector comes from scipy (quaternions), so the log is stable at a half turn.
+- `learning/targets.py` (new layer `learning/`): `trial_targets(trial, calibration_trial=None, points='tracked')` gives `Targets`: frames, estimator status, `K` (Kabsch bone pose per segment), `B_true`, `y` = `se3_log(inv(K) @ B_true)` (P, 6) per segment, and the plain Kabsch `T_FT` and flexion. `reference_calibration` is the oracle calibration on a trial's calib_frames (the reference hold of a holds shard). `learning/` may not import `pipeline`, so it builds that calibration from `core.calibration` (3 lines, as `pipeline.oracle_from_trial`).
+- `tests/test_architecture.py`: layer `learning` may import core, data and learning; cli may import learning; `test_correction_is_core`. README: folder list and layer table.
+- Tests: `tests/core/correction/test_se3.py` (18: hypothesis round trips both ways, inverse, composition along one twist, 200 examples each; pure translation and rotation; 7 angles around the series switch; 4 gaps below a half turn; stacks and NaN). `tests/learning/test_targets.py` (4): targets below 1e-9 on the demo scene with rigid skin (`scenario.simulate(drift=False)`, true points); a known rigid skin slide D_t gives `y = se3_log(inv(D_t))` to 1e-9 and `K @ se3_exp(y) = B_true`; a tiny stand-in shard calibrated on its holds shard (true points: 0 at the rest frame, K @ exp(y) = B_true; tracked points: NaN on failed frames, millimetre noise); refusals.
+
+Commands and results:
+- `make check-fast`: exit 0, 43.4 s wall, load average 1.7. `ruff`: all checks passed, 240 files formatted. calibrated_kabsch 930 passed, 3 deselected (31.05 s) = 895 + 18 + 4 + 12 new architecture cases (4 new modules x 3 tests) + 1. marker_tracking 154 (0.28 s). viz 103 (11.46 s).
+- `make regression`: 4 passed (1.73 s). Goldens: 5 passed (1.73 s).
+- Targets on standin_pop64 (`<scratchpad>/m8_targets_check.py output/calibrated_kabsch/datasets/standin_pop64 standin_000 standin_003`), exam shard calibrated on the holds shard, all 160 frames OK, 0.02 s per shard and point set. Synthetic, ASSUMED amplitudes, TRACKING-ONLY:
+
+  | body (skin family) | points | femur rotation deg, median / max | femur translation mm | tibia rotation deg | tibia translation mm |
+  |---|---|---|---|---|---|
+  | standin_000 (linear_rigid) | true | 1.58 / 5.72 | 6.35 / 22.99 | 1.93 / 7.73 | 5.35 / 19.41 |
+  | standin_000 (linear_rigid) | tracked | 1.60 / 5.85 | 6.41 / 23.29 | 2.55 / 8.44 | 5.53 / 20.18 |
+  | standin_003 (hysteresis) | true | 1.36 / 2.67 | 4.09 / 10.63 | 1.24 / 3.25 | 3.73 / 9.67 |
+  | standin_003 (hysteresis) | tracked | 1.28 / 3.02 | 4.15 / 10.92 | 1.71 / 4.13 | 3.76 / 9.83 |
+
+  (rotation: the norm of the rotation vector; translation: the norm of the translation part.)
+
+Open issues:
+- CI fast-suite time (above).
+- `calibration_holds` has 4 holds (0, 30, 60, 90 deg), so fine-tuning can use at most K = 4 holds per body (M8b, M11).
+
+Next: M8b Learning slice.
 
 ### Phase 2 review (2026-12-17)
 

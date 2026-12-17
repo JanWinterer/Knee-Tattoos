@@ -14,10 +14,12 @@ ALLOWED = {
     'data': {'core', 'data', 'paths'},
     'sim': {'core', 'data', 'sim', 'paths'},
     'evaluation': {'core', 'data', 'evaluation'},
+    # training side of the correction (M8): sees truth through data, never sim, pipeline or experiments
+    'learning': {'core', 'data', 'learning'},
     'pipeline': {'core', 'data', 'evaluation', 'paths'},
     'paths': set(),
     # numbers only: figures are in viz/knee_viz. sim: the artefacts command (M6) and generate (M7).
-    'cli': {'core', 'data', 'evaluation', 'pipeline', 'paths', 'sim'},
+    'cli': {'core', 'data', 'evaluation', 'learning', 'pipeline', 'paths', 'sim'},
     '__main__': {'cli'},
     '__init__': set(),
 }
@@ -83,6 +85,15 @@ def test_never_imports_knee_viz(path):
     """The dependency is one way: knee_viz (viz/) reads what calibrated_kabsch writes, never the reverse."""
     bad = sorted(m for m in imported_modules(path) if m == 'knee_viz' or m.startswith('knee_viz.'))
     assert not bad, f'{path.relative_to(PKG)} imports {bad}'
+
+
+def test_correction_is_core():
+    """core/correction/ (the correction applied at run time) imports only core, so it never sees truth;
+    learning/ makes its training targets from truth (ALLOWED above)."""
+    correction = sorted((PKG / 'core' / 'correction').rglob('*.py'))
+    assert correction, 'core/correction/ is missing'
+    for path in correction:
+        assert calibrated_kabsch_imports(path) <= {'core'}, path
 
 
 def test_core_never_mentions_truth_objects():

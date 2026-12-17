@@ -158,12 +158,14 @@ calibrated_kabsch/
       calibration/           P0 and B0, one file per calibration method
         multi_pose/            B0 per calibration pose: modes, distances, kernels, selectors
       estimate.py            one frame: fit both segments, then the knee pose
+      correction/            the learned post-Kabsch correction: se3.py (twists <-> transforms)
     data/                  turning each data source into a Trial; file formats (trial and run
                            folders, dataset shards: dataset.py)
     sim/                   synthetic data with known truth (incl. the 6-DOF generator: motion_table,
                            motion_presets, skel6dof, sta_field; body populations: population,
                            anthropometrics; artefacts/: the artefact families, one file each;
                            datasets: dataset_config, shards, generate)
+    learning/              training side of the correction (sees truth): targets.py
     evaluation/            errors against the truth; diagnostics.py: per-tattoo diagnostics of a run (the
                            viewers' decomposition, saved as diagnostics.npz)
     pipeline.py            one run: calibrate, estimate, score, write the run folder
@@ -184,8 +186,9 @@ together: `data/trial.py`, then `pipeline.py`.
 | data | core |
 | sim | core, data |
 | evaluation | core, data |
+| learning | core, data (training targets: it sees truth, `core/correction/` never does) |
 | pipeline | core, data, evaluation |
-| cli | core, data, evaluation, pipeline, sim (the artefacts and generate commands) |
+| cli | core, data, evaluation, learning, pipeline, sim (the artefacts and generate commands) |
 | knee_viz (`viz/`, separate package) | core, data, evaluation, paths |
 
 Nothing in `calibrated_kabsch` imports `knee_viz`: the figures and the 3D viewers (`viz/knee_viz/viewers/`)

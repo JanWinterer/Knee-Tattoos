@@ -144,6 +144,8 @@ Acceptance: posterior equals prior with zero holds, equals least squares with a 
 Steps: `ck/experiments/` with `methods.py` (registry from master plan 4.6), `config.py` (JSON schema as dataclasses, config hash), `splits.py` (leave-bodies-out, leave-family-out), `runner.py`, `results.py`. CLI: `train`, `evaluate`, `compare`.
 Acceptance: `make exp-smoke` runs every method on the smoke dataset and writes `results.csv` with the columns of master plan 5.4.
 
+User decision (2026-12-17): the leave-bodies-out split is stratified by artefact family, using the manifest's `family:` split tags (M7). No regeneration: the splits are drawn from the existing datasets.
+
 ### M13 Metrics and policy
 Steps: `ck/evaluation/policy.py` (council per-DOF policy), `uncertainty.py` (coverage), matched-flexion change errors, `summary.csv`.
 Acceptance: unit tests per metric on hand-made inputs.
