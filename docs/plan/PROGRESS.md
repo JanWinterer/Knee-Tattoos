@@ -42,7 +42,103 @@ Recorded on the Mac (Python 3.12.16, `.venv/bin/python --version`) at `a32a3b8`,
 
 Newest entry on top. Per milestone: plan, what changed (files), commands run with results, open issues, next step.
 
-Phase tags: `phase-0-done` on `8b89a8d` (M1).
+Phase tags: `phase-0-done` on `8b89a8d` (M1). `phase-1-done` on the commit that adds the Phase 1 review entry below (the last commit, as the user asked).
+
+### Phase 1 review (2026-12-17)
+
+Scope: everything since `a32a3b8`, Phase 0 and Phase 1 together (M0 to M3), reviewed at `d4df082`, as the user asked.
+
+The user asked for three commits:
+1. The `/code-review` fixes, as they were.
+2. The two bugs the `/simplify` reviewers found.
+3. The `/simplify` cleanups. Rule: an item that changes a viewer golden or the `make regression` output is dropped and noted here instead.
+
+`/code-review` (level high, `a32a3b8..HEAD`) found 4 issues. All are fixed in `7da74e8`:
+1. `diagnostics.rms_over_tattoos` counted NaN vectors in its denominator. A failed fit, a missing true bone frame or a tattoo without P0 gave 0 mm instead of NaN. Now it counts only finite vectors.
+2. The multi-pose viewer raised a KeyError when no frame of a run had a first pass: `results_table` then leaves `flexion_first_pass_deg` out. The page now gets NaN.
+3. A seen tattoo without P0 was reported as KEPT with weight 1. Now it has its own reason, NOT_CALIBRATED (code 6), and `detection_counts` leaves it out.
+4. `pipeline.write` into an existing folder left the earlier run's tables behind (truth, error split, marker errors). `read()` then drew them as if they were current. Now `run_folder.remove_written_files` deletes the data files of an earlier run first. Figures stay until `knee_viz report` runs again.
+
+Each has a test (`test_diagnostics.py`: 2, `test_run_folder.py`: 1, `test_multi_pose.py`: 1). The robust golden was re-recorded: only `payload_sha256` and the `reasons` digest changed, and the other three goldens are identical.
+
+`/simplify`: four read-only review agents, one each for reuse, simplification, efficiency and altitude.
+
+They found two bugs, fixed in `3c17c78`:
+1. The robust page's weight heatmap still drew "no P0" tattoos as weight 0, because the template special-cased code 5 only. Now the weight is NaN for every tattoo the fit did not consider: not seen, not calibrated, or its segment fit failed. The page reads the NaN, so the code-number checks are gone. `detection_counts` counts tattoos with a finite weight and no longer takes the reason codes.
+2. Tattoos of a failed segment fit were still KEPT with weight 1. Now they get reason FIT_FAILED (code 7) and weight NaN. The fit counts as failed where the fitted motion M is not finite.
+
+The tests changed with them: `test_diagnostics.py` (failed fit, NaN weights) and `test_robust.py` (one short label per reason code, no code number in the template). The robust golden was re-recorded: only `reasons` changed. Its inputs have no unseen, uncalibrated or failed tattoos.
+
+Cleanups applied in `2416c62`. None changed a golden or the regression, so the rule dropped nothing:
+- Viewers:
+  - `flat12`, the truth block, the tattoo block, the knee reference and the first run's trial and diagnostics are shared helpers in `viewers/payload.py`. They were copied between `robust.py` and `multi_pose.py`.
+  - `dof_summary` uses `evaluation.metrics.summary`.
+- Library instead of copies:
+  - `sim/scenario.phase_spans` was in `run_demo.py` and copied into the golden inputs.
+  - `data/skel.marker_vertex_indices` and `markers_from_vertices` were in `make_robust_viewer.py`. The golden copy had lost the exact-match check.
+  - The golden inputs now hash with `page.payload_text`, and the `written` wrapper is gone.
+- Scripts:
+  - `make_robust_viewer.py` and `compare_robust.py` copy trials with `dataclasses.replace`. The field-by-field copy dropped `calib_snapshot`, `landmarks` and `calib_poses`.
+  - `compare_multi_pose.py` uses `diagnostics.pose_spread`.
+  - Both compare scripts use `metrics.summary`.
+- Speed:
+  - `diagnostics.pregate_changes_mm` handles all frames that share a set of seen tattoos at once, instead of frame by frame.
+  - `payload.rounded` and `mat12_list` round once instead of per entry.
+  - Test inputs write uncompressed npz files: `make_standin_npz` and `save_npz` take `compressed=`, default True.
+  - I did not time these steps one by one.
+- Tests: `test_payload.py` (5, new for `payload.py`), plus one test each for the pre-gate measure (bit-identical to core `median_distance_changes_mm` frame by frame, with unseen and uncalibrated tattoos), the vertex helpers, `phase_spans`, and the two `compressed=False` writers.
+- How I checked that nothing changed:
+  - All four goldens pass without a re-record, and `make regression` gives 4 passed.
+  - On a small multi-pose run, I compared the old (`HEAD`) and new versions of `summary_table` (both scripts) and `calibration_summary`. The CSV and JSON text was identical.
+  - `run_demo.py`: `viewer.html` and `web/data.json` have the same sha256 as before.
+  - `make_robust_viewer.py` on the stand-in npz: the page data equals the page built at `3c17c78` in a temporary worktree, except one provenance note. That note prints the npz path relative to the repo, and in the worktree the npz lies outside that repo.
+
+Not applied (not on the agreed list, or for a later milestone):
+- Altitude:
+  - The diagnostics re-derive which tattoos the fit used. Core could record per-segment weights or a status in `PoseResult` instead. For now a failed fit is read from M, which core already stores.
+  - `results_table` could always write the first-pass column. That would change `estimates.csv` for multi-pose runs where every frame failed, so the viewer fallback stays.
+  - Run folder: a file manifest or a format number in `run.json`, or clearing the whole folder (figures too) on a new write. Candidate for M4, which changes the run folder anyway.
+  - One shared CI tolerance helper. Today the golden CI mode compares hashed leaves by size only, so CI checks viewer payloads only loosely; the exact check is local.
+  - A `Calibration.reference_frame(seg)` method instead of the `isinstance` check in `diagnostics.reference_frames`. Needed when M11 adds a pose-dependent calibration; otherwise X and the absorbed slide would be wrong for it.
+  - Viewers read a run folder several times. They could take the trial folder from the script and read each run once.
+- Reuse:
+  - `diagnostics.knee_pose_errors` repeats `metrics.pose_errors`.
+  - `tracked_world` is in both `demo.py` and `skel.py`, and `demo.pose12` repeats `mat12`.
+  - One phase-range helper in `motion_presets` for the two viewer scripts.
+  - The stand-in, 6-DOF, STA, save chain appears in 5 places.
+  - `skel.projected_axes` repeats the projection in `plots/rendered.py`.
+  - Hard-coded hex colours in the compare scripts.
+- Simplification:
+  - The Makefile targets `data-smoke`, `exp-smoke`, `demo` and `demo-skel` call commands that M7 to M15 add. `CLAUDE.md` names `make demo`, so they stay.
+  - The `[ -d viz ]` guards, and CI repeating the Makefile pins.
+  - Unused fields in the golden input dataclasses.
+  - Four AST import walkers in the architecture tests.
+- Efficiency:
+  - Two git subprocesses per `pipeline.write`.
+  - `test_report.py` and `test_cli.py` draw the figures several times.
+  - Payloads are rebuilt per test.
+  - A batched `pose_weights` in core.
+
+Checks on the final code (`2416c62`):
+- `make check`: exit 0, 39.0 s wall.
+  - `ruff check .`: "All checks passed!". `ruff format --check .`: "198 files already formatted".
+  - calibrated_kabsch 615 passed, 5 skipped (26.56 s). marker_tracking 154 passed (0.40 s). viz 86 passed (11.35 s).
+- `make check-fast`: exit 0, 38.3 s wall. calibrated_kabsch 615 passed, 5 skipped (25.52 s). marker_tracking 154 passed (0.42 s). viz 86 passed (11.67 s).
+  - The machine had less load than at M3. Steam and the game showed 100.0 % and 26.6 % CPU in `ps` before the run.
+- `make regression`: 4 passed (2.73 s).
+- Test counts:
+  - calibrated_kabsch: 615 = 607 + 3 (`7da74e8`) + 5 (`2416c62`).
+  - viz: 86 = 80 + 1 (`7da74e8`) + 5 (`test_payload.py`).
+- CI:
+  - `d4df082` (M3), `gh run view 49914750194`: success. calibrated_kabsch 607 passed, 5 skipped (49.04 s). marker_tracking 154 passed. viz 80 passed (22.68 s).
+  - `2416c62`, `gh run view 50013779682`: success. calibrated_kabsch 615 passed, 5 skipped (35.12 s). marker_tracking 154 passed (0.73 s). viz 86 passed (18.92 s).
+  - Both suites stay under the 60 s fast-suite budget on the runner. That resolves the M3 open issue on the budget.
+
+Open issues:
+- M3 acceptance, the Wi-Fi-off human check: the user does it and reports back.
+- Deferred items above, in particular the run-folder format (M4), `Calibration.reference_frame` (M11) and the CI tolerance helper.
+
+Next: M4 Dataset shards.
 
 ### M3 Viewers, diagnostics, offline assets (2026-12-16)
 
