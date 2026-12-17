@@ -10,6 +10,7 @@ from calibrated_kabsch import pipeline
 from calibrated_kabsch.core.calibration.multi_pose import MultiPoseConfig
 from calibrated_kabsch.core.estimate import EstimatorConfig
 from calibrated_kabsch.core.robust.presets import PRESETS
+from calibrated_kabsch.core.robust.steps.distance_pregate import median_distance_changes_mm
 from calibrated_kabsch.core.segments import SEGMENTS
 from calibrated_kabsch.data import run_folder
 from calibrated_kabsch.evaluation import diagnostics as dg
@@ -181,3 +182,24 @@ def test_pipeline_writes_them_and_they_come_back_exactly(trial, rigid, tmp_path)
 def test_a_folder_without_diagnostics_says_so(tmp_path):
     with pytest.raises(FileNotFoundError, match='run the trial again'):
         run_folder.read_diagnostics(tmp_path)
+
+
+def test_pregate_changes_equal_the_core_measure_frame_by_frame():
+    """All frames with the same seen tattoos are done at once; the numbers equal core
+    median_distance_changes_mm per frame bit for bit, NaN where unseen, uncalibrated or alone."""
+    rng = np.random.default_rng(1)
+    segments = ['FEMUR'] * 5 + ['TIBIA'] * 4
+    P0 = rng.normal(size=(9, 3)) * 0.05
+    P0[2] = np.nan  # not calibrated
+    Q = np.nan_to_num(P0)[None] + rng.normal(size=(40, 9, 3)) * 0.002
+    seen = rng.random((40, 9)) > 0.3
+    seen[0, 5:] = [True, False, False, False]  # one tibia tattoo alone: no measure
+    Q[~seen] = np.nan
+    expected = np.full(seen.shape, np.nan)
+    for p in range(40):
+        for columns in (np.arange(5), np.arange(5, 9)):
+            visible = columns[seen[p, columns]]
+            if len(visible) >= 2:
+                expected[p, visible] = median_distance_changes_mm(P0[visible], Q[p, visible])
+    np.testing.assert_array_equal(dg.pregate_changes_mm(P0, Q, segments, seen), expected)
+    assert np.isnan(dg.pregate_changes_mm(P0, Q, segments, seen)[0, 5])

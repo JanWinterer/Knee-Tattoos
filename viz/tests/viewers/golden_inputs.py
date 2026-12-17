@@ -4,7 +4,8 @@ Synthetic stand-in leg, ASSUMED STA amplitudes, TRACKING-ONLY (oracle calibratio
 read back before it runs, so a viewer that reads the trial folder sees exactly the numbers the run saw. Every
 run is written to a run folder (pipeline.write). Nothing here imports a viewer: the same inputs fed the old
 calibrated_kabsch/report builders when the goldens were recorded (M3, before the move) and feed the
-knee_viz viewers now. The inputs are kept small so the golden tests stay in the fast suite.
+knee_viz viewers now (only the page's JSON writer, page.payload_text, is shared). The inputs are kept small so
+the golden tests stay in the fast suite.
 
 A golden holds the sha256 of the payload text as the page gets it, plus a digest tree: the payload with every
 long string or long list replaced by its sha256 and size, so a failing test names the key that changed.
@@ -30,7 +31,7 @@ from calibrated_kabsch.core.rigid_transforms import apply_T, inv_T
 from calibrated_kabsch.core.robust.presets import PRESETS
 from calibrated_kabsch.data import io, rendered
 from calibrated_kabsch.data import trial as trial_io
-from calibrated_kabsch.data.skel import dense_trial
+from calibrated_kabsch.data.skel import dense_trial, marker_vertex_indices, markers_from_vertices
 from calibrated_kabsch.data.trial import Trial
 from calibrated_kabsch.paths import REPO
 from calibrated_kabsch.sim import scenario, sta_field, tattoo_layout
@@ -44,6 +45,7 @@ from calibrated_kabsch.sim.motion_presets import (
 )
 from calibrated_kabsch.sim.skel6dof import augment_to_6dof, save_npz
 from calibrated_kabsch.sim.standin import make_standin_npz
+from knee_viz.viewers.page import payload_text
 
 GOLDEN = Path(__file__).parent / 'golden'
 LIST_DIGEST_ABOVE = 64  # number lists longer than this many JSON characters are stored as a digest
@@ -63,11 +65,6 @@ NOTES = ['golden input note']
 
 
 # ---- digest ----------------------------------------------------------------------------------------------
-
-
-def payload_text(payload: dict) -> str:
-    """The payload as the page gets it."""
-    return json.dumps(payload, separators=(',', ':'))
 
 
 def _sha(text: str) -> str:
@@ -105,17 +102,13 @@ def saved(trial: Trial, folder: Path) -> Trial:
     return trial_io.load(trial_io.save(trial, folder))
 
 
-def written(result: pipeline.RunResult, folder: Path, trial_folder: Path) -> Path:
-    return pipeline.write(result, folder, trial_folder=trial_folder)
-
-
 def skel6dof_npz(table: pd.DataFrame, path: Path, motion_name: str) -> Path:
     """Stand-in export posed with the table, made 6-DOF, with the default STA field (as make_skel6dof.py)."""
-    export = make_standin_npz('right', path.with_name(path.stem + '_export.npz'), motion=table)
+    export = make_standin_npz('right', path.with_name(path.stem + '_export.npz'), motion=table, compressed=False)
     data = augment_to_6dof(io.load_npz(export), table, 'right')
     data = sta_field.apply_sta(data, table, sta_field.load_config(REPO / 'configs' / 'sta_default.json'), 'right')
     data.update(motion_name=motion_name)
-    return save_npz(data, path)
+    return save_npz(data, path, compressed=False)
 
 
 # ---- demo ------------------------------------------------------------------------------------------------
@@ -124,20 +117,10 @@ def skel6dof_npz(table: pd.DataFrame, path: Path, motion_name: str) -> Path:
 @dataclass
 class DemoInputs:
     sim: scenario.Simulation
-    spans: list  # (name, start s, end s), as run_demo.phase_spans
+    spans: list  # (name, start s, end s), scenario.phase_spans
     trial: Trial
     result: pipeline.RunResult
     run_dir: Path
-
-
-def phase_spans(motion) -> list:
-    """Copy of run_demo.phase_spans (scripts are not importable)."""
-    spans = []
-    for k, (name, *_rest) in enumerate(scenario.PHASES):
-        idx = np.flatnonzero(motion.phase == k)
-        if len(idx):
-            spans.append((name, motion.t[idx[0]], motion.t[idx[-1]] + 1 / 30))
-    return spans
 
 
 def demo_inputs(root: Path) -> DemoInputs:
@@ -145,8 +128,8 @@ def demo_inputs(root: Path) -> DemoInputs:
     sim = scenario.simulate(fps=10.0, seed=0)
     trial = saved(scenario.to_trial(sim, fps=10.0), root / 'demo_scenario')
     result = pipeline.run(trial, pipeline.RunConfig(clean_points='all'))
-    run_dir = written(result, root / 'demo_scenario' / 'runs' / 'oracle', root / 'demo_scenario')
-    return DemoInputs(sim, phase_spans(sim.motion), trial, result, run_dir)
+    run_dir = pipeline.write(result, root / 'demo_scenario' / 'runs' / 'oracle', trial_folder=root / 'demo_scenario')
+    return DemoInputs(sim, scenario.phase_spans(sim.motion), trial, result, run_dir)
 
 
 # ---- skel (rendered trial without Blender) ---------------------------------------------------------------
@@ -212,12 +195,14 @@ class SkelInputs:
 
 def skel_inputs(root: Path) -> SkelInputs:
     """Stand-in knee bend (16 poses), 4 tattoos per segment, faked render and tracking, oracle run."""
-    npz = make_standin_npz('right', root / 'knee_bend_anim_standin_right.npz', motion=short_knee_bend())
+    npz = make_standin_npz(
+        'right', root / 'knee_bend_anim_standin_right.npz', motion=short_knee_bend(), compressed=False
+    )
     folder = fake_rendered_folder(npz, root / 'standin_right')
     rendered.build_trial(folder)  # writes the trial files, as make_rendered_trial.py does
     trial = trial_io.load(folder)
     result = pipeline.run(trial)
-    return SkelInputs(folder, trial, result, written(result, folder / 'runs' / 'oracle', folder))
+    return SkelInputs(folder, trial, result, pipeline.write(result, folder / 'runs' / 'oracle', trial_folder=folder))
 
 
 # ---- robust ----------------------------------------------------------------------------------------------
@@ -243,11 +228,6 @@ class RobustInputs:
     phases: list[dict]
 
 
-def vertex_of_markers(trial: Trial, skin_verts: np.ndarray) -> dict[int, int]:
-    """Skin vertex of each dense-trial tattoo, by position at frame 0 (as make_robust_viewer.py)."""
-    return {mid: int(np.argmin(np.linalg.norm(skin_verts[0] - p, axis=1))) for mid, p in trial.markers[0].items()}
-
-
 def robust_inputs(root: Path) -> RobustInputs:
     """Random 6-DOF motion (30 frames) on the stand-in with STA, 5 tattoos per segment. Three scenarios of
     make_robust_viewer.py: STA off, STA on, and STA with camera noise and 20 mm gross outliers in 10 % of the
@@ -256,9 +236,8 @@ def robust_inputs(root: Path) -> RobustInputs:
     npz_path = skel6dof_npz(table, root / 'skel6dof_random_standin_right_seed0.npz', 'random')
     npz = io.load_npz(npz_path)
     base = dense_trial(npz_path, n_per_segment=5)
-    no_sta_verts = np.asarray(npz['skin_verts_no_sta'], dtype=float)
-    vertex_of = vertex_of_markers(base, np.asarray(npz['skin_verts'], dtype=float))
-    no_sta = {f: {mid: no_sta_verts[f, v] for mid, v in vertex_of.items()} for f in range(len(no_sta_verts))}
+    vertex_of = marker_vertex_indices(base, np.asarray(npz['skin_verts'], dtype=float))
+    no_sta = markers_from_vertices(np.asarray(npz['skin_verts_no_sta'], dtype=float), vertex_of)
     noisy, noise_outliers = add_camera_noise(base.markers, 11, depth_axis=2)
     noisy_gross, moved = add_gross_outliers(noisy, base.segment_map, 0.1, 20.0, 0, base.calib_frames)
     definitions = [
@@ -284,7 +263,7 @@ def robust_inputs(root: Path) -> RobustInputs:
             for preset, config in presets.items()
         }
         run_dirs = {
-            preset: written(result, root / 'runs' / key / preset, root / 'trials' / key)
+            preset: pipeline.write(result, root / 'runs' / key / preset, trial_folder=root / 'trials' / key)
             for preset, result in results.items()
         }
         scenarios.append(RobustScenario(key, name, note, skin, trial, corrupted, results, run_dirs))
@@ -343,7 +322,7 @@ def multi_pose_inputs(root: Path) -> MultiPoseInputs:
             for variant, config in MULTI_POSE_VARIANTS.items()
         }
         run_dirs = {
-            variant: written(result, root / 'runs' / key / f'v{i}', root / 'trials' / folder)
+            variant: pipeline.write(result, root / 'runs' / key / f'v{i}', trial_folder=root / 'trials' / folder)
             for i, (variant, result) in enumerate(results.items())
         }
         phases = [{'name': 'all', 'start': 0, 'end': len(trial.frames), 'shade': False}]

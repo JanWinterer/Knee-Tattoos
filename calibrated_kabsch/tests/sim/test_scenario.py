@@ -32,3 +32,14 @@ def test_tracking_sees_enough_tattoos():
     sim = scenario.simulate()
     for frame in sim.tracked_C.values():
         assert sum(i < 200 for i in frame) >= 3 and sum(i >= 200 for i in frame) >= 3
+
+
+def test_phase_spans_cover_the_phases_in_order():
+    """(name, start, end) per phase of the motion; end is the last frame's time plus 1/30 s."""
+    motion = scenario.surgical_motion()
+    spans = scenario.phase_spans(motion)
+    assert [name for name, _, _ in spans] == [phase[0] for phase in scenario.PHASES]
+    for k, (_, start, end) in enumerate(spans):
+        times = motion.t[motion.phase == k]
+        assert start == times[0] and end == times[-1] + 1 / 30
+    assert all(spans[k][2] <= spans[k + 1][1] + 1e-9 for k in range(len(spans) - 1))

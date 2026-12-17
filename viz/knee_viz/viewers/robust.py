@@ -23,12 +23,21 @@ from calibrated_kabsch.core.estimate import T_from_df
 from calibrated_kabsch.core.robust import RobustConfig
 from calibrated_kabsch.core.segments import SEGMENTS
 from calibrated_kabsch.data import io, run_folder
-from calibrated_kabsch.data import trial as trial_io
-from calibrated_kabsch.data.skel import bone_indices
 from calibrated_kabsch.evaluation import diagnostics
 from calibrated_kabsch.evaluation.diagnostics import key
 from knee_viz.viewers import page
-from knee_viz.viewers.payload import b64, bone_world_frames, bones_payload, dof_summary, mat12_list, rounded
+from knee_viz.viewers.payload import (
+    b64,
+    bone_world_frames,
+    bones_payload,
+    dof_summary,
+    flat12,
+    knee_reference,
+    rounded,
+    tattoos_payload,
+    trial_and_diagnostics,
+    truth_payload,
+)
 
 TEMPLATE = 'robust.html'
 
@@ -44,11 +53,6 @@ class Scenario:
     note: str
     skin: str
     runs: dict[str, Path] = field(default_factory=dict)
-
-
-def flat12(transforms: np.ndarray) -> str:
-    """(P, 4, 4) -> base64 float32 of the top three rows, 12 numbers per frame."""
-    return b64(transforms[:, :3, :].reshape(len(transforms), 12), np.float32)
 
 
 def run_payload(run_dir: Path, corrupted: set) -> dict:
@@ -94,9 +98,7 @@ def run_payload(run_dir: Path, corrupted: set) -> dict:
 def scenario_payload(scenario: Scenario) -> dict:
     """Markers, scenario-level measures (skin motion vs bone, pre-gate distance changes) and every run.
     The scenario-level arrays come from the first run: every preset ran on the same trial and calibration."""
-    first = next(iter(scenario.runs.values()))
-    trial = trial_io.load(run_folder.read(first).meta['trial_folder'])
-    diag = run_folder.read_diagnostics(first)
+    trial, diag = trial_and_diagnostics(next(iter(scenario.runs.values())))
     frames, ids = [int(f) for f in diag['frame']], [int(m) for m in diag['ids']]
     corrupted = {(int(frame), int(marker_id)) for frame, marker_id in trial.extras.get('corrupted', [])}
     corrupted_mask = np.array([[(frame, marker_id) in corrupted for marker_id in ids] for frame in frames])
@@ -136,15 +138,11 @@ def build_payload(scenarios: list[Scenario], phases: list[dict], label: str, not
         label: line shown under the title on the page.
         notes: extra provenance lines for the footer.
     """
-    first_run = next(iter(scenarios[0].runs.values()))
-    trial = trial_io.load(run_folder.read(first_run).meta['trial_folder'])
-    diag = run_folder.read_diagnostics(first_run)
+    trial, diag = trial_and_diagnostics(next(iter(scenarios[0].runs.values())))
     npz = io.load_npz(trial.extras['npz'])
     side, truth = trial.side, trial.truth
-    _, tibia_index = bone_indices(side)
-    knee0 = np.asarray(npz['joints'], dtype=float)[0, tibia_index]
+    knee0 = knee_reference(npz, side)
     world_frames = bone_world_frames(npz, {'B_F': truth.B_F, 'B_T': truth.B_T}, side)
-    height_mm = (diag['P0'] - knee0)[:, 1] * 1000.0  # SKEL world y is up; leg straight at the calibration pose
     return {
         'label': label,
         'notes': notes,
@@ -155,18 +153,9 @@ def build_payload(scenarios: list[Scenario], phases: list[dict], label: str, not
         'reasons': diagnostics.REASONS,
         'down_weighted_below': diagnostics.DOWN_WEIGHTED_BELOW,
         'dof': list(knee_angles.DOF),
-        'truth': {
-            'dof': {k: rounded(v, 3) for k, v in knee_angles.decompose(truth.T_FT, side).items()},
-            'B_F': mat12_list(truth.B_F),
-            'B_T': mat12_list(truth.B_T),
-            'T_FT': mat12_list(truth.T_FT),
-        },
+        'truth': truth_payload(truth, side),
         'presets': presets_of(scenarios[0].runs),
-        'tattoos': {
-            'ids': [int(m) for m in diag['ids']],
-            'seg': [str(s) for s in diag['segment']],
-            'height_mm': rounded(height_mm, 0),
-        },
+        'tattoos': tattoos_payload(diag, knee0),
         'skin': {
             'nv': int(np.asarray(npz['skin_verts']).shape[1]),
             'faces': b64(npz['skin_faces'], np.uint32),

@@ -33,15 +33,6 @@ NOTES = [
 ]
 
 
-def phase_spans(motion):
-    spans = []
-    for k, (name, *_rest) in enumerate(scenario.PHASES):
-        idx = np.flatnonzero(motion.phase == k)
-        if len(idx):
-            spans.append((name, motion.t[idx[0]], motion.t[idx[-1]] + 1 / 30))
-    return spans
-
-
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--seed', type=int, default=0)
@@ -53,7 +44,7 @@ def main() -> None:
     # 'all': the demo's estimation run uses every true skin point, also the ones the camera cannot see
     result, out = run_trial(trial, folder, pipeline.RunConfig(clean_points='all'), run_name='oracle')
 
-    t, spans = sim.motion.t, phase_spans(sim.motion)
+    t, spans = sim.motion.t, scenario.phase_spans(sim.motion)
     med, mx = result.marker_err_mm
     est = result.estimates
     plots.plot_error_budget(

@@ -22,11 +22,21 @@ from calibrated_kabsch.core import knee_angles
 from calibrated_kabsch.core.estimate import T_from_df
 from calibrated_kabsch.core.segments import SEGMENTS
 from calibrated_kabsch.data import io, run_folder
-from calibrated_kabsch.data import trial as trial_io
-from calibrated_kabsch.data.skel import bone_indices
 from calibrated_kabsch.evaluation.diagnostics import key
 from knee_viz.viewers import page
-from knee_viz.viewers.payload import b64, bone_world_frames, bones_payload, dof_summary, mat12_list, rounded
+from knee_viz.viewers.payload import (
+    b64,
+    bone_world_frames,
+    bones_payload,
+    dof_summary,
+    flat12,
+    knee_reference,
+    mat12_list,
+    rounded,
+    tattoos_payload,
+    trial_and_diagnostics,
+    truth_payload,
+)
 
 TEMPLATE = 'multi_pose.html'
 
@@ -42,11 +52,6 @@ class EvaluationTrial:
     note: str
     runs: dict[str, Path] = field(default_factory=dict)
     phases: list = field(default_factory=list)
-
-
-def flat12(transforms: np.ndarray) -> str:
-    """(P, 4, 4) -> base64 float32 of the top three rows, 12 numbers per frame."""
-    return b64(transforms[:, :3, :].reshape(len(transforms), 12), np.float32)
 
 
 def first_pass_flexion_deg(estimates) -> np.ndarray:
@@ -82,9 +87,7 @@ def run_payload(run_dir: Path) -> dict:
 def trial_payload(evaluation: EvaluationTrial) -> dict:
     """Skin, true bones, tattoos, skin motion against the bone since the reference pose, and every run.
     The trial-level arrays come from the first run: every variant ran on the same trial and calibration."""
-    first = next(iter(evaluation.runs.values()))
-    trial = trial_io.load(run_folder.read(first).meta['trial_folder'])
-    diag = run_folder.read_diagnostics(first)
+    trial, diag = trial_and_diagnostics(next(iter(evaluation.runs.values())))
     npz = io.load_npz(trial.extras['npz'])
     truth = trial.truth
     world = bone_world_frames(npz, {'B_F': truth.B_F, 'B_T': truth.B_T}, trial.side)
@@ -94,12 +97,7 @@ def trial_payload(evaluation: EvaluationTrial) -> dict:
         'note': evaluation.note,
         'n': len(truth.T_FT),
         'phases': evaluation.phases,
-        'truth': {
-            'dof': {k: rounded(v, 3) for k, v in knee_angles.decompose(truth.T_FT, trial.side).items()},
-            'B_F': mat12_list(truth.B_F),
-            'B_T': mat12_list(truth.B_T),
-            'T_FT': mat12_list(truth.T_FT),
-        },
+        'truth': truth_payload(truth, trial.side),
         'bone_frames': {str(label): mat12_list(transforms) for label, transforms in world.items()},
         'skin': b64(npz['skin_verts'], np.float32),
         'Q': b64(diag['Q'], np.float32),
@@ -151,11 +149,9 @@ def build_payload(trials: list[EvaluationTrial], main_variants: list[str], label
         label: line under the title. notes: provenance lines for the footer.
     """
     first_run = next(iter(trials[0].runs.values()))
-    trial = trial_io.load(run_folder.read(first_run).meta['trial_folder'])
-    diag = run_folder.read_diagnostics(first_run)
+    trial, diag = trial_and_diagnostics(first_run)
     npz, side = io.load_npz(trial.extras['npz']), trial.side
-    _, tibia_index = bone_indices(side)
-    knee0 = np.asarray(npz['joints'], dtype=float)[0, tibia_index]
+    knee0 = knee_reference(npz, side)
     world = bone_world_frames(npz, {'B_F': trial.truth.B_F, 'B_T': trial.truth.B_T}, side)
     bones = [{key: value for key, value in bone.items() if key != 'frames'} for bone in bones_payload(npz, world, side)]
     return {
@@ -167,11 +163,7 @@ def build_payload(trials: list[EvaluationTrial], main_variants: list[str], label
         'variants': variants_of(trials[0].runs),
         'main': main_variants,
         'poses': poses_payload(first_run),
-        'tattoos': {
-            'ids': [int(m) for m in diag['ids']],
-            'seg': [str(s) for s in diag['segment']],
-            'height_mm': rounded((diag['P0'] - knee0)[:, 1] * 1000.0, 0),
-        },
+        'tattoos': tattoos_payload(diag, knee0),
         'skin': {'nv': int(np.asarray(npz['skin_verts']).shape[1]), 'faces': b64(npz['skin_faces'], np.uint32)},
         'bones': bones,
         'trials': [trial_payload(t) for t in trials],

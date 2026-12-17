@@ -55,3 +55,13 @@ def test_written_file_is_logged_not_printed(tmp_path, caplog, capsys):
         out = make_standin_npz('right', tmp_path / 'standin.npz')
     assert f'Wrote {out}' in caplog.text and 'STAND-IN, not SKEL' in caplog.text
     assert capsys.readouterr().out == ''
+
+
+def test_uncompressed_file_holds_the_same_arrays(tmp_path):
+    """compressed=False only changes the file format (faster for temporary files), not the data."""
+    table = motion_presets.random_motion(seed=0, n_frames=4)
+    packed = io.load_npz(make_standin_npz('right', tmp_path / 'a.npz', motion=table))
+    plain = io.load_npz(make_standin_npz('right', tmp_path / 'b.npz', motion=table, compressed=False))
+    assert set(packed) == set(plain)
+    for key in packed:
+        np.testing.assert_array_equal(packed[key], plain[key], err_msg=key)

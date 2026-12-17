@@ -169,6 +169,7 @@ def make_standin_npz(
     motion: pd.DataFrame | None = None,
     rigid_beyond_m: float | None = None,
     dtype: type = np.float32,
+    compressed: bool = True,
 ) -> Path:
     """Write the stand-in npz and return its path.
 
@@ -181,6 +182,7 @@ def make_standin_npz(
         rigid_beyond_m: optional distance from the knee (pose-0 height, metres) beyond which the skin
             weights are exactly 0 or 1 (module docstring).
         dtype: float type of the saved arrays.
+        compressed: zip-compress the file (False is faster to write and read, e.g. for a temporary file).
 
     Returns:
         The path written.
@@ -267,7 +269,7 @@ def make_standin_npz(
     extra = {}
     if motion is not None:
         extra = {'motion_table': motion_table_array(motion).astype(dtype), 'motion_columns': np.array(MOTION_COLUMNS)}
-    np.savez_compressed(
+    (np.savez_compressed if compressed else np.savez)(
         out,
         knee_deg=knee_deg.astype(dtype),
         poses=poses,

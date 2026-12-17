@@ -11,7 +11,7 @@ from calibrated_kabsch.core.rigid_transforms import inv_T
 from calibrated_kabsch.data.skel import bone_indices, farthest_points, true_bone_frames, true_T_FT
 from calibrated_kabsch.data.trial import Trial, Truth
 from calibrated_kabsch.sim import motion_presets
-from calibrated_kabsch.sim.skel6dof import GEOMETRY_KEYS, augment_to_6dof, transform_points
+from calibrated_kabsch.sim.skel6dof import GEOMETRY_KEYS, augment_to_6dof, save_npz, transform_points
 
 EXACT = 1e-6  # deg and mm: the exactness required of the truth
 IDENTICAL = 1e-9  # m: "unchanged"
@@ -182,3 +182,11 @@ def test_mismatched_export_is_rejected(standin_export):
     without_weights = {key: value for key, value in npz_in.items() if key != 'skin_w_tibia_chain'}
     with pytest.raises(ValueError, match='no skin_w_tibia_chain'):
         augment_to_6dof(without_weights, table, 'right')
+
+
+def test_save_npz_uncompressed_holds_the_same_arrays(tmp_path):
+    data = {'a': np.arange(6.0).reshape(2, 3), 'name': 'x', 'n': 3}
+    packed = np.load(save_npz(data, tmp_path / 'a.npz'))
+    plain = np.load(save_npz(data, tmp_path / 'b.npz', compressed=False))
+    for key in data:
+        np.testing.assert_array_equal(packed[key], plain[key])

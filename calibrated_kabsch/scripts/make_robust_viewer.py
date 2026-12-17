@@ -23,6 +23,7 @@ only). Synthetic test data, not evidence about real tissue.
 """
 
 import argparse
+import dataclasses
 from pathlib import Path
 
 import numpy as np
@@ -32,7 +33,7 @@ from calibrated_kabsch.core.estimate import EstimatorConfig
 from calibrated_kabsch.core.robust.presets import PRESETS
 from calibrated_kabsch.data import io
 from calibrated_kabsch.data import trial as trial_io
-from calibrated_kabsch.data.skel import dense_trial
+from calibrated_kabsch.data.skel import dense_trial, marker_vertex_indices, markers_from_vertices
 from calibrated_kabsch.data.trial import Trial
 from calibrated_kabsch.paths import REPO
 from calibrated_kabsch.sim.marker_corruption import add_camera_noise, add_gross_outliers
@@ -45,40 +46,16 @@ DEPTH_AXIS = 2  # SKEL world z (forward): assumed depth axis of a camera in fron
 EXAM_FPS = 10.0  # fps of the exam preset (sim/motion_presets.exam)
 
 
-def marker_vertex_indices(trial: Trial, skin_verts: np.ndarray) -> dict[int, int]:
-    """Skin vertex of each dense-trial tattoo, found by exact position match at frame 0."""
-    indices = {}
-    for marker_id, position in trial.markers[0].items():
-        distances = np.linalg.norm(skin_verts[0] - position, axis=1)
-        indices[marker_id] = int(np.argmin(distances))
-        if distances[indices[marker_id]] > 1e-12:
-            raise ValueError(f'tattoo {marker_id} is not on a skin vertex; the dense trial changed')
-    return indices
-
-
-def markers_from_vertices(skin_verts: np.ndarray, vertex_of: dict[int, int]) -> dict:
-    """{frame: {id: (3,)}} from a (P, V, 3) skin vertex array."""
-    return {
-        frame: {marker_id: skin_verts[frame, vertex] for marker_id, vertex in vertex_of.items()}
-        for frame in range(len(skin_verts))
-    }
-
-
 def with_markers(trial: Trial, name: str, markers: dict, note: str, corrupted: set) -> Trial:
     """Copy of the trial with other marker positions, another name, one more note, and the (frame, id) pairs
     corrupted on purpose in its extras."""
-    return Trial(
+    corrupted_pairs = sorted([int(frame), int(marker_id)] for frame, marker_id in corrupted)
+    return dataclasses.replace(
+        trial,
         name=name,
         markers=markers,
-        segment_map=trial.segment_map,
-        side=trial.side,
-        fps=trial.fps,
-        source=trial.source,
         notes=trial.notes + [note],
-        calib_frames=trial.calib_frames,
-        truth=trial.truth,
-        times=trial.times,
-        extras={**trial.extras, 'corrupted': sorted([int(frame), int(marker_id)] for frame, marker_id in corrupted)},
+        extras={**trial.extras, 'corrupted': corrupted_pairs},
     )
 
 

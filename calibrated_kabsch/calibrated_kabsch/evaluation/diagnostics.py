@@ -48,7 +48,7 @@ from calibrated_kabsch.core.calibration import Calibration
 from calibrated_kabsch.core.calibration.multi_pose import MultiPoseCalibration
 from calibrated_kabsch.core.estimate import PoseResult
 from calibrated_kabsch.core.rigid_transforms import inv_T, rot_error_deg
-from calibrated_kabsch.core.robust.steps.distance_pregate import median_distance_changes_mm
+from calibrated_kabsch.core.robust.steps.distance_pregate import pairwise_distances_m
 from calibrated_kabsch.core.segments import SEGMENTS
 from calibrated_kabsch.data.trial import Trial
 
@@ -169,15 +169,23 @@ def knee_pose_errors(T_true: np.ndarray, T_est: np.ndarray) -> tuple[np.ndarray,
 
 def pregate_changes_mm(P0: np.ndarray, Q: np.ndarray, segments: list[str], seen: np.ndarray) -> np.ndarray:
     """(P, K) median distance change of each seen tattoo to the other seen tattoos of its segment (the distance
-    pre-gate's measure); NaN where unseen or fewer than two of the segment are seen."""
+    pre-gate's measure, core median_distance_changes_mm, for all frames with the same seen tattoos at once);
+    NaN where unseen or fewer than two of the segment are seen."""
     out = np.full(seen.shape, np.nan)
     segment_of_tattoo = np.array(segments)
     for seg in SEGMENTS:
         columns = np.flatnonzero(segment_of_tattoo == seg)
-        for p in range(len(Q)):
-            seen_columns = columns[seen[p, columns]]
-            if len(seen_columns) >= 2:
-                out[p, seen_columns] = median_distance_changes_mm(P0[seen_columns], Q[p, seen_columns])
+        patterns, group = np.unique(seen[:, columns], axis=0, return_inverse=True)
+        for g, pattern in enumerate(patterns):
+            seen_columns, frames = columns[pattern], np.flatnonzero(group.ravel() == g)
+            n = len(seen_columns)
+            if n < 2:
+                continue
+            current = Q[np.ix_(frames, seen_columns)]  # (F, n, 3)
+            distances_m = np.linalg.norm(current[:, :, None, :] - current[:, None, :, :], axis=3)  # (F, n, n)
+            changes_mm = np.abs(distances_m - pairwise_distances_m(P0[seen_columns])) * 1000.0
+            others = changes_mm[:, ~np.eye(n, dtype=bool)].reshape(len(frames), n, n - 1)  # leave out i to i
+            out[np.ix_(frames, seen_columns)] = np.median(others, axis=2)
     return out
 
 

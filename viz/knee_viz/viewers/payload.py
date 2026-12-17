@@ -8,13 +8,18 @@ y up), which three.js also uses.
 from __future__ import annotations
 
 import base64
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 from calibrated_kabsch.core import knee_angles
 from calibrated_kabsch.core.rigid_transforms import apply_T, inv_T
+from calibrated_kabsch.data import run_folder
+from calibrated_kabsch.data import trial as trial_io
 from calibrated_kabsch.data.skel import bone_indices
+from calibrated_kabsch.data.trial import Trial, Truth
+from calibrated_kabsch.evaluation import metrics
 
 BONE_NAMES = {
     1: 'femur',
@@ -40,7 +45,9 @@ def rounded(values, digits: int):
     values = np.round(np.asarray(values, dtype=float), digits)
     if values.ndim == 0:
         return None if not np.isfinite(values) else float(values)
-    return [rounded(v, digits) for v in values]
+    out = values.astype(object)  # Python floats
+    out[~np.isfinite(values)] = None
+    return out.tolist()
 
 
 def mat12(T: np.ndarray) -> list | None:
@@ -50,17 +57,48 @@ def mat12(T: np.ndarray) -> list | None:
 
 def mat12_list(transforms: np.ndarray) -> list:
     """(P, 4, 4) -> list of 12 numbers per frame (top three rows), rounded, NaN entries as None."""
-    return [rounded(T[:3, :].ravel(), 6) for T in transforms]
+    return rounded(np.asarray(transforms)[:, :3, :].reshape(len(transforms), 12), 6)
+
+
+def flat12(transforms: np.ndarray) -> str:
+    """(P, 4, 4) -> base64 float32 of the top three rows, 12 numbers per frame."""
+    return b64(transforms[:, :3, :].reshape(len(transforms), 12), np.float32)
 
 
 def dof_summary(errors: pd.DataFrame, statistics: tuple[str, ...] = ('median', 'p95', 'max')) -> dict:
-    """|error| statistics of each DOF: median, 95th percentile and maximum, as plain floats."""
-    out = {}
-    for dof in knee_angles.DOF:
-        absolute = errors[dof].abs()
-        values = {'median': absolute.median(), 'p95': absolute.quantile(0.95), 'max': absolute.max()}
-        out[dof] = {name: float(values[name]) for name in statistics}
-    return out
+    """|error| statistics of each DOF (metrics.summary: median, p95, max), as plain floats."""
+    table = metrics.summary(errors[list(knee_angles.DOF)])
+    return {dof: {name: float(table.loc[dof, name]) for name in statistics} for dof in knee_angles.DOF}
+
+
+def trial_and_diagnostics(run_dir: Path) -> tuple[Trial, dict]:
+    """The trial a run folder ran on (the trial folder named in run.json) and the run's diagnostics."""
+    return trial_io.load(run_folder.read(run_dir).meta['trial_folder']), run_folder.read_diagnostics(run_dir)
+
+
+def knee_reference(npz: dict, side: str) -> np.ndarray:
+    """(3,) the tibia joint at pose 0, SKEL world metres: where the pages centre the knee."""
+    _, tibia_index = bone_indices(side)
+    return np.asarray(npz['joints'], dtype=float)[0, tibia_index]
+
+
+def truth_payload(truth: Truth, side: str) -> dict:
+    """The true knee DOF per frame and the true femur, tibia and knee transforms."""
+    return {
+        'dof': {k: rounded(v, 3) for k, v in knee_angles.decompose(truth.T_FT, side).items()},
+        'B_F': mat12_list(truth.B_F),
+        'B_T': mat12_list(truth.B_T),
+        'T_FT': mat12_list(truth.T_FT),
+    }
+
+
+def tattoos_payload(diag: dict, knee0: np.ndarray) -> dict:
+    """Tattoo ids, segments and height above the knee (mm; SKEL world y is up, leg straight at calibration)."""
+    return {
+        'ids': [int(m) for m in diag['ids']],
+        'seg': [str(s) for s in diag['segment']],
+        'height_mm': rounded((diag['P0'] - knee0)[:, 1] * 1000.0, 0),
+    }
 
 
 def local_points(W: np.ndarray, P: np.ndarray) -> np.ndarray:

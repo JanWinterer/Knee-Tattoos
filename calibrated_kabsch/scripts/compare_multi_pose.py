@@ -39,7 +39,6 @@ import matplotlib
 
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
 from calibrated_kabsch import pipeline  # noqa: E402
@@ -47,9 +46,9 @@ from calibrated_kabsch.core import knee_angles  # noqa: E402
 from calibrated_kabsch.core.calibration.multi_pose import MultiPoseCalibration  # noqa: E402
 from calibrated_kabsch.core.calibration.multi_pose.config import AUTO, MODES  # noqa: E402
 from calibrated_kabsch.core.estimate import EstimatorConfig  # noqa: E402
-from calibrated_kabsch.core.rigid_transforms import inv_T, rot_error_deg  # noqa: E402
 from calibrated_kabsch.core.robust.presets import PRESETS as ROBUST_PRESETS  # noqa: E402
 from calibrated_kabsch.data.trial import Trial  # noqa: E402
+from calibrated_kabsch.evaluation import diagnostics, metrics  # noqa: E402
 from calibrated_kabsch.paths import REPO  # noqa: E402
 from calibrated_kabsch.sim.multi_pose_study import (  # noqa: E402
     BANDWIDTHS,
@@ -80,18 +79,19 @@ FIGURE_COLOURS = dict(zip(FIGURE_VARIANTS, [TEXT, '#257de0', '#f47230', '#00b894
 def calibration_summary(calib: MultiPoseCalibration) -> dict:
     """Poses, the spread of their reference frames around the average, and the leave-one-pose-out scores."""
     poses = calib.poses
-    spread = {}
-    for seg in ('FEMUR', 'TIBIA'):
-        average = poses.average_reference_frame(seg)
-        relative = inv_T(average) @ poses.reference_frames[seg]  # (K, 4, 4) B0_k in the average's frame
-        spread[seg] = [
-            {
-                'pose': label,
-                'rotation_deg': rot_error_deg(np.eye(3), rel[:3, :3]),
-                'translation_mm': float(np.linalg.norm(rel[:3, 3]) * 1000),
-            }
-            for label, rel in zip(poses.labels, relative, strict=True)
+    measures = diagnostics.pose_spread(calib)  # each pose's B0 against the average B0
+    spread = {
+        seg: [
+            {'pose': label, 'rotation_deg': float(rotation), 'translation_mm': float(translation)}
+            for label, rotation, translation in zip(
+                poses.labels,
+                measures[diagnostics.key('pose_spread_rotation_deg', seg)],
+                measures[diagnostics.key('pose_spread_translation_mm', seg)],
+                strict=True,
+            )
         ]
+        for seg in ('FEMUR', 'TIBIA')
+    }
     return {
         'poses': list(poses.labels),
         'flexion_deg': [float(v) for v in poses.flexion_deg],
@@ -112,11 +112,10 @@ def summary_table(results: dict[str, pipeline.RunResult]) -> pd.DataFrame:
             'frames_ok': int((result.estimates['status'] == 'OK').sum()),
             'frames': len(result.estimates),
         }
-        absolute_errors = result.errors['total'][list(knee_angles.DOF)].abs()
+        statistics = metrics.summary(result.errors['total'][list(knee_angles.DOF)])
         for dof in knee_angles.DOF:
-            row[f'{dof}_median'] = absolute_errors[dof].median()
-            row[f'{dof}_p95'] = absolute_errors[dof].quantile(0.95)
-            row[f'{dof}_max'] = absolute_errors[dof].max()
+            for name in ('median', 'p95', 'max'):
+                row[f'{dof}_{name}'] = statistics.loc[dof, name]
         rows.append(row)
     return pd.DataFrame(rows)
 

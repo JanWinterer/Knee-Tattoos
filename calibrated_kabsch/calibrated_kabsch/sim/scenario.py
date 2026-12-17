@@ -63,6 +63,16 @@ class Motion:
     calib_frames: np.ndarray  # frames of the still calibration window
 
 
+def phase_spans(motion: Motion) -> list[tuple[str, float, float]]:
+    """(name, start s, end s) of each phase in the motion; the end adds 1/30 s, one frame at the default fps."""
+    spans = []
+    for k, (name, *_rest) in enumerate(PHASES):
+        idx = np.flatnonzero(motion.phase == k)
+        if len(idx):
+            spans.append((name, motion.t[idx[0]], motion.t[idx[-1]] + 1 / 30))
+    return spans
+
+
 def surgical_motion(fps: float = 30.0) -> Motion:
     """Knee motion through the phases above, with toy flexion couplings (screw-home, rollback)."""
     flex, phase, stress = [], [], {'ie': [], 'varus': []}

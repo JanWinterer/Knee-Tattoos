@@ -55,10 +55,10 @@ RUNS = {
 def _six_dof_npz(name: str, folder: Path) -> Path:
     """Stand-in export posed with the motion, made 6-DOF, with the default STA field (seed from the config)."""
     table = MOTIONS[name]()
-    export = make_standin_npz(SIDE, folder / f'skel_export_{name}_standin_{SIDE}.npz', motion=table)
+    export = make_standin_npz(SIDE, folder / f'skel_export_{name}_standin_{SIDE}.npz', motion=table, compressed=False)
     data = augment_to_6dof(io.load_npz(export), table, SIDE)
     data = sta_field.apply_sta(data, table, sta_field.load_config(STA_CONFIG), SIDE)
-    return save_npz(data, folder / f'skel6dof_{name}_standin_{SIDE}_seed0.npz')
+    return save_npz(data, folder / f'skel6dof_{name}_standin_{SIDE}_seed0.npz', compressed=False)
 
 
 def build_trials() -> dict:

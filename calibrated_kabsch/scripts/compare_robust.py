@@ -23,6 +23,7 @@ are not evidence about real tissue.
 """
 
 import argparse
+import dataclasses
 import json
 import textwrap
 from pathlib import Path
@@ -40,6 +41,7 @@ from calibrated_kabsch.core.robust.presets import PRESETS  # noqa: E402
 from calibrated_kabsch.data import io  # noqa: E402
 from calibrated_kabsch.data.skel import dense_trial  # noqa: E402
 from calibrated_kabsch.data.trial import Trial  # noqa: E402
+from calibrated_kabsch.evaluation import metrics  # noqa: E402
 from calibrated_kabsch.paths import REPO  # noqa: E402
 from calibrated_kabsch.sim import sta_field  # noqa: E402
 from calibrated_kabsch.sim.marker_corruption import add_camera_noise, add_gross_outliers  # noqa: E402
@@ -83,19 +85,7 @@ def make_6dof_npz(folder: Path, sta_on: bool) -> Path:
 
 def with_markers(trial: Trial, name: str, markers: dict, note: str) -> Trial:
     """Copy of the trial with other marker positions, another name and one more note on every label."""
-    return Trial(
-        name=name,
-        markers=markers,
-        segment_map=trial.segment_map,
-        side=trial.side,
-        fps=trial.fps,
-        source=trial.source,
-        notes=trial.notes + [note],
-        calib_frames=trial.calib_frames,
-        truth=trial.truth,
-        times=trial.times,
-        extras=dict(trial.extras),
-    )
+    return dataclasses.replace(trial, name=name, markers=markers, notes=trial.notes + [note], extras=dict(trial.extras))
 
 
 def build_trials(args: argparse.Namespace) -> tuple[dict[str, Trial], dict]:
@@ -160,11 +150,10 @@ def summary_table(results: dict[str, pipeline.RunResult]) -> pd.DataFrame:
             'rejected_femur': int(estimates['n_rejected_femur'].sum()),
             'rejected_tibia': int(estimates['n_rejected_tibia'].sum()),
         }
-        absolute_errors = result.errors['total'][list(knee_angles.DOF)].abs()
+        statistics = metrics.summary(result.errors['total'][list(knee_angles.DOF)])
         for dof in knee_angles.DOF:
-            row[f'{dof}_median'] = absolute_errors[dof].median()
-            row[f'{dof}_p95'] = absolute_errors[dof].quantile(0.95)
-            row[f'{dof}_max'] = absolute_errors[dof].max()
+            for name in ('median', 'p95', 'max'):
+                row[f'{dof}_{name}'] = statistics.loc[dof, name]
         rows.append(row)
     return pd.DataFrame(rows)
 

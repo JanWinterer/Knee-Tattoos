@@ -330,17 +330,18 @@ def augment_to_6dof(npz: dict, table: pd.DataFrame, side: str) -> dict:
     return out
 
 
-def save_npz(data: dict, path: str | Path) -> Path:
+def save_npz(data: dict, path: str | Path, compressed: bool = True) -> Path:
     """Write a 6-DOF npz. Plain Python values (strings, numbers) are stored as 0-d arrays, as SKEL does.
 
     Args:
         data: key -> array, string or number.
         path: output file; its folder is created if needed.
+        compressed: zip-compress the file (False is faster to write and read, e.g. for a temporary file).
 
     Returns:
         The path written.
     """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(path, **{key: np.asarray(value) for key, value in data.items()})
+    (np.savez_compressed if compressed else np.savez)(path, **{key: np.asarray(value) for key, value in data.items()})
     return path

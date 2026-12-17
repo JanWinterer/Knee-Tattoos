@@ -138,3 +138,23 @@ def dense_trial(
         truth=truth,
         extras={'kind': 'dense', 'npz': str(Path(npz_path).resolve()), 'n_per_segment': n_per_segment, 'seed': seed},
     )
+
+
+def marker_vertex_indices(trial: Trial, skin_verts: np.ndarray) -> dict[int, int]:
+    """Skin vertex of each dense-trial tattoo (dense_trial), found by exact position match at frame 0.
+    skin_verts: (P, V, 3). Raises ValueError if a tattoo is not on a vertex."""
+    indices = {}
+    for marker_id, position in trial.markers[0].items():
+        distances = np.linalg.norm(skin_verts[0] - position, axis=1)
+        indices[marker_id] = int(np.argmin(distances))
+        if distances[indices[marker_id]] > 1e-12:
+            raise ValueError(f'tattoo {marker_id} is not on a skin vertex; the dense trial changed')
+    return indices
+
+
+def markers_from_vertices(skin_verts: np.ndarray, vertex_of: dict[int, int]) -> dict:
+    """{frame: {id: (3,)}} from a (P, V, 3) skin vertex array, e.g. the skin without STA."""
+    return {
+        frame: {marker_id: skin_verts[frame, vertex] for marker_id, vertex in vertex_of.items()}
+        for frame in range(len(skin_verts))
+    }
