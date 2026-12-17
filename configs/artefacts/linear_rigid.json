@@ -1,0 +1,15 @@
+{
+  "family": "linear_rigid",
+  "kind": "skin",
+  "label": "ASSUMED amplitudes, not measured",
+  "params": {
+    "rotation_deg_per_rad": 2.0,
+    "translation_mm_per_rad": 5.0,
+    "tissue_link": false
+  },
+  "notes": {
+    "rotation_deg_per_rad": "ASSUMED: as configs/sta_default.json (rigid_rotation_deg_per_rad)",
+    "translation_mm_per_rad": "ASSUMED: as configs/sta_default.json (rigid_translation_mm_per_rad)",
+    "tissue_link": "ASSUMED switch, default off: scale the amplitude by the body tissue thickness over the average SKEL male (ablation only; outputs then say ASSUMED tissue link)"
+  }
+}

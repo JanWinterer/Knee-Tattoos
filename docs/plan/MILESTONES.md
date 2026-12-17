@@ -93,6 +93,13 @@ User decisions (2026-12-17), for M5 to M7:
 Steps: `ck/sim/artefacts/` with a registry. Wrap the existing STA components as `linear_rigid` and `press`. Add `nonlinear_flexion`, `hip_driven`, `hysteresis` (history dependent), `nonuniform`, `dropout`, `depth_noise_d456`, `frame_error_d0`, `hold_touch_noise`. One JSON config per family in `configs/artefacts/`. Every value labelled ASSUMED.
 Acceptance: per family tests: zero at pose 0 (where defined), deterministic per seed, independent streams, bones untouched.
 
+Design rules (user, 2026-12-17):
+1. Families differ in functional form, not only in amplitude: `nonlinear_flexion` (a saturating curve of flexion), `hip_driven` (slide driven by the hip angle change), `hysteresis` (depends on motion direction and history, invisible to static holds), plus the other families above. Per-body curve parameters come from the body's tissue stream. Every amplitude stays labelled ASSUMED.
+2. Amplitude linked to tissue thickness: a config switch, default off. When on, every output carries the label "ASSUMED tissue link". It exists only for an ablation run.
+3. `depth_noise_d456`: noise along the camera ray, its standard deviation growing with depth squared, anchored at about 1 mm per pixel at 0.65 m, from the camera pose of the tattoo layout.
+4. Tissue-seed test: a body's holds and motion shards see the same tissue (the same sliding coefficients), while the recording noise differs per shard.
+Also in M6 (user): the body id in the skel viewer caption, and `python -m knee_viz artefacts <config>`: one PNG per family, the slide magnitude per segment against flexion (and the hip angle where relevant) for 3 bodies, with the synthetic and ASSUMED labels on every figure.
+
 Tissue seed rule (user decision, 2026-12-17): artefact coefficients, the skin sliding behaviour of a body, are drawn from the body's seed (`Body.seed`, its `tissue` stream, `sim/population.body_rng`), so the holds and the motions of one body share the same tissue. Per-shard seeds draw only recording noise (camera noise, dropout). Extra acceptance test: two shards of one body with different shard seeds get the same artefact coefficients and different recording noise, and two bodies with the same shard seed get different coefficients.
 
 ### M7 Generate command

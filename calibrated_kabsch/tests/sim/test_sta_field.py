@@ -120,3 +120,60 @@ def test_config_json_round_trip_and_unknown_keys(tmp_path):
     assert sta_field.config_from_dict(json.loads(sta_field.config_to_json(config))) == config
     with pytest.raises(ValueError, match='Unknown STA settings'):
         sta_field.config_from_dict({'bump_height': 1.0})
+
+
+def pre_m6_rigid_component(npz, table, config, side):
+    """sta_field.rigid_component as it was before M6 split it up (git show 2bcee16), kept as the reference."""
+    from scipy.spatial.transform import Rotation
+
+    from calibrated_kabsch.sim.skel6dof import transform_points
+
+    rng = sta_field.component_generators(config.seed)['rigid']
+    coefficients = {}
+    for segment in sta_field.SEGMENTS:
+        rotation_per_driver = rng.normal(size=(3, 4)) * np.radians(config.rigid_rotation_deg_per_rad)
+        translation_per_driver = rng.normal(size=(3, 4)) * config.rigid_translation_mm_per_rad / 1000.0
+        coefficients[segment] = (rotation_per_driver, translation_per_driver)
+    drivers_rad = sta_field.joint_drivers_rad(table)
+    slides = {
+        segment: (Rotation.from_rotvec(drivers_rad @ rotation.T).as_matrix(), drivers_rad @ translation.T)
+        for segment, (rotation, translation) in coefficients.items()
+    }
+    skin_verts = np.asarray(npz['skin_verts_no_sta'], dtype=float)
+    weights = sta_field.segment_skin_weights(npz, config, side)
+    frames = sta_field.anatomical_bone_frames(npz, side)
+    displacement = np.zeros_like(skin_verts)
+    for segment in sta_field.SEGMENTS:
+        slide_rotations, slide_translations = slides[segment]
+        T_world_bone = frames[segment]
+        skin_in_bone = transform_points(inv_T(T_world_bone), skin_verts)
+        shift_in_bone = (
+            np.einsum('pij,pnj->pni', slide_rotations - np.eye(3)[None], skin_in_bone) + slide_translations[:, None, :]
+        )
+        shift_in_world = np.einsum('pij,pnj->pni', T_world_bone[:, :3, :3], shift_in_bone)
+        displacement += weights[segment][None, :, None] * shift_in_world
+    return displacement
+
+
+@pytest.mark.parametrize('side', ['right', 'left'])
+@pytest.mark.parametrize('seed', [0, 3])
+def test_rigid_component_is_the_pre_m6_code_bit_for_bit(standin_export, side, seed):
+    """M6 split the rigid slide into draw_rigid_coefficients, linear_slides and slide_displacement (shared with
+    sim/artefacts/); the output must not change by one bit, nor that of apply_sta."""
+    table = motion_presets.exam(fps=2.0)
+    npz = augment_to_6dof(standin_export(table, side), table, side)
+    config = dataclasses.replace(sta_field.load_config(sta_field_config_path()), seed=seed)
+    reference = pre_m6_rigid_component(npz, table, config, side)
+    np.testing.assert_array_equal(sta_field.rigid_component(npz, table, config, side), reference)
+    expected = np.zeros_like(reference)  # sta_displacement adds the components in this order
+    expected += reference
+    expected += sta_field.bump_component(npz, table, config)
+    expected += sta_field.hysteresis_component(npz, table, config, side)
+    expected += sta_field.press_component(npz, table, config, side)
+    np.testing.assert_array_equal(apply_sta(npz, table, config, side)['sta_displacement'], expected)
+
+
+def sta_field_config_path():
+    from calibrated_kabsch import paths
+
+    return paths.REPO / 'configs' / 'sta_default.json'

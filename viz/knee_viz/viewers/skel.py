@@ -242,6 +242,8 @@ def build_payload(run_dir: str | Path) -> dict:
     gender = gender_of(trial.extras['npz'])
     motion = str(npz['motion_name']) if is_skel6dof(trial.extras['npz']) else None
     source = 'stand-in mesh (not SKEL)' if gender == 'standin' else f'SKEL {gender}'
+    if 'body_id' in npz:  # a named body of a population (M5); the average body has none
+        source += f' body {npz["body_id"]}'
     T_W_C = np.asarray(scene['T_world_cam'], dtype=float)
     _, ti = bone_indices(side)
     W = bone_world_frames(npz, scene, side)

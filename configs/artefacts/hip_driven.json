@@ -1,0 +1,17 @@
+{
+  "family": "hip_driven",
+  "kind": "skin",
+  "label": "ASSUMED amplitudes, not measured",
+  "params": {
+    "rotation_deg_per_rad": 3.0,
+    "translation_mm_per_rad": 10.0,
+    "tibia_share": 0.25,
+    "tissue_link": false
+  },
+  "notes": {
+    "rotation_deg_per_rad": "ASSUMED: thigh skin rotation per rad of hip angle change",
+    "translation_mm_per_rad": "ASSUMED: thigh skin translation per rad of hip angle change",
+    "tibia_share": "ASSUMED: the shank slides much less with the hip than the thigh",
+    "tissue_link": "ASSUMED switch, default off: scale the amplitude by the body tissue thickness over the average SKEL male (ablation only; outputs then say ASSUMED tissue link)"
+  }
+}

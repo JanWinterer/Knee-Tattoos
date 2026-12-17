@@ -162,7 +162,7 @@ calibrated_kabsch/
                            folders, dataset shards: dataset.py)
     sim/                   synthetic data with known truth (incl. the 6-DOF generator: motion_table,
                            motion_presets, skel6dof, sta_field; body populations: population,
-                           anthropometrics)
+                           anthropometrics; artefacts/: the artefact families, one file each)
     evaluation/            errors against the truth; diagnostics.py: per-tattoo diagnostics of a run (the
                            viewers' decomposition, saved as diagnostics.npz)
     pipeline.py            one run: calibrate, estimate, score, write the run folder
@@ -184,7 +184,7 @@ together: `data/trial.py`, then `pipeline.py`.
 | sim | core, data |
 | evaluation | core, data |
 | pipeline | core, data, evaluation |
-| cli | core, data, evaluation, pipeline |
+| cli | core, data, evaluation, pipeline, sim (the artefacts command; M7 generate) |
 | knee_viz (`viz/`, separate package) | core, data, evaluation, paths |
 
 Nothing in `calibrated_kabsch` imports `knee_viz`: the figures and the 3D viewers (`viz/knee_viz/viewers/`)
@@ -222,10 +222,32 @@ including that every shard of a body carries the same body record.
 
 Bodies come from `sim/population.py`: `sample_bodies(n, 'standin' | 'skel', seed)` gives each body its own
 seed, which draws its shape (stand-in lengths and radii in ASSUMED ranges, or SKEL betas: standard normal
-clipped at ±2.5, genders alternating) and, from M6 on, its tissue. `sim/anthropometrics.py` measures the
+clipped at ±2.5, genders alternating) and its tissue (the artefact coefficients, below). `sim/anthropometrics.py` measures the
 eight anthropometrics of `dataset.ANTHROPOMETRICS` on the rest pose of an export: height, thigh and shank
 length, thigh and calf girth, knee width, and the tissue thickness under the tattoo patches. A stand-in body
 is measured at once; a SKEL body after its export (`population.measured`).
+
+Artefact families (`sim/artefacts/`, M6; MASTER_PLAN section 6), every amplitude ASSUMED, one JSON config
+each in `configs/artefacts/` whose every note says ASSUMED:
+
+| Kind | Families | Seed |
+|---|---|---|
+| skin: displacement of the skin vertices, bones untouched, exactly 0 at pose 0 | `linear_rigid` (the sta_field rigid slide, bit for bit), `nonlinear_flexion` (saturating in flexion), `hip_driven` (hip angles only), `hysteresis` (viscoelastic lag: direction and history, dies away in holds), `nonuniform` (smooth non-rigid field), `press` (the sta_field dent) | the body seed's tissue stream |
+| markers: recording noise on tattoo centres | `dropout` (bursts), `depth_noise_d456` (along the camera ray, sd 1 mm at 0.65 m times (depth / 0.65 m)²) | the shard seed |
+| holds: error of the measured hold bone frames | `frame_error_d0` (one rotation per segment), `hold_touch_noise` (frames refitted from noisy divot touches) | the shard seed |
+
+So every shard of a body (its holds shard included) sees the same tissue, and each shard its own noise
+(`registry.make_artefact`). Each family draws from its own child stream, so switching one on or off
+changes no other. A skin family's `tissue_link` (default off, for an ablation only) scales its amplitude by
+the body's tissue thickness over the average SKEL male's, and its label then says "ASSUMED tissue link".
+
+```
+.venv/bin/python -m knee_viz artefacts configs/artefacts      # one PNG per family, 3 stand-in bodies
+.venv/bin/python -m calibrated_kabsch artefacts configs/artefacts   # only the figure data (curves.csv)
+```
+
+Both write to `output/calibrated_kabsch/artefacts/`. The knee_viz command runs the calibrated_kabsch one
+in its own process and draws the saved files.
 
 When a trial has the true tattoo positions, the error is split in two by running the estimator on
 those too:

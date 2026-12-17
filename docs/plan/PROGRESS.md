@@ -15,7 +15,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M3b SKEL visuals without Blender | DONE | see `git log --grep '^M3b'` | 2026-12-17 |
 | M4 Dataset shards | DONE | see `git log --grep '^M4'` | 2026-12-17 |
 | M5 Body population | DONE | see `git log --grep '^M5'` | 2026-12-17 |
-| M6 Artefact families | TODO | | |
+| M6 Artefact families | DONE | see `git log --grep '^M6'` | 2026-12-17 |
 | M7 Generate command | TODO | | |
 | M8 SE(3) and targets | TODO | | |
 | M9 Features and basis | TODO | | |
@@ -44,6 +44,155 @@ Recorded on the Mac (Python 3.12.16, `.venv/bin/python --version`) at `a32a3b8`,
 Newest entry on top. Per milestone: plan, what changed (files), commands run with results, open issues, next step.
 
 Phase tags: `phase-0-done` on `8b89a8d` (M1). `phase-1-done` on the commit that adds the Phase 1 review entry below (the last commit, as the user asked).
+
+### M6 Artefact families (2026-12-17)
+
+Plan:
+1. Record the M5 CI result (done, in the M5 entry below) and the user's design rules for M6 in `MILESTONES.md`.
+2. `ck/sim/artefacts/`: one file per family and one registry dict. There are three kinds:
+   - skin (tissue): a displacement of the skin vertices, with coefficients from the body's `tissue` stream;
+   - markers (recording): dropout and D456 depth noise on the tattoo centres, from the shard seed;
+   - holds (recording): frame error D0 and touch noise on the measured hold bone poses, from the shard seed.
+   Each family gets its own child stream, so one family's draws never depend on another family.
+3. Families:
+   - `linear_rigid` and `press` wrap `sta_field`, bit for bit, with a shared slide helper; `sta_field`'s own output stays unchanged.
+   - New: `nonlinear_flexion` (tanh saturation), `hip_driven` (hip only), `hysteresis` (viscoelastic lag of flexion: depends on direction and history, decays when still), `nonuniform` (smooth non-rigid field), `dropout` (bursts), `depth_noise_d456` (along the camera ray, sd proportional to depth squared, 1 mm at 0.65 m, from the layout camera), `frame_error_d0`, `hold_touch_noise`.
+   - The tissue link is a switch per skin family, default off. When on, the label gets "ASSUMED tissue link".
+   - One JSON config per family in `configs/artefacts/`, every value ASSUMED.
+4. `python -m calibrated_kabsch artefacts <config>` writes per-family curves for 3 stand-in bodies. `python -m knee_viz artefacts <config>` runs it and draws one PNG per family with the synthetic and ASSUMED labels; knee_viz still imports no `sim`. The skel viewer caption names the body (`body_id`, saved by the export).
+5. Tests per family (zero at pose 0 where defined, deterministic per seed, independent streams, bones untouched), the tissue-seed test, the figure command. Then `make check`, `make regression` and the goldens.
+
+Plan vs code:
+- As planned. The figure data covers every family, not only the skin ones. Recording families show their own quantity per segment: dropout against time, depth noise against flexion and depth, the hold families per calibration hold.
+- `hysteresis` got shorter time constants than first planned: 0.03 to 0.10 s instead of 0.05 to 0.20 s. With 0.05 to 0.20 s the slide still had 2.6 % of its peak in the second half of a calibration hold (smoke script below), so the holds would have seen it.
+
+What changed:
+- `calibrated_kabsch/sim/artefacts/` (new):
+  - `base.py`: kinds, seeds (`family_rng`), the tissue link (`tissue_scale`, `TISSUE_LINK_LABEL`), `SkinMotion`, `MarkerContext`, and the markers dict/array helpers.
+  - `registry.py`: `FAMILIES` (one dict), `load_family_config` (refuses a label or a parameter note without ASSUMED, and unknown parameters), `make_artefact` (the seed rule: a skin family keeps the body seed, a recording family the shard seed), `apply_skin`, `apply_markers`, `apply_holds`.
+  - One file per family:
+    - Skin: `linear_rigid`, `nonlinear_flexion`, `hip_driven`, `hysteresis`, `nonuniform`, `press`.
+    - Markers: `dropout`, `depth_noise_d456`.
+    - Holds: `frame_error_d0`, `hold_touch_noise`.
+  - `curves.py`: the figure data (`write_curves`). 3 stand-in bodies (`sample_bodies(3, 'standin', 0)`), right leg, a figure motion: knee 0-90-0 deg with the hip still, a 1 s hand press, then hip flexion 0-45-0 deg with the knee straight. The holds come from `calibration_holds`.
+- Functional forms (user rule 1). Per-body parameters come from the tissue stream:
+  - `nonlinear_flexion`: c s tanh(theta / s). The saturation angle s is per body and segment, uniform in 20 to 60 deg.
+  - `hip_driven`: linear in the three hip angle changes only. The shank gets 0.25 of the thigh.
+  - `hysteresis`: a first-order viscoelastic lag of the flexion, integrated exactly between frames. The slide is c times lag / (v_ref tau): c at 30 deg/s steady flexion, opposite while extending, dying away with tau when still. tau is per body and segment, uniform in 0.03 to 0.10 s.
+  - `nonuniform`: a random Fourier-feature field (Gaussian kernel, length 50 mm) over the pose-0 skin in the bone frame, times the flexion change.
+  - `linear_rigid` and `press` are the `sta_field` components bit for bit.
+- Tissue link (user rule 2): `tissue_link` on every skin family, default false. When on, the amplitude scales by the body's tissue thickness over the average SKEL male's (0.054 / 0.025 m, M5 table). `Artefact.label`, `apply_skin`'s record and the figures then say "ASSUMED tissue link".
+- `depth_noise_d456` (user rule 3): normal noise along the unit ray from the camera centre, sd = 1 mm times (z / 0.65 m)^2, z the depth on the optical axis. The camera pose is `MarkerContext.T_markers_cam`: identity for camera-frame trials, `layout_camera` for world-frame ones.
+- `dropout`: a two-state Markov chain per tattoo. The rate is 0.02 (`scenario.NOISE`) and the mean burst 5 frames. `keep_frames` is never touched. A rate whose bursts would need p(seen -> missing) > 1 is refused.
+- `frame_error_d0`: one rotation per segment and shard, B @ E, sd 2 deg per axis. `hold_touch_noise`: four ASSUMED divots 40 mm from the frame origin, touches with 0.5 mm noise, frame refitted per hold with `kabsch`.
+- Every draw is made for every (frame, tattoo) or every segment, so a family's draws do not depend on what is already missing or which other families are on.
+- `configs/artefacts/<family>.json` (10 new): family, kind, label, params (the code defaults; a test keeps them equal) and one note per parameter, each saying ASSUMED. Quoted numbers come from code: 27.7 and 20.0 deg/s (exam and calibration_holds, mean flexion speed while moving), 0.642 m (layout camera to knee), 0.96 mm per pixel.
+- `sta_field.py`: the rigid component is split into `draw_rigid_coefficients`, `linear_slides` and `slide_displacement`, which the families reuse. The output is bit-identical (below).
+- `cli.py`: `python -m calibrated_kabsch artefacts <config...> [--out] [--bodies] [--seed]`. `ALLOWED['cli']` gets `sim` (needed by M7 generate too); the README table is updated. `paths.ARTEFACTS` = `output/calibrated_kabsch/artefacts/`.
+- knee_viz:
+  - `plots/artefacts.py`: one PNG per family; rows are segments, columns are x quantities, one colour per body. The colours are the repo's BLUE, ORANGE and AQUA, which are slots 1 to 3 of the dataviz skill's validated categorical palette; the validator script itself needs node, which is not installed. The header lines are the synthetic label, the family's ASSUMED label with its settings, and the legend.
+  - `cli.py`: `python -m knee_viz artefacts <config...>` runs `python -m calibrated_kabsch artefacts` in its own process, then draws the saved `curves.csv` and `artefacts.json`. `--curves <folder>` only draws. knee_viz imports no `sim`.
+- Body id in the skel viewer:
+  - `scripts/knee_bend_export.py` saves `body_id` for a named body only (`--body-id`, or `b<K>` from `--betas-seed`). `augment_to_6dof` carries it.
+  - `viewers/skel.py` adds "body <id>" to the source in the lede and the footer when the npz has `body_id`. The average body and the stand-in goldens are unchanged.
+- Tests: calibrated_kabsch +135 and viz +11.
+  - `tests/sim/artefacts/`:
+    - `test_artefact_skin.py` (42): zero at pose 0, bones untouched, deterministic per body seed, own streams, additivity, bit-for-bit wrappers, saturation, hip only, the hysteresis lag, its direction and decay in the holds, non-rigidity, the tissue link, bad parameters.
+    - `test_artefact_recording.py` (19): the dropout rate, bursts, the reachable-rate check, kept frames and independence; depth noise along the ray, sd at 0.325, 0.65 and 1.3 m, world frame; one fixed frame error; touch noise size, exact frames at 0 mm, NaN.
+    - `test_artefact_registry.py` (23): ten families, one file each; configs equal the defaults, kinds match, and every note says ASSUMED; bad configs; the tissue-link label; the seed rule; the tissue-seed test (user rule 4); the same pose gives the same skin in two shards.
+    - `test_artefact_curves.py` (5).
+  - The other new tests:
+    - 42 are architecture checks of the 14 new modules.
+    - `viz/tests/plots/test_artefacts.py` (8) tests the PNGs, labels, `--curves` (alone, not with configs), the file names shared with the writer, and the subprocess path.
+    - `tests/sim/test_sta_field.py` (+4): `rigid_component` and `apply_sta` equal a copy of the pre-M6 rigid-slide code bit for bit (both legs, seeds 0 and 3).
+    - `viz/tests/viewers/test_skel.py` (+1) tests the body id in the caption.
+    - viz: 2 architecture checks.
+- Docs: README.md (the `body_id` key), calibrated_kabsch/README.md (the families table, commands, the layer table), MILESTONES.md (the user's design rules).
+
+Default unchanged (bit for bit):
+- `sta_field`:
+  - A scratchpad script, run before and after the refactor, covered `apply_sta` and `rigid_component` with `configs/sta_default.json` at seeds 0 and 3, on the right and left stand-in, for `exam` and `random`. All 16 arrays had the same bytes.
+  - The committed check is `pytest calibrated_kabsch/tests/sim/test_sta_field.py -k pre_m6`: 4 passed. It compares against a copy of the pre-M6 code (from the review).
+- SKEL export: `knee_bend_export.py --gender male --side right --out <scratchpad>`, compared with M3b's `output/knee_bend/knee_bend_anim_male_right.npz`: 20 of 20 arrays have the same bytes. The only extra key is `height_m` (M5); there is no `body_id`. A named export (`--betas=2.5,-2.5 --body-id extreme`) has `body_id` = extreme.
+- `make regression`: 4 passed. `pytest viz/tests/viewers/test_golden.py`: 5 passed, no golden re-recorded.
+
+Figure data (`python -m knee_viz artefacts configs/artefacts`: 10 PNGs plus `curves.csv` and `artefacts.json` in `output/calibrated_kabsch/artefacts/`, 5.7 s wall).
+- All values are synthetic: stand-in bodies with ASSUMED amplitudes. Each one is the max (mean) over 3 bodies and all frames of the panel.
+- Skin, mean displacement of the patch region in mm, thigh / shank:
+  - linear_rigid vs flexion: 17.2 (7.8) / 31.9 (12.3).
+  - nonlinear_flexion vs flexion: 30.6 (13.4) / 16.5 (9.9).
+  - hip_driven: 0 vs flexion; vs hip flexion 24.3 (8.4) / 7.0 (2.7).
+  - hysteresis: 14.4 (6.7) / 13.7 (7.1), 0 when still.
+  - nonuniform: 5.7 (2.3) / 6.9 (2.8).
+  - press: shank 0.71 while pressing, 0 otherwise.
+- Recording:
+  - Depth noise, RMS along the ray per segment: 1.28 (0.71) / 1.77 (0.82) mm at depths 0.42 to 0.70 m.
+  - Dropout: mean missing share 0.034 / 0.010.
+  - frame_error_d0: 2.84 (2.19) / 4.42 (3.41) deg, 0 mm.
+  - hold_touch_noise: 1.65 (0.84) / 1.40 (0.88) deg and 0.70 (0.45) / 0.64 (0.42) mm.
+- Hysteresis in the holds: the largest |slide| in the second half of a hold, as a share of the peak, on `calibration_holds`:
+  - tau 0.05 to 0.20 s: 2.65 %. One body, first smoke run.
+  - tau 0.03 to 0.10 s: 0.124 % (the default).
+  - tau 0.10 s for every body: 0.151 %.
+  - The last two take the worst of 8 body seeds. To reproduce, run from the repo root:
+    ```
+    cd calibrated_kabsch/tests/sim/artefacts && ../../../../.venv/bin/python -c "
+    import numpy as np; from artefact_helpers import standin_motion
+    from calibrated_kabsch.sim import motion_presets as mp; from calibrated_kabsch.sim.artefacts import hysteresis
+    from calibrated_kabsch.sim.artefacts.registry import skin_displacement
+    m = standin_motion(mp.calibration_holds()); w = 0
+    for s in range(8):
+        d = np.linalg.norm(skin_displacement('hysteresis', hysteresis.Params(), m, s), axis=-1)
+        w = max([w] + [d[list(h)[len(h)//2:]].max() / d.max() for h in mp.calibration_hold_frames()])
+    print(100 * w)"
+    ```
+  - The test `test_hysteresis_dies_away_in_the_calibration_holds` asks for < 1 % on 3 bodies.
+
+SKEL bodies (local, licensed models; outputs in `output/`, git-ignored): the three M5 bodies were rebuilt with the M5 commands (`run_knee_bend.py ... --motion output/skel6dof/motion/exam_fixed_hip.csv --sta configs/sta_default.json <body options> --no-blender`, then `make_skel6dof_trials.py`).
+- Every step exits 0, and `check_export.py` prints "All checks passed." three times. The 6-DOF files have `body_id` skel_000, skel_001 and extreme.
+- Their viewer ledes read "Tattoos on a SKEL male body skel_000 leg", "... female body skel_001 ...", "... male body extreme ...".
+- The extreme layout errors equal M5's (largest ML / AP / PD 17.575 / 7.870 / 31.563 mm).
+- Offline headless Chrome (`<scratchpad>/offline_check.sh`) on the extreme page: 1 canvas, 3 SVGs, no console error.
+
+Commands and results (final code):
+- `make check`, after the review fixes: exit 0. ruff "All checks passed!", "228 files already formatted". calibrated_kabsch 841 passed (41.09 s at load 10), marker_tracking 154 (0.38 s), viz 104 (14.63 s).
+- `make regression`: 4 passed. Goldens: 5 passed. `python -m knee_viz artefacts configs/artefacts`: 10 PNGs written again.
+- Speed of the fast suite (`pytest -m "not slow" calibrated_kabsch/tests`):
+  - Under heavy load, the first runs took 127 s and 144.6 s. Then old tests were slow as well: the `test_multi_pose_study` setup took 22.7 s.
+  - After the skin tests shared their default displacements: 40.9 s at load 8 to 15.
+  - The artefact and STA tests alone: 95 in 7.1 s.
+
+Labels: every number above is synthetic. Stand-in or SKEL skinning, plus ASSUMED artefact amplitudes. The SKEL viewer runs use the oracle calibration, so they are TRACKING-ONLY.
+
+Review: the project `reviewer` agent found two blocking problems and ten minor ones.
+- It re-ran the sim, artefact and viewer tests (505 passed), `make regression` (4) and ruff. It recomputed the numbers quoted in the configs (27.69 and 20.0 deg/s, 0.642 m, 674.4 px, 0.96 mm per pixel).
+- It found the hysteresis integrator, the depth-noise geometry, the dropout chain below its limit, the touch refit, the Fourier field, the seeds and the caption correct.
+- Fixed:
+  - B1: dropout rates that the bursts cannot reach are refused (rate 0.9 with bursts of 5 had given 0.83).
+  - B2: the `sta_field` refactor is now pinned by a committed test against the pre-M6 code, and the PROGRESS numbers cite repo commands. The scratchpad sources are named where the number only came from there.
+  - Minor 1: the config's `kind` is checked.
+  - Minor 2: `hip_driven` lists only `hip` as its driver; the figures still draw the flexion panel.
+  - Minor 3: `--curves` with configs is refused.
+  - Minor 4: the subprocess coupling is noted in `viz/tests/test_architecture.py`.
+  - Minor 5: a test keeps the file names equal.
+  - Minor 6: the press title no longer quotes the pause length.
+  - Minor 8: the press `tissue_link` note says which segment.
+  - Minor 10: the `Markers` alias moved to the top; the press stub docstring was added.
+- Left as is:
+  - Minor 7: the long `rows(...)` calls in `curves.py`, figure code only.
+  - Minor 9: `family_rng` builds the tissue child key itself, from `BODY_STREAMS.index('tissue')`, the same constant as `body_rng`.
+
+Open issues:
+- `hold_touch_noise` gives measured frames, but not yet the (6, 6) measurement covariance that M11's `Hold.meas_cov` needs.
+- M7 must pass the calibration frames as `MarkerContext.keep_frames`, or dropout may remove tattoos from frame 0.
+- The figure data uses stand-in bodies only. SKEL bodies need the licensed model and their exports; `curves.body_npz` builds stand-ins.
+- The patch-mean displacement in the figures is smaller than that of single tattoos far from the bone origin (for example linear_rigid on the shank: max 31.9 mm mean over the patch).
+- numpy runs with many threads (up to 857 % CPU, much of it system time) and slows down a lot under machine load. The fast suite took 41 s to 145 s depending on the load.
+- From M5: `Body.shape` keys are not checked against `StandinShape` (`curves.body_npz` would raise on a wrong key).
+
+Open the figures (from the repo root): `open output/calibrated_kabsch/artefacts/*.png`. To make them again: `.venv/bin/python -m knee_viz artefacts configs/artefacts`.
+
+Next: M7 Generate command, the end of phase 2. It is followed by `/code-review`, `/simplify` and the tag `phase-2-done`.
 
 ### M5 Body population (2026-12-17)
 
@@ -182,6 +331,11 @@ Open issues:
 - `skel6dof_skel_path` (`test_skel6dof_on_skel.py`) still takes the first 6-DOF file by name. Today that is the average male `calibration_holds` file. A population file whose motion sorts first would replace it.
 - `Body.shape` keys are not checked against `StandinShape` (review item 9), because `data/` may not import `sim/`. `StandinShape(**body.shape)` fails on a wrong key when the body is regenerated.
 - From M4: `check_manifest` loads every shard in full.
+
+CI (recorded in M6): `2bcee16` (M5), `gh run view 50030385248`: success, 2m5s.
+- `ruff check .`: "All checks passed!". `ruff format --check .`: "206 files already formatted".
+- calibrated_kabsch 697 passed, 9 skipped (51.18 s). marker_tracking 154 passed (0.47 s). viz 93 passed (21.04 s).
+- The 9 skips are the SKEL tests (7 from before, 2 SKEL population tests): the runner has no SKEL models or exports. 697 + 9 = 706, the local count.
 
 Next: M6 Artefact families, with the tissue seed rule and its test.
 

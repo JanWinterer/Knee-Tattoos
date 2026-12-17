@@ -1,6 +1,7 @@
 """Command line for saved trials.
 
     python -m calibrated_kabsch list
+    python -m calibrated_kabsch artefacts <family config or folder> [--out DIR] [--bodies 3] [--seed 0]
     python -m calibrated_kabsch run --trial <name or folder> [--fitter kabsch] [--clean-points seen|all] [--name <run>]
 
 Robust per-segment fit (core/robust/, docs/ROBUST_FIT.md), every part off unless asked for:
@@ -26,6 +27,9 @@ Multi-pose calibration (core/calibration/multi_pose/, docs/MULTI_POSE_CALIBRATIO
 
 Results go to output/calibrated_kabsch/runs/<trial>/<run>/ (numbers only). Figures:
 python -m knee_viz report <trial>/<run> (viz/knee_viz).
+
+artefacts writes the figure data of the artefact families (sim/artefacts/curves.py: curves.csv and
+artefacts.json, default output/calibrated_kabsch/artefacts/); python -m knee_viz artefacts draws them.
 """
 
 from __future__ import annotations
@@ -46,6 +50,7 @@ from calibrated_kabsch.core.robust.presets import get_preset
 from calibrated_kabsch.core.segment_fit import FITTERS
 from calibrated_kabsch.data import trial as trial_io
 from calibrated_kabsch.data.trial import Trial
+from calibrated_kabsch.sim.artefacts.curves import write_curves
 
 
 def robust_run_label(robust: RobustConfig) -> str | None:
@@ -264,7 +269,21 @@ def main(argv=None) -> None:
     multi.add_argument('--calib-poses', help='frames of each calibration pose, "first-last;first-last;..."')
     multi.add_argument('--calibration-trial', help='calibrate on this trial (name or folder), evaluate on --trial')
     sub.add_parser('list', help='list trials and their runs')
+    art = sub.add_parser('artefacts', help='figure data of artefact families (synthetic, ASSUMED amplitudes)')
+    art.add_argument('config', nargs='+', help='family config(s) or folder(s) of them, e.g. configs/artefacts')
+    art.add_argument('--out', default=str(paths.ARTEFACTS), help='output folder (default %(default)s)')
+    art.add_argument('--bodies', type=int, default=3, help='stand-in bodies (default %(default)s)')
+    art.add_argument('--seed', type=int, default=0, help='population seed (default %(default)s)')
     a = ap.parse_args(argv)
+
+    if a.cmd == 'artefacts':
+        try:
+            written = write_curves(a.config, a.out, a.bodies, a.seed)
+        except (ValueError, FileNotFoundError) as error:
+            raise SystemExit(f'artefacts: {error}') from error
+        for path in written:
+            print(f'Wrote {path}')
+        return
 
     if a.cmd == 'list':
         for t in sorted(paths.TRIALS.glob('*/trial.json')):

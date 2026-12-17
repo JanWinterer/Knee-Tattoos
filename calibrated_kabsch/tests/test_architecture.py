@@ -16,7 +16,8 @@ ALLOWED = {
     'evaluation': {'core', 'data', 'evaluation'},
     'pipeline': {'core', 'data', 'evaluation', 'paths'},
     'paths': set(),
-    'cli': {'core', 'data', 'evaluation', 'pipeline', 'paths'},  # numbers only: figures are in viz/knee_viz
+    # numbers only: figures are in viz/knee_viz. sim: the artefacts command (M6) and generate (M7).
+    'cli': {'core', 'data', 'evaluation', 'pipeline', 'paths', 'sim'},
     '__main__': {'cli'},
     '__init__': set(),
 }

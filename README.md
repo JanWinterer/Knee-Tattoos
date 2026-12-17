@@ -101,6 +101,7 @@ open output/knee_bend/knee_bend_male_right.blend                                
 | `bone_transforms` | (46, 24, 4, 4) | rigid bone-to-world transform of every SKEL bone (femur 1/6, tibia 2/7 for right/left) |
 | `gender`, `side`, `betas`, `trans` | | model configuration (`betas` = 0: average body) |
 | `height_m` | () | standing height of the whole body at the zero pose [m] (exports from M5 on) |
+| `body_id` | () | the body's name, only for a named body (`--body-id` or `--betas-seed`; exports from M6 on); the skel viewer shows it |
 
 Units: metres. Coordinates: SKEL's y up, x towards the subject's left, z forward. The Blender scene uses z up: Blender (x, y, z) = SKEL (x, −z, y).
 

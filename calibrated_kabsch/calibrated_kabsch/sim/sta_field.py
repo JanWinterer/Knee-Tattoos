@@ -171,7 +171,7 @@ def joint_drivers_rad(table: pd.DataFrame) -> np.ndarray:
 
 
 def rigid_coefficients(config: STAConfig) -> dict[str, tuple[np.ndarray, np.ndarray]]:
-    """Random linear coefficients of the rigid slide, per segment.
+    """Random linear coefficients of the rigid slide, per segment, from the config's seed.
 
     Args:
         config: STA settings (seed and the two rigid amplitudes).
@@ -180,11 +180,22 @@ def rigid_coefficients(config: STAConfig) -> dict[str, tuple[np.ndarray, np.ndar
         segment -> (rotation_per_driver (3, 4) rad/rad, translation_per_driver (3, 4) m/rad). Column k
         belongs to driver k of joint_drivers_rad; rows are the bone's anatomical X, Y, Z axes.
     """
-    rng = component_generators(config.seed)['rigid']
+    return draw_rigid_coefficients(
+        component_generators(config.seed)['rigid'],
+        config.rigid_rotation_deg_per_rad,
+        config.rigid_translation_mm_per_rad,
+    )
+
+
+def draw_rigid_coefficients(
+    rng: np.random.Generator, rotation_deg_per_rad: float, translation_mm_per_rad: float
+) -> dict[str, tuple[np.ndarray, np.ndarray]]:
+    """The draws of rigid_coefficients from any generator (sim/artefacts/linear_rigid.py: the body's tissue
+    stream). Same draws, same order, so the same generator state gives the same coefficients."""
     coefficients = {}
     for segment in SEGMENTS:  # fixed order, so the seed always gives the same coefficients
-        rotation_per_driver = rng.normal(size=(3, 4)) * np.radians(config.rigid_rotation_deg_per_rad)
-        translation_per_driver = rng.normal(size=(3, 4)) * config.rigid_translation_mm_per_rad / 1000.0
+        rotation_per_driver = rng.normal(size=(3, 4)) * np.radians(rotation_deg_per_rad)
+        translation_per_driver = rng.normal(size=(3, 4)) * translation_mm_per_rad / 1000.0
         coefficients[segment] = (rotation_per_driver, translation_per_driver)
     return coefficients
 
@@ -200,8 +211,16 @@ def rigid_slides_in_bone(config: STAConfig, drivers_rad: np.ndarray) -> dict[str
         segment -> (rotations (P, 3, 3), translations (P, 3) in metres). Both are exactly the identity and
         zero where all drivers are 0, in particular at pose 0.
     """
+    return linear_slides(rigid_coefficients(config), drivers_rad)
+
+
+def linear_slides(
+    coefficients: dict[str, tuple[np.ndarray, np.ndarray]], drivers_rad: np.ndarray
+) -> dict[str, tuple[np.ndarray, np.ndarray]]:
+    """Slides linear in the drivers: coefficients as from draw_rigid_coefficients, drivers (P, 4) rad.
+    Returns segment -> (rotations (P, 3, 3), translations (P, 3) m)."""
     slides = {}
-    for segment, (rotation_per_driver, translation_per_driver) in rigid_coefficients(config).items():
+    for segment, (rotation_per_driver, translation_per_driver) in coefficients.items():
         rotation_vectors = drivers_rad @ rotation_per_driver.T  # (P, 3): sum over drivers of coefficient * driver
         translations = drivers_rad @ translation_per_driver.T
         slides[segment] = (Rotation.from_rotvec(rotation_vectors).as_matrix(), translations)
@@ -279,12 +298,28 @@ def rigid_component(npz: dict, table: pd.DataFrame, config: STAConfig, side: str
     Returns:
         (P, V, 3) displacement in world coordinates, metres; exactly 0 at pose 0.
     """
-    skin_verts = np.asarray(npz['skin_verts_no_sta'], dtype=float)
     slides = rigid_slides_in_bone(config, joint_drivers_rad(table))
-    weights = segment_skin_weights(npz, config, side)
+    return slide_displacement(npz, slides, segment_skin_weights(npz, config, side), side)
+
+
+def slide_displacement(
+    npz: dict, slides: dict[str, tuple[np.ndarray, np.ndarray]], weights: dict[str, np.ndarray], side: str
+) -> np.ndarray:
+    """Displacement of every skin vertex when each segment's skin slides rigidly over its bone.
+
+    Args:
+        npz: the 6-DOF npz (bones already in their final place).
+        slides: segment -> (rotations (P, 3, 3), translations (P, 3) m), in the bone's anatomical frame.
+        weights: segment -> (V,) share of the slide each vertex gets (segment_skin_weights).
+        side: 'right' or 'left'.
+
+    Returns:
+        (P, V, 3) displacement in world coordinates, metres; 0 where every slide is the identity.
+    """
+    skin_verts = np.asarray(npz['skin_verts_no_sta'], dtype=float)
     frames = anatomical_bone_frames(npz, side)
     displacement = np.zeros_like(skin_verts)
-    for segment in SEGMENTS:
+    for segment in slides:
         slide_rotations, slide_translations = slides[segment]
         T_world_bone = frames[segment]
         skin_in_bone = transform_points(inv_T(T_world_bone), skin_verts)  # world -> bone frame

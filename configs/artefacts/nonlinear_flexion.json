@@ -1,0 +1,19 @@
+{
+  "family": "nonlinear_flexion",
+  "kind": "skin",
+  "label": "ASSUMED amplitudes, not measured",
+  "params": {
+    "rotation_deg_per_rad": 4.0,
+    "translation_mm_per_rad": 10.0,
+    "saturation_min_deg": 20.0,
+    "saturation_max_deg": 60.0,
+    "tissue_link": false
+  },
+  "notes": {
+    "rotation_deg_per_rad": "ASSUMED: initial slope, twice linear_rigid so the saturated slide at 90 deg is of similar size",
+    "translation_mm_per_rad": "ASSUMED: initial slope, twice linear_rigid",
+    "saturation_min_deg": "ASSUMED: smallest saturation angle per body and segment",
+    "saturation_max_deg": "ASSUMED: largest saturation angle per body and segment",
+    "tissue_link": "ASSUMED switch, default off: scale the amplitude by the body tissue thickness over the average SKEL male (ablation only; outputs then say ASSUMED tissue link)"
+  }
+}

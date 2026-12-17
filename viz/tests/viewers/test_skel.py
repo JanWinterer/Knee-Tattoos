@@ -61,3 +61,15 @@ def test_layout_payload_has_no_images_and_no_tracking_error(layout_inputs):
     assert 'motion "knee_bend"' in scene_line
     assert chain.startswith('Chain: SKEL npz → tattoo sites') and 'tracking error is 0' in chain
     assert 'all six DOF' in skin and 'make_skel6dof_trials.py' in skin
+
+
+def test_caption_names_the_body_when_the_npz_has_a_body_id(layout_inputs, monkeypatch):
+    """A named population body (export with --body-id) is named in the lede and footer; without body_id
+    (the average body, the stand-in goldens) nothing changes."""
+    plain = skel.build_payload(layout_inputs.run_dir)
+    assert ' body ' not in plain['lede']
+    load = skel.io.load_npz
+    monkeypatch.setattr(skel.io, 'load_npz', lambda path: {**load(path), 'body_id': 'skel_007'})
+    named = skel.build_payload(layout_inputs.run_dir)
+    assert 'stand-in mesh (not SKEL) body skel_007 leg' in named['lede']
+    assert 'body skel_007' in named['footer'][0]

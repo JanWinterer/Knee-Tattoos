@@ -18,7 +18,8 @@ Body shape (M5, calibrated_kabsch/sim/population.py): the betas default to 0, th
     --body-id NAME                   goes into the default file name before the gender, e.g.
                                      knee_bend_anim_<body>_<gender>_<side>.npz (default b<K> with --betas-seed)
 The betas are saved in the npz, as before. Every export also gets height_m: the highest minus the lowest
-skin point of the whole SKEL body at the zero pose, in metres.
+skin point of the whole SKEL body at the zero pose, in metres. A named body (--body-id, or b<K> from
+--betas-seed) also gets body_id, which the skel viewer shows (M6); the average body's file is unchanged.
 """
 
 import argparse
@@ -250,6 +251,8 @@ arrays = dict(
     units=np.array('metres; angles in poses = radians, knee_deg = degrees'),
     coordinate_system=np.array('SKEL world: y up, x = subject left (right leg is -x), z = forward'),
 )
+if BODY_ID:
+    arrays['body_id'] = np.array(BODY_ID)  # ()          the body's name, e.g. skel_000
 if MOTION is not None:
     skin_w_tibia_chain, skin_w_femur = leg_skin_weights(skel, skin_vid, BONES)
     arrays.update(
