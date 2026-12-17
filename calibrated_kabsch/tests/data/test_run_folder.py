@@ -102,9 +102,33 @@ def test_read_refuses_an_older_run_folder(result, tmp_path):
     """Without the figure inputs, a run with truth would look like one without: refuse instead."""
     pipeline.write(result, tmp_path)
     meta = json.loads((tmp_path / run_folder.RUN_JSON).read_text())
-    del meta['trial_source']
+    del meta['trial_source'], meta['format_version']  # as written before M2
     (tmp_path / run_folder.RUN_JSON).write_text(json.dumps(meta))
     with pytest.raises(ValueError, match='older run folder'):
+        run_folder.read(tmp_path)
+
+
+def test_run_json_has_the_format_version(result, tmp_path):
+    pipeline.write(result, tmp_path)
+    assert json.loads((tmp_path / run_folder.RUN_JSON).read_text())['format_version'] == run_folder.FORMAT_VERSION
+    assert run_folder.read(tmp_path).format_version == run_folder.FORMAT_VERSION == 1
+
+
+def test_an_unnumbered_folder_from_m2_to_m3b_reads_as_format_1(result, tmp_path):
+    pipeline.write(result, tmp_path)
+    meta = json.loads((tmp_path / run_folder.RUN_JSON).read_text())
+    del meta['format_version']
+    (tmp_path / run_folder.RUN_JSON).write_text(json.dumps(meta))
+    assert run_folder.read(tmp_path).format_version == 1
+
+
+def test_read_refuses_a_newer_format(result, tmp_path):
+    """A layout this code does not know is refused, never read as the old one."""
+    pipeline.write(result, tmp_path)
+    meta = json.loads((tmp_path / run_folder.RUN_JSON).read_text())
+    meta['format_version'] = run_folder.FORMAT_VERSION + 1
+    (tmp_path / run_folder.RUN_JSON).write_text(json.dumps(meta))
+    with pytest.raises(ValueError, match='run folder format 2, this code reads up to 1; update calibrated_kabsch'):
         run_folder.read(tmp_path)
 
 

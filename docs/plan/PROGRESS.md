@@ -13,7 +13,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M2 viz package skeleton | DONE | see `git log --grep '^M2'` | 2026-12-16 |
 | M3 Viewers, diagnostics, offline assets | DONE (Wi-Fi-off check passed, user, 2026-12-17) | see `git log --grep '^M3'` | 2026-12-16 |
 | M3b SKEL visuals without Blender | DONE | see `git log --grep '^M3b'` | 2026-12-17 |
-| M4 Dataset shards | TODO | | |
+| M4 Dataset shards | DONE | see `git log --grep '^M4'` | 2026-12-17 |
 | M5 Body population | TODO | | |
 | M6 Artefact families | TODO | | |
 | M7 Generate command | TODO | | |
@@ -44,6 +44,106 @@ Recorded on the Mac (Python 3.12.16, `.venv/bin/python --version`) at `a32a3b8`,
 Newest entry on top. Per milestone: plan, what changed (files), commands run with results, open issues, next step.
 
 Phase tags: `phase-0-done` on `8b89a8d` (M1). `phase-1-done` on the commit that adds the Phase 1 review entry below (the last commit, as the user asked).
+
+### M4 Dataset shards (2026-12-17)
+
+Plan:
+1. Record the M3b CI result (done, in the M3b entry below).
+2. `ck/data/dataset.py`: a shard is one npz of plain arrays plus JSON records (master plan 5.1). `shard_from_trial(trial, info, motion_table)` and `trial_from_shard(shard)` convert; `write_shard` and `read_shard` do the file, with a format number. `Body` (generator `standin` or `skel`, gender, betas, stand-in shape, anthropometrics, seed) holds the M5 bodies, a list of `Artefact` records the M6 families and their mixes, and `ShardInfo` the rest of the record.
+3. `Manifest` (`dataset.json` plus `manifest.csv`): `write_manifest`, `read_manifest`, and `check_manifest`, which checks every row against its shard and that every shard is listed.
+4. Run-folder format number (deferred from the Phase 1 review): `pipeline.write` puts `format_version` into `run.json`. `run_folder.read` refuses a newer format and reads an unnumbered folder from M2 to M3b as format 1.
+5. Tests in `ckt/data/test_dataset.py`: an exact round trip on a stand-in trial (NaN, gaps, truth points, holds, snapshot, times) and on the local SKEL `exam_fixed_hip` trial (skips without exports), plus the manifest checks. Then `make check` and `make regression`, with the goldens unchanged.
+
+Plan vs code:
+- Markers and every other array are float64, not float32 as in master plan 5.1, so that Trial to shard to Trial is exact. A shard is still smaller than the trial folder it comes from (sizes below).
+- `artefact` became `artefacts`, a list, because M6 mixes families per shard. The manifest's `family` is the names joined by `+`, or `none`.
+- Motion, seed and label sit in `meta`. The shard also keeps the Trial parts that 5.1 does not list: `frames`, `times_s`, the calibration snapshot and the true tattoo centres.
+- Master plan 5.1 now shows the format as built.
+
+What changed:
+- `ck/data/dataset.py` (new). Its docstring lists every shard key.
+  - A shard is a dict of plain arrays plus JSON strings, so `np.load(allow_pickle=False)` reads it.
+  - `shard_from_trial(trial, info, motion_table)` and `trial_from_shard(shard)` convert between Trial and shard. `write_shard` writes a compressed npz through a `.partial` file, so an interrupted write never leaves a truncated shard under the final name. `read_shard` refuses another format version.
+  - Markers: `frames` (F,), `marker_ids` (N,), the union of the segment-map ids and the tracked ids, and `markers` (F, N, 3), NaN where unseen.
+  - A tracked id that the segment map lacks gets segment `''`. A marker whose coordinates are not all finite comes back absent, as with `trial.load`. `trial_from_shard` copies the arrays, so two trials from one shard share no memory.
+  - Truth arrays keep their own length, indexed by frame number as in `Truth`. The true tattoo centres have their own frames and ids.
+  - Records:
+    - `Body`: `body_id`, `generator` (`standin` or `skel`), `gender` (male or female for SKEL, `standin` for the stand-in), `betas` (SKEL), `shape` (stand-in parameters, metres), `anthropometrics` (metres), `seed`.
+    - `Artefact`: family, params, seed, label (default "ASSUMED amplitudes, not measured").
+    - `ShardInfo`: body, motion, artefacts, seed, label (required), generator version, config hash, git commit.
+    - Seeds and measurements become plain int and float, because numpy scalars are not JSON.
+  - `body_from_export(npz, body_id, anthropometrics)`: the body of a SKEL or stand-in export. The stand-in's zero betas are dropped.
+  - Manifest:
+    - `Manifest`: name, generator version, config, shards table, created.
+    - `manifest_row(shard, file, split_tags)`, `write_manifest` and `read_manifest`. `read_manifest` refuses another format or other columns.
+    - `check_manifest(folder)` returns the problems as a list:
+      - a config hash that does not match the config;
+      - a duplicate row;
+      - a shard that is listed but missing, or present but unlisted;
+      - an unreadable shard;
+      - a row whose body, generator, gender, motion, family, seed or frame count differs from its shard.
+    - Folder layout: `dataset.json`, `manifest.csv`, `shards/<body>__<motion>__<family>__seed<k>.npz`.
+  - `json_hash`: the sorted-JSON sha1. `pipeline.config_hash` now calls it, and `test_pipeline.py:81` pins the recipe, so the hashes are unchanged.
+- Run-folder format number (deferred from the Phase 1 review):
+  - `run_folder.FORMAT_VERSION = 1`, and `pipeline.write` writes it into `run.json`.
+  - `read()` refuses a newer format ("update calibrated_kabsch"). It reads an unnumbered folder from M2 to M3b as format 1, so the local SKEL runs from M3b still open. It still refuses a folder from before M2.
+  - `RunFolder.format_version` holds the number. The module docstring lists the versions.
+  - `knee_viz report` turns the refusal into its usual SystemExit.
+- Docs: `calibrated_kabsch/README.md` (data folder, datasets, `run.json` format number) and `MASTER_PLAN.md` 5.1.
+- Tests:
+  - `ckt/data/test_dataset.py`: 18 new tests.
+    - The stand-in trial: the `exam_fixed_hip` motion (hip still) on the stand-in body, made 6-DOF, default STA with seed 0, dense trial with 12 tattoos per segment. These are the steps of `regression_cases.py`.
+    - Its round trip is exact, field by field, bit for bit, float64. The run on the trial read back gives the same `estimates.csv` text.
+    - Gaps and NaN: a missing frame, an empty frame, unseen tattoos, an id that is only tracked and one that is only mapped, unknown truth frames, truth points of other frames and ids, holds, snapshot, times, landmarks and extras.
+    - Other parts: NaN coordinates come back absent, a trial without truth, no shared memory, the motion-table and times checks, the `.partial` file, the format refusal, and the records (SKEL betas, stand-in shape, anthropometrics, seeds, the generator, gender and label checks, family names, the file name).
+    - SKEL: `test_skel_exam_fixed_hip_round_trip_is_exact[layout|dense]` on `output/skel6dof/trials/{layout,dense}_skel6dof_exam_fixed_hip_male_right_seed0`. The body comes from the export, with its 10 betas and example anthropometrics: thigh and shank lengths from the pose-0 joints, placeholder names until M5. It also keeps the STA config as an artefact and the motion table. The round trip is exact, and the run gives the same `estimates.csv` text. Each test skips with its reason when the trial or its npz is missing.
+    - Manifest: round trip and an empty problem list on 3 shards. In a damaged copy all 5 problems are found, and an unreadable shard is reported. Another format or other columns are refused.
+  - `test_run_folder.py`: 3 new tests (the number in `run.json`, an unnumbered folder read as format 1, a newer format refused). The "older folder" test now removes the number too.
+  - `viz/tests/test_cli.py`: 1 new test (`report` on a newer format).
+  - `test_architecture.py`: no change. `dataset.py` is in `data/` and imports only `data` (io, trial), so no new layer. Its 3 parametrised cases run.
+
+Sizes and speed (SKEL male right, `exam_fixed_hip`, 160 frames; shard with the motion table, compressed; scratchpad script, 2026-12-17):
+- Layout trial, 16 tattoos with truth points: the shard is 117,678 bytes. Its trial folder (`trial.json`, `markers_camera.csv`, `segment_map.csv`, `truth.npz`) is 313,127 bytes.
+- Dense trial, 24 tattoos: the shard is 89,396 bytes. Its folder is 398,842 bytes.
+- Reading the layout shard back into a Trial: 0.003 s.
+- `pytest calibrated_kabsch/tests/data/test_dataset.py --durations=6`: 16 passed in 2.92 s (before the 2 tests added after the review). The stand-in fixture takes 1.98 s of that.
+
+Review: the project `reviewer` agent found nothing blocking. The acceptance criteria and the user's extras are met, the architecture is unchanged, and the only change to existing output is the new `run.json` key.
+- Fixed (its minor findings):
+  - 1: times missing a frame give a clear ValueError. `{}` still means no times, as in `Trial.time_s`.
+  - 3: `pipeline.config_hash` uses `json_hash`.
+  - 4: `check_manifest` reports an unreadable shard instead of raising.
+  - 5: `SHARD_COLUMNS` and `TEXT_COLUMNS` replace a slice and a repeated list.
+  - 6: a stand-in body must have gender `standin`.
+  - 7: atomic `write_shard`.
+  - 8: the docstring says that `created` is the one field that differs between two writes.
+  - 10: the 5.1 table is edited in place.
+- Not changed:
+  - 2: numpy values in `extras` or `landmarks` still raise json's TypeError, as `trial.save` does. Converting them silently would break the exact round trip.
+  - 9: the SKEL test's anthropometric names are already marked as placeholders until M5.
+
+Commands and results (final code):
+- `make check`: exit 0, 43.0 s wall.
+  - `ruff check .`: "All checks passed!". `ruff format --check .`: "202 files already formatted".
+  - calibrated_kabsch 655 passed, 0 skipped (29.15 s). marker_tracking 154 passed (0.39 s). viz 93 passed (12.80 s).
+- Test counts:
+  - calibrated_kabsch: 655 = 631 + 18 (`test_dataset.py`) + 3 (`test_run_folder.py`) + 3 (architecture cases for the new module).
+  - viz: 93 = 92 + 1.
+- `make regression`: 4 passed (2.71 s). `pytest viz/tests/viewers/test_golden.py`: 5 passed, no golden re-recorded.
+- Without SKEL exports, in a copy of the tracked and new files (`git ls-files -co --exclude-standard`, without `output/` and `models/`), run with `PYTHONPATH=<copy>/calibrated_kabsch:<copy>/viz .venv/bin/python -m pytest -q -rs calibrated_kabsch/tests`:
+  - 648 passed, 7 skipped. The skips are the 2 new SKEL cases ("no SKEL trial ...") and the 5 SKEL tests from before. 648 + 7 = 655.
+  - viz there: 93 passed.
+- `git status`: no file from `output/` or `models/`, and no npz.
+
+Labels: every shard result above is synthetic. The SKEL and stand-in trials carry SKEL or stand-in skinning plus ASSUMED STA amplitudes. The estimates comparison uses the oracle calibration (TRACKING-ONLY), and only checks that the run on a trial read back from a shard gives the same text.
+
+Open issues:
+- Holds: `hold_frames` are frames inside the shard (`Trial.calib_poses`). M7 decides whether `calibration_holds` becomes its own shard per body or is joined to each motion. M11 `holds_from_shard` reads either.
+- `check_manifest` loads every shard in full. That is fine for the M7 smoke set (48 shards). For large sets, it could read only `meta`, `body`, `artefacts` and `frames`.
+- `Body.anthropometrics` and `shape` have no fixed names yet. M5 defines them (thigh and shank length, thigh and calf girth; stand-in femur and tibia length, thigh and calf radii).
+- Still deferred: `Calibration.reference_frame` (M11) and the CI tolerance helper.
+
+Next: M5 Body population.
 
 ### M3b SKEL visuals without Blender (2026-12-17)
 
@@ -160,6 +260,11 @@ Commands and results (final code):
   - calibrated_kabsch: 631 = 615 + 7 + 1 + 3 new tests + the 5 SKEL tests that used to skip.
   - viz: 92 = 86 + 2 + 4.
 - `make regression`: 4 passed (2.74 s). `pytest viz/tests/viewers/test_golden.py`: 5 passed, no golden re-recorded.
+
+CI (recorded in M4): `0a63ce1` (M3b), `gh run view 50020516083`: success, 1m16s.
+- `ruff check .`: "All checks passed!". `ruff format --check .`: "200 files already formatted".
+- calibrated_kabsch 626 passed, 5 skipped (34.23 s). marker_tracking 154 passed (0.45 s). viz 92 passed (18.56 s).
+- The 5 skips are the SKEL tests: the runner has no SKEL exports, so CI runs on the stand-in, as planned. 626 + 5 = 631, the local count.
 
 Open the rebuilt SKEL pages (from the repo root; synthetic, ASSUMED STA amplitudes, TRACKING-ONLY):
 - demo: `open output/calibrated_kabsch/runs/demo_layout_skel6dof_exam_fixed_hip_male_right_seed0/oracle/viewer.html`

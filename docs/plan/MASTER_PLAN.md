@@ -275,17 +275,19 @@ One `.npz` per (body, motion, artefact family, seed):
 
 | Key | Shape | Content |
 |---|---|---|
-| `markers` | (F, N, 3) float32 | tattoo centres, metres, NaN when unseen |
+| `markers` | (F, N, 3) float64 | tattoo centres, metres, NaN when unseen |
 | `marker_ids`, `marker_segment`, `marker_admissible` | (N,) | ids, FEMUR/TIBIA/IGNORE, incision flag |
 | `B_F`, `B_T` | (F, 4, 4) | true bone frames, marker coordinates |
 | `T_FT` | (F, 4, 4) | true knee pose |
-| `motion_table` | (F, 10) | the existing motion columns |
-| `hold_frames` | ragged, JSON | frames of each calibration hold |
-| `body` | JSON | body id, generator (`standin` or `skel`), gender, betas, anthropometrics |
-| `artefact` | JSON | family name, parameters, seed, ASSUMED label |
-| `meta` | JSON | generator version, config hash, git commit, label |
+| `motion_table`, `motion_columns` | (F, C), (C,) | the motion table the trial was made with |
+| `hold_frames` | ragged, JSON | frames of each calibration hold (`Trial.calib_poses`) |
+| `body` | JSON | body id, generator (`standin` or `skel`), gender, betas (SKEL), shape (stand-in), anthropometrics, seed |
+| `artefacts` | JSON | list of (family name, parameters, seed, ASSUMED label); a mix has several |
+| `meta` | JSON | motion, seed, label, generator version, config hash, git commit |
 
 Full meshes stay out of shards. A viewer regenerates them on demand from the body record.
+
+As built in M4: `calibrated_kabsch/calibrated_kabsch/data/dataset.py`, whose docstring lists every key. The table above is updated to it. Float64, not float32, so Trial to shard to Trial is exact. The shard also keeps `frames`, `times_s`, the calibration snapshot and the true tattoo centres of the Trial.
 
 ### 5.2 Manifest
 

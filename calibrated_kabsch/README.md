@@ -158,7 +158,8 @@ calibrated_kabsch/
       calibration/           P0 and B0, one file per calibration method
         multi_pose/            B0 per calibration pose: modes, distances, kernels, selectors
       estimate.py            one frame: fit both segments, then the knee pose
-    data/                  turning each data source into a Trial; file formats
+    data/                  turning each data source into a Trial; file formats (trial and run
+                           folders, dataset shards: dataset.py)
     sim/                   synthetic data with known truth (incl. the 6-DOF generator: motion_table,
                            motion_presets, skel6dof, sta_field)
     evaluation/            errors against the truth; diagnostics.py: per-tattoo diagnostics of a run (the
@@ -203,12 +204,19 @@ Outputs are git-ignored:
 output/calibrated_kabsch/
   trials/<trial>/          the trial: trial.json, markers_camera.csv, segment_map.csv, truth.npz
                            (rendered trials also keep their render/ and tracked/ folders)
-  runs/<trial>/<run>/      one run: run.json (settings, date, git commit), calib.json,
+  runs/<trial>/<run>/      one run: run.json (format number, settings, date, git commit), calib.json,
                            estimates.csv, errors_*.csv, summary.csv, and what the figures draw:
                            truth.csv, marker_errors.csv, bone_frames.npz, and diagnostics.npz for
                            the viewers (data/run_folder.py). Figures (python -m knee_viz report) go
                            into the same folder, for rendered trials also the 3D viewer.
 ```
+
+A dataset is a folder with `dataset.json` (name, generator version, config and its hash), `manifest.csv`
+(one row per shard: file, body, generator, gender, motion, artefact family, seed, frame count, split tags)
+and `shards/<body>__<motion>__<family>__seed<k>.npz`. A shard is one trial plus the record of how it was
+made: the body (generator, gender, SKEL betas or stand-in shape, anthropometrics), the artefact families
+with their ASSUMED settings, the motion table, and the label. `data/dataset.py` converts both ways
+(`shard_from_trial`, `trial_from_shard`) without changing a number, and `check_manifest` checks a folder.
 
 When a trial has the true tattoo positions, the error is split in two by running the estimator on
 those too:

@@ -18,7 +18,6 @@ calibration holds recorded before the exam) and evaluates on this one.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import subprocess
 from dataclasses import asdict, dataclass, field
@@ -35,6 +34,7 @@ from calibrated_kabsch.core.calibration.multi_pose import MultiPoseCalibration, 
 from calibrated_kabsch.core.estimate import EstimatorConfig, PoseResult, T_from_df, estimate_frame, results_table
 from calibrated_kabsch.core.segments import SEGMENTS
 from calibrated_kabsch.data import run_folder as files
+from calibrated_kabsch.data.dataset import json_hash
 from calibrated_kabsch.data.trial import Trial
 from calibrated_kabsch.evaluation import diagnostics, metrics
 from calibrated_kabsch.paths import REPO
@@ -188,8 +188,7 @@ def _git_dirty() -> bool | None:
 
 def config_hash(config: RunConfig) -> str:
     """sha1 of the config as JSON with sorted keys: equal settings give equal hashes across runs."""
-    text = json.dumps(asdict(config), sort_keys=True, separators=(',', ':'))
-    return hashlib.sha1(text.encode()).hexdigest()
+    return json_hash(asdict(config))
 
 
 def truth_table(trial: Trial) -> pd.DataFrame:
@@ -220,6 +219,7 @@ def write(result: RunResult, folder: str | Path, trial_folder: str | Path | None
     files.remove_written_files(folder)
     c, trial = result.calib, result.trial
     meta = {
+        'format_version': files.FORMAT_VERSION,
         'trial': trial.name,
         'trial_folder': str(Path(trial_folder).resolve()) if trial_folder else None,  # absolute: knee_viz reads it
         'trial_source': trial.source,

@@ -48,7 +48,16 @@ def test_report_explains_an_older_run_folder(runs):
     root, trial_name = runs
     run_json = root / trial_name / 'oracle' / 'run.json'
     meta = json.loads(run_json.read_text())
-    del meta['trial_source']
+    del meta['trial_source'], meta['format_version']  # as written before M2
     run_json.write_text(json.dumps(meta))
     with pytest.raises(SystemExit, match='run the trial again'):
+        cli.main(['report', f'{trial_name}/oracle'])
+
+
+def test_report_explains_a_newer_run_folder(runs):
+    root, trial_name = runs
+    run_json = root / trial_name / 'oracle' / 'run.json'
+    meta = json.loads(run_json.read_text())
+    run_json.write_text(json.dumps(meta | {'format_version': 99}))
+    with pytest.raises(SystemExit, match='update calibrated_kabsch'):
         cli.main(['report', f'{trial_name}/oracle'])
