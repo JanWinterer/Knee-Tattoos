@@ -43,7 +43,78 @@ Recorded on the Mac (Python 3.12.16, `.venv/bin/python --version`) at `a32a3b8`,
 
 Newest entry on top. Per milestone: plan, what changed (files), commands run with results, open issues, next step.
 
-Phase tags: `phase-0-done` on `8b89a8d` (M1). `phase-1-done` on the commit that adds the Phase 1 review entry below (the last commit, as the user asked).
+Phase tags: `phase-0-done` on `8b89a8d` (M1). `phase-1-done` on the commit that adds the Phase 1 review entry below (the last commit, as the user asked). `phase-2-done` on the commit that adds the Phase 2 review entry below, the same way.
+
+### Phase 2 review (2026-12-17)
+
+Scope: `phase-1-done..HEAD` (M3b to M7). `/code-review` ran at `0922bd8`, `/simplify` at `7670d57`. Same rule as Phase 1: a cleanup that changes a viewer golden or the `make regression` output is dropped and noted here instead. Two more guards for this phase: the smoke dataset stays byte-identical (`<scratchpad>/smoke_bytes_check.py <reference> <new>`, which generates `configs/datasets/smoke.json` into a fresh folder and compares every file with a reference run from `e9de0a4`), and `curves.csv` of `python -m calibrated_kabsch artefacts configs/artefacts` keeps sha1 `9ea1e2cb38084b41cc551d8f02a38727502d0a50`.
+
+`/code-review` (level high, `phase-1-done..HEAD`) found 2 issues. Both are fixed in `7670d57`, each with a test:
+1. A split could leave no train or no test body (for example `test_fraction` 0.9 of 2 bodies). `DatasetConfig` now refuses it (`Split.n_test`); `test_fraction` 0 still means no test split. Tests: 2 refusals, 1 config without a test split.
+2. `generate` cleared any sibling folder named `<out>.partial` before writing. It now writes into its own hidden temporary folder (`tempfile.mkdtemp` next to `<out>`) and removes that folder when anything fails. Tests: a neighbour `again.partial` folder survives, a failed generation leaves nothing behind, the dataset folder has mode 0o755.
+
+`/simplify`: four read-only review agents (reuse, simplification, efficiency, altitude) over the same range. No bugs this time. Cleanups applied in `4d66ad8`:
+- One definition instead of copies:
+  - Camera-frame truth: `tattoo_layout.camera_points` and `camera_truth` replace three copies (`shards.shard_trial`, `tattoo_layout.layout_trial`, `curves.tattoo_markers`).
+  - Tattoo patch region: `tattoo_layout.band_masks` (the pose-0 thigh and shank bands) and `outward_vertex_normals` (moved from `sta_field`) are used by both `prepare` and `anthropometrics.patch_masks`, which had re-implemented them. `SKEL_UP` is defined once.
+  - `patch_masks` returns `FEMUR`/`TIBIA` keys like every caller, so `shards.PATCH` is gone and `TISSUE_KEYS` lives next to the measure in `anthropometrics`. The tissue-thickness warning now names the anthropometric (`no tissue_thickness_thigh_m: ...`).
+  - Points dict to array: `data.dataset.points_array`, `points_dict`, `point_ids` are public; `artefacts.base.markers_to_array` wraps them and `array_to_markers` is gone.
+  - Seeds: `population.derived_seed` (body seed and shard seed), `body_rng(seed, stream, *key)` (the skin families' tissue child), `artefacts.base.family_seed` (the tissue seed rule in one function, used by `make_artefact`).
+  - Tissue link: `base.tissue_linked` and `with_tissue_link` replace three `getattr(params, 'tissue_link', False)` probes and two label builders.
+  - Hold and phase frames: `calibration_hold_frames` is a filter over `phase_frames`. `motion_presets.preset_hold_frames(name)` and `preset_phase_frames(name, fps)` answer for a preset, so `shards`, `curves` and `run_demo.py` no longer pair a motion name with a frame helper themselves.
+  - Provenance text: `data.skel.source_label(gender)` and `drift_note(gender)`; `shards` used to rebuild the same strings.
+  - The artefact figure file names (`CURVES_CSV`, `ARTEFACTS_JSON`) are in `calibrated_kabsch.paths`, which knee_viz may import, so the knee_viz copy and its sync test are gone.
+  - `demo.scene_from_layout` uses `payload.local_points`.
+- Simpler:
+  - `dataset_config.KEYS` is derived from the dataclass fields. `SHARD_COLUMNS` and `TEXT_COLUMNS` are derived from `MANIFEST_COLUMNS`. `check_manifest` counts duplicate rows with `Counter`.
+  - `curves.py`: `rows` through `functools.partial`, the two hold panels in one loop, `write_curves` takes a list. The figure code asks `MarkerFamily.removes` (True for dropout) instead of the family name.
+  - Removed: `data.dataset.body_from_export` (only a test used it), the unused `artefacts.base.STREAMS`, the repeated generator check in `sample_bodies`, the `skel_available` copy in `test_population.py` (the `skel_models` fixture), and the scenario constants copied into `test_demo.py`.
+- Layout trials: `layout_trial` passes `fps=LAYOUT_FPS` to `prepare`, so a layout folder's `spec.json` says 10 fps, its true rate, instead of the render default 15. The skel viewer takes `trial.fps` for both trial kinds (a rendered trial's is `spec.json`'s, so its golden is unchanged).
+- Speed:
+  - Tests run with one BLAS thread, as the generate workers do: `TEST_ENV` in the Makefile test targets (`test-fast`, `check`, `regression`) and the same four variables in the CI job. The test arrays are small, and waking BLAS threads for products such as `slice_points` and the nonuniform field cost more than the arithmetic. The efficiency reviewer measured the fast suite at `7670d57` on the loaded machine: 125.7 s wall and 359 s user with default threads, 65.2 s and 62 s with one thread, 896 passed both ways (its numbers, not rerun by me; my own runs are below). The goldens pass both ways (below).
+  - `test_standin_pop64` (slow) checks the 64-body counts from `body_split` and `mix_of` and generates only the first 4 bodies (one per mix, every motion and family): 1.60 s instead of 19 s to 83 s for 256 shards. Bodies do not depend on the population size, so they are those of the full run. `make data-smoke` and the smoke-twice test still run a whole config.
+  - `curves.py` builds the holds body once per body, not per holds family, and `patch_masks` once per body, not per skin family.
+  - `demo.scene_from_layout` reads only the joints from the export instead of decompressing every frame's meshes.
+
+How I checked that nothing changed:
+- Smoke dataset: `smoke_bytes_check.py` printed IDENTICAL after the cleanups: every shard, `manifest.csv` and `dataset.json` byte for byte against the reference run (both made with the same commit id in the shard meta).
+- `curves.csv`: sha1 `9ea1e2cb38084b41cc551d8f02a38727502d0a50`, unchanged (`.venv/bin/python -m calibrated_kabsch artefacts configs/artefacts --out <scratchpad>/curves_check`).
+- `make regression`: 4 passed (1.78 s), now with one BLAS thread. Goldens (`viz/tests/viewers/test_golden.py`): 5 passed with one BLAS thread (1.73 s) and with the default threads (1.86 s). No re-record, so the rule dropped nothing.
+
+Checks on the final code (`4d66ad8`):
+- `make check`: exit 0, 51.6 s wall, load average 4.6 to 3.4.
+  - `ruff check .`: "All checks passed!". `ruff format --check .`: "234 files already formatted".
+  - calibrated_kabsch 898 passed (38.92 s, slow tests included; 127.22 s at M7). marker_tracking 154 passed (0.28 s). viz 103 passed (11.77 s).
+- `make check-fast`: exit 0, 41.6 s wall, load average 3.0 to 3.0. calibrated_kabsch 895 passed, 3 deselected (29.44 s; 38.25 s at M7). marker_tracking 154 passed (0.27 s). viz 103 passed (11.30 s).
+- Test counts: calibrated_kabsch 898 = 899 at `7670d57` (896 fast + 3 slow) - 1 (`test_body_from_export`). viz 103 = 104 - 1 (the file-name sync test).
+- The three local datasets in `output/` were made at `0922bd8`. The cleanups keep shard bytes, so they stand (the M7 entry has their numbers).
+
+Not applied:
+- Would change bytes, so not a cleanup for this phase:
+  - Measure stand-in bodies on their holds export like SKEL bodies (one code path). The stand-in anthropometrics could change in the last bits, so the shard bytes would.
+  - Export SKEL bodies in-process with one loaded model per worker instead of one subprocess per shard. Faster (skel_pop32 took 128 s), and it would drop the CSV round trip that rounds the SKEL motion table to 10 significant digits; that changes SKEL shard bytes. Candidate for a later milestone that regenerates SKEL data.
+- Judged not worth it:
+  - The skel viewer's `rendered` branches as one `TrialView` record (simplification and altitude both suggested it). The tracking stats and the images depend on values computed later in `build_payload`, so the record would still need branches there; the fps branch is gone (above).
+  - Shared slide helpers for `nonlinear_flexion` and `hysteresis`: the common part is four lines per family.
+  - `generate.environment` as `unittest.mock.patch.dict`: a test helper in library code, for 10 lines.
+  - Family titles carried by the families and written into `artefacts.json` (altitude): it changes `artefacts.json`, and knee_viz falls back to the family name.
+  - Small test-fixture copies: `RIGID_BEYOND_M` in two test helpers, the `standin_export` fixture writing npz files, the stand-in fixture of `test_dataset.py` against `regression_cases`.
+  - `check_manifest` reads `dataset.json` twice and parses each shard's info twice; both are small next to reading the shard.
+- Efficiency, deferred to the milestone that next generates data at scale (they touch the numeric path of `generate`, or the SKEL export script):
+  - Run the skin families on the tattoo vertices only (press needs the full mesh). The reviewer measured 4.8 s to 1.96 s on 8 bodies x 4 motions, with byte-identical tattoo skin on all 32 shards; it estimates standin_pop64 at about 10 s instead of 19 s.
+  - Press: skip the normals of frames without a hand press (286 of a body's 366 frames). The reviewer measured byte-identical output; it saves about a quarter of a body task.
+  - SKEL: export all motions of a body in one process and without compression. Estimated 128 s to 70-80 s for skel_pop32 (reviewer's estimate, not measured end to end).
+- Efficiency, not applied:
+  - `check_manifest` reading only the header arrays of each shard (0.61 s to 0.08 s on standin_pop64): the full read also proves that every array decompresses.
+  - The `apply_sta` bit-for-bit check in one of the four `test_sta_field` cases only: with one BLAS thread a case takes 0.53 to 0.62 s instead of 1.8 to 2.3 s (reviewer's numbers), so all four cases keep the check.
+
+Open issues:
+- The deferred speed items above, for the milestone that next generates data at scale.
+- The default body split is not stratified by family (M7 entry). M12 decides.
+- Holds families are not applied to shards yet (M11).
+- CI time with one BLAS thread comes in the M8 entry.
+
+Next: M8 SE(3) and targets.
 
 ### M7 Generate command (2026-12-17)
 
@@ -123,6 +194,23 @@ Smoke dataset (`make data-smoke`; synthetic, stand-in bodies, ASSUMED artefact a
 
   The holds shard calibrates the exam shard of the same body: same tattoos, same frame. Interp absorbs `linear_rigid`, which is linear in the same angles (the council's circularity point). It does not absorb `hysteresis`, whose p95 stays near the oracle's.
 
+Local datasets, generated once from the M7 commit `0922bd8` (clean tree, `git_dirty` false in `generate.json`), with `.venv/bin/python -m calibrated_kabsch generate --config configs/datasets/<name>.json --overwrite`. Output in `output/calibrated_kabsch/datasets/<name>/` (git-ignored). Synthetic, ASSUMED artefact amplitudes.
+
+| dataset | shards | shard bytes | folder (`du -sk`) | wall time | workers | load average |
+|---|---|---|---|---|---|---|
+| standin_pop64 | 256 (64 holds, 64 each of exam, screw_home, random) | 20,443,608 | 20,432 KB | 19.3 s (`generate.json`), 19.74 s for the command | 8 | 4.2 to 7.7 |
+| skel_pop32 | 128 (32 holds, 32 each of exam, screw_home, random) | 10,384,127 | 10,464 KB | 127.9 s, 128.37 s for the command | 2 | 7.7 to 4.5 |
+
+- `check_manifest`: no problem in either. skel_pop32 has 16 male and 16 female bodies.
+- Default body split (seed 0): 16 test bodies in standin_pop64 (`hip_driven` 6, `linear_rigid` 5, `hysteresis` 4, `nonlinear_flexion` 1). 8 in skel_pop32 (`nonlinear_flexion` 3, `hip_driven` 2, `linear_rigid` 2, `hysteresis` 1).
+- Anthropometrics, min to max over the bodies, metres. standin_pop64: height 1.584 to 1.838, thigh girth 0.414 to 0.556, tissue thigh 0.051 to 0.074, tissue shank 0.026 to 0.040. skel_pop32: height 1.493 to 1.927, thigh girth 0.418 to 0.676, tissue thigh 0.037 to 0.069, tissue shank 0.018 to 0.033.
+- One SKEL export (exam, 160 frames, `/usr/bin/time -l`) peaks at 3.5 GB of memory and takes 7 to 10 s. Hence at most 2 SKEL workers by default.
+- An earlier `standin_pop64` run from the uncommitted tree took 83.0 s (8 workers, first run, load average 5.5 to 10.4). It was replaced by the run above.
+- The holds link on SKEL (`<scratchpad>/holds_link_check.py output/calibrated_kabsch/datasets/skel_pop32 skel_000 skel_003`). Exam shard, estimation error median / p95, rotation deg and translation mm, all 160 frames OK. Synthetic, TRACKING-ONLY:
+  - skel_000 (linear_rigid mix): oracle 4.62 / 12.42 deg, 5.89 / 28.59 mm; interp on holds 0.38 / 0.79 deg, 0.94 / 3.19 mm.
+  - skel_003 (hysteresis mix): oracle 5.93 / 9.25 deg, 6.64 / 20.65 mm; interp on holds 0.46 / 6.81 deg, 1.60 / 6.75 mm.
+- The Phase 2 review fixes after `0922bd8` do not change shard bytes (below), so these datasets match the final code apart from the commit id in each shard's `meta`.
+
 Commands and results (final code):
 - `make check`: exit 0, 142.95 s wall, at load average 4.3 to 10.2 (a game was running).
   - `ruff check .`: "All checks passed!". `ruff format --check .`: "234 files already formatted".
@@ -133,6 +221,7 @@ Commands and results (final code):
 - Test counts: calibrated_kabsch 892 fast = 841 + 26 + 7 + 7 + 2 + 9 architecture cases. 895 with the 3 slow tests.
 - `make regression`: 4 passed (2.61 s). Goldens: 5 passed (1.86 s).
 - `git status`: no file from `output/` or `models/`, and no npz.
+- CI on `0922bd8`, `gh run view 50052731757`: success (1 min 34 s). calibrated_kabsch 883 passed, 9 skipped, 3 deselected (46.07 s). marker_tracking 154 passed (0.47 s). viz 104 passed (22.02 s). Back under the 60 s fast-suite budget.
 
 Labels: every number above is synthetic: stand-in bodies, ASSUMED artefact amplitudes. The run errors come from oracle calibrations, so they are TRACKING-ONLY.
 
@@ -142,9 +231,9 @@ Open issues:
 - Holds families are not applied yet. M11 decides how `holds_from_shard` measures the hold bone frames (with `frame_error_d0` and `hold_touch_noise`, plus the (6, 6) covariance from M6).
 - Shards have no occlusion: a fixed camera would not see every thigh tattoo through the heel slide of exam (the `motion_presets.exam` docstring says so for `tattoo_layout`). Only dropout removes tattoos.
 - Families vary across bodies, not within a body. A leave-family-out split also leaves those bodies out, so its gap to leave-bodies-out mixes a new family with new bodies.
-- The default body split is not stratified by family. Smoke's 2 test bodies have no `linear_rigid` body. M12 can draw other splits from the tags.
-- `check_manifest` still loads every shard in full (M4).
-- The fast suite was over 60 s on CI at M6 (65.39 s). M7 removed about 5 s of fixture time and its new fast tests take about 3 s. The CI time comes in the next entry.
+- The default body split is not stratified by family: smoke's 2 test bodies include no `linear_rigid` body, and standin_pop64 has 1 `nonlinear_flexion` test body of 16. M12 can draw stratified splits from the family tags without new data.
+- `check_manifest` still loads every shard in full (M4); the Phase 2 review keeps it that way on purpose.
+- The fast suite was over 60 s on CI at M6 (65.39 s). At M7 it took 46.07 s on CI (above), and the Phase 2 review runs the tests with one BLAS thread.
 
 Open the smoke data: `.venv/bin/python -c "from calibrated_kabsch.data import dataset as d; print(d.read_manifest('output/calibrated_kabsch/datasets/smoke').shards)"`.
 
