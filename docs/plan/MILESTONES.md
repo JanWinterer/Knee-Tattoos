@@ -58,6 +58,16 @@ Steps:
 6. `ck/report/` no longer exists.
 Acceptance: golden payload tests green, viewers open with Wi-Fi off (human check), `make regression` green.
 
+### M3b SKEL visuals without Blender
+Small milestone before M4 (user request, 2026-12-17).
+Steps:
+1. `run_knee_bend.py`: when Blender is not found, skip the Blender step with a clear log message instead of failing. `--no-blender` does the same on purpose. With Blender the behaviour is unchanged.
+2. With the licensed models in `models/skel/`, generate the male right SKEL exports without Blender: the `knee_bend` export, and the 6-DOF `exam` and `exam_fixed_hip` files with `configs/sta_default.json` (`docs/SKEL_6DOF.md`). The multi-pose page also needs `calibration_holds` (`docs/MULTI_POSE_CALIBRATION.md`, "Data").
+3. `make_skel6dof_trials.py` on those files, then rebuild the demo, skel, robust and multi-pose viewers on SKEL data instead of the stand-in. Without renders, the skel viewer builds from the layout trial (no camera images), and the demo viewer takes its scene from the layout trial.
+4. Full test suite: report how many of the 5 SKEL tests now run instead of skipping.
+SKEL outputs stay in `output/` (git-ignored). Never commit SKEL files or exports. The stand-in stays the default for tests and CI.
+Acceptance: `make check` and `make regression` green, the four viewer goldens unchanged, the SKEL tests run locally and skip without exports, open commands for the rebuilt pages in `PROGRESS.md`.
+
 ---
 
 ## Phase 2: data at scale
@@ -104,7 +114,8 @@ Steps:
 3. `ck/core/estimate.py`: `EstimationContext`, `n_passes`, covariance fields. Defaults bit-identical.
 4. `ck/core/correction/calibration.py`: `CorrectionCalibration`.
 5. DOF uncertainty: sample 64 corrections, decompose, report std per DOF.
-Acceptance: posterior equals prior with zero holds, equals least squares with a flat prior. `make regression` green. On a `linear_rigid` stand-in trial the corrected flexion error drops below the plain Kabsch error (state numbers in `PROGRESS.md`, label synthetic).
+6. Preview command `python -m knee_viz preview <experiment or shard folder>` writes two PNGs: (a) the learned correction per segment and DOF against flexion, the population mean with a band, plus one fine-tuned held-out body; (b) flexion error with and without the correction on that body. Both carry the synthetic label.
+Acceptance: posterior equals prior with zero holds, equals least squares with a flat prior. `make regression` green. On a `linear_rigid` stand-in trial the corrected flexion error drops below the plain Kabsch error (state numbers in `PROGRESS.md`, label synthetic). The preview command writes both PNGs from a stand-in folder.
 
 ---
 

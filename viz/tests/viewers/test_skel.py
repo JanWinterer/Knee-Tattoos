@@ -37,3 +37,27 @@ def test_report_of_a_rendered_run_writes_the_figures_and_the_viewer(skel_inputs)
     names = [path.name for path in written]
     assert names == ['dof.png', 'errors.png', 'detection.png', 'frames.png', 'viewer.html']
     assert all(path.exists() for path in written) and (run_dir / 'detections.csv').exists()
+
+
+def test_report_of_a_layout_run_writes_the_viewer_without_camera_images(layout_inputs):
+    """A layout trial (scene.npz, no render): figures and the viewer, no detection figures."""
+    written = write_report(layout_inputs.run_dir)
+    assert [path.name for path in written] == ['dof.png', 'errors.png', 'viewer.html']
+    assert not (layout_inputs.run_dir / 'detections.csv').exists()
+
+
+def test_layout_payload_has_no_images_and_no_tracking_error(layout_inputs):
+    payload = skel.build_payload(layout_inputs.run_dir)
+    trial = layout_inputs.trial
+    n, k = len(trial.truth.knee_deg), len(payload['tattoos']['ids'])
+    assert payload['images'] is None
+    assert payload['fps'] == trial.fps == 10.0  # the motion's rate, not the render spec's 15 fps
+    stats = payload['stats']
+    assert stats['marker_err_mm'] < 1e-5  # true centres; saved with 9 decimals (m)
+    assert stats['detected'] == stats['slots'] == n * k
+    assert stats['max_deg'] == 90.0
+    assert 'No Blender render' in payload['lede']
+    scene_line, chain, skin = payload['footer']
+    assert 'motion "knee_bend"' in scene_line
+    assert chain.startswith('Chain: SKEL npz → tattoo sites') and 'tracking error is 0' in chain
+    assert 'all six DOF' in skin and 'make_skel6dof_trials.py' in skin

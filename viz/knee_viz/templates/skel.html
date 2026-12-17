@@ -19,6 +19,7 @@ h1{font-weight:500;font-size:clamp(30px,4.2vw,46px);line-height:1.05;letter-spac
 h2{font-weight:500;font-size:22px;line-height:1.2;letter-spacing:-.01em;margin:0 0 6px;text-wrap:balance}
 .sub{color:var(--ink2);font-size:14px;margin:0 0 14px;max-width:85ch}
 .stage{display:grid;grid-template-columns:minmax(0,1fr) auto 320px;gap:16px;align-items:stretch}
+.stage.nocam{grid-template-columns:minmax(0,1fr) 320px}
 .scene{position:relative;min-height:600px;background:var(--scene);border-radius:10px;overflow:hidden}
 .scene canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .scene .hint{position:absolute;left:12px;bottom:10px;font-size:13px;color:var(--ink2);pointer-events:none;background:color-mix(in srgb,var(--bg) 85%,transparent);padding:3px 8px;border-radius:6px}
@@ -95,7 +96,7 @@ footer p{max-width:95ch;margin:0 0 6px}
 </head>
 <body>
 <header class="band"><div class="wrap">
-  <h1>A SKEL knee, rendered, tracked and estimated</h1>
+  <h1 id="title">A SKEL knee, rendered, tracked and estimated</h1>
   <p class="lede" id="lede"></p>
   <p class="scope" id="scope"></p>
 </div></header>
@@ -265,13 +266,15 @@ function pose3d() {
   $('tag3d').textContent = `Knee ${D.knee_deg[i].toFixed(0)}°`;
 }
 
-/* camera picture */
+/* camera picture; a layout trial (D.images null) has none */
 function initCam() {
+  if (!D.images) { $('camv').remove(); document.querySelector('.stage').classList.add('nocam'); $('title').textContent = 'A SKEL knee, estimated from its true tattoo centres'; return; }
   const I = D.images, w = Math.min(I.w, 340), h = I.h * w / I.w;
   $('img').width = w; $('img').height = h; $('ov').setAttribute('viewBox', `0 0 ${I.w} ${I.h}`);
   $('camv').style.width = w + 'px';
 }
 function drawCam() {
+  if (!D.images) return;
   const I = D.images; $('img').src = I.frames[i];
   let h = '';
   const line = (uv, c, w) => uv ? `<path d="M${uv[0][0]} ${uv[0][1]}L${uv[1][0]} ${uv[1][1]}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>` : '';
@@ -295,21 +298,24 @@ function readouts() {
   }
   $('nF').textContent = D.n_used.FEMUR[i]; $('nT').textContent = D.n_used.TIBIA[i];
   const st = D.status[i], me = D.marker_err_mm[i];
-  $('status').textContent = st === 'OK' ? `Tracked tattoos are off by ${fmt(me, 2)} mm (median) in 3D.` : `No estimate in this pose (${st}): fewer than 3 tattoos tracked on one bone.`;
+  if (!D.images) $('status').textContent = st === 'OK' ? 'Markers are the true tattoo centres: no tracker, no tracking error.' : `No estimate in this pose (${st}): fewer than 3 tattoos on one bone.`;
+  else $('status').textContent = st === 'OK' ? `Tracked tattoos are off by ${fmt(me, 2)} mm (median) in 3D.` : `No estimate in this pose (${st}): fewer than 3 tattoos tracked on one bone.`;
   $('seek').value = i; drawHeads(); drawCam();
 }
 
-/* charts (x = true knee flexion) */
+/* charts: x = true knee flexion for a knee bend (flexion never decreases), else the pose number */
 const M = {l: 46, r: 10, t: 10, b: 26};
+let XV, X1, BEND;
+function xAxis() { const k = D.knee_deg; BEND = k.every((v, j) => !j || v >= k[j - 1]); XV = BEND ? k : k.map((_, j) => j); X1 = BEND ? k[k.length - 1] : k.length - 1; }
 function nice(lo, hi) { const span = hi - lo || 1, step = Math.pow(10, Math.floor(Math.log10(span / 4))), m = [1,2,5,10].find(m => span / (step*m) <= 5); const s = step * m; return {lo: Math.floor(lo / s) * s, hi: Math.ceil(hi / s) * s, s}; }
 const charts = {};
 function chart(id, series, tipRows) {
-  const svg = $(id), W = svg.clientWidth, H = svg.clientHeight, x = D.knee_deg, x1 = x[x.length - 1];
+  const svg = $(id), W = svg.clientWidth, H = svg.clientHeight, x = XV, x1 = X1;
   let lo = 0, hi = 0; series.forEach(s => s.v.forEach(v => { if (v != null) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }));
   const n = nice(lo, hi), X = v => M.l + (v / x1) * (W - M.l - M.r), Y = y => M.t + (1 - (y - n.lo) / (n.hi - n.lo)) * (H - M.t - M.b);
   let h = '';
   for (let y = n.lo; y <= n.hi + 1e-9; y += n.s) h += `<line x1="${M.l}" x2="${W - M.r}" y1="${Y(y)}" y2="${Y(y)}" stroke="var(--line)"/><text x="${M.l - 6}" y="${Y(y) + 4}" text-anchor="end">${+y.toFixed(2)}</text>`;
-  for (let v = 0; v <= x1 + 1e-9; v += W < 520 ? 30 : 15) h += `<text x="${X(v)}" y="${H - 6}" text-anchor="middle">${v}°</text>`;
+  for (let v = 0; v <= x1 + 1e-9; v += BEND ? (W < 520 ? 30 : 15) : (W < 520 ? 40 : 20)) h += `<text x="${X(v)}" y="${H - 6}" text-anchor="middle">${v}${BEND ? '°' : ''}</text>`;
   h += `<line x1="${M.l}" x2="${W - M.r}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--ink2)" stroke-opacity=".5"/>`;
   series.forEach(s => { let d = '', pen = false; s.v.forEach((v, j) => { if (v == null) { pen = false; return; } d += (pen ? 'L' : 'M') + X(x[j]).toFixed(1) + ' ' + Y(v).toFixed(1); pen = true; }); h += `<path d="${d}" fill="none" stroke="var(${s.c})" stroke-width="${s.w || 2}" stroke-linejoin="round"${s.dash ? ' stroke-dasharray="5 4"' : ''}${s.o ? ` stroke-opacity="${s.o}"` : ''}/>`; });
   h += `<line class="head" y1="${M.t}" y2="${H - M.b}" stroke="var(--ink)" stroke-width="1.5"/><line class="hover" y1="${M.t}" y2="${H - M.b}" stroke="var(--ink2)" stroke-dasharray="3 3" visibility="hidden"/>`;
@@ -327,13 +333,13 @@ function drawCharts() {
   });
   drawHeads();
 }
-function drawHeads() { for (const id in charts) { const h = $(id).querySelector('.head'); if (h) { const x = charts[id].X(D.knee_deg[i]); h.setAttribute('x1', x); h.setAttribute('x2', x); } } }
-function nearest(deg) { let b = 0; D.knee_deg.forEach((v, j) => { if (Math.abs(v - deg) < Math.abs(D.knee_deg[b] - deg)) b = j; }); return b; }
+function drawHeads() { for (const id in charts) { const h = $(id).querySelector('.head'); if (h) { const x = charts[id].X(XV[i]); h.setAttribute('x1', x); h.setAttribute('x2', x); } } }
+function nearest(xv) { let b = 0; XV.forEach((v, j) => { if (Math.abs(v - xv) < Math.abs(XV[b] - xv)) b = j; }); return b; }
 function hoverable(id, tip) {
   const svg = $(id), el = $(tip);
   const at = e => { const c = charts[id], r = svg.getBoundingClientRect(), x = e.clientX - r.left; return {j: nearest((x - M.l) / (c.W - M.l - M.r) * c.x1), x}; };
-  svg.addEventListener('pointermove', e => { const {j, x} = at(e), c = charts[id]; const hv = svg.querySelector('.hover'); hv.setAttribute('x1', c.X(D.knee_deg[j])); hv.setAttribute('x2', c.X(D.knee_deg[j])); hv.setAttribute('visibility', 'visible');
-    el.textContent = ''; const head = document.createElement('div'); head.textContent = `knee ${D.knee_deg[j].toFixed(0)}°`; head.style.color = 'var(--ink2)'; el.append(head);
+  svg.addEventListener('pointermove', e => { const {j, x} = at(e), c = charts[id]; const hv = svg.querySelector('.hover'); hv.setAttribute('x1', c.X(XV[j])); hv.setAttribute('x2', c.X(XV[j])); hv.setAttribute('visibility', 'visible');
+    el.textContent = ''; const head = document.createElement('div'); head.textContent = (BEND ? '' : `pose ${j} · `) + `knee ${D.knee_deg[j].toFixed(0)}°`; head.style.color = 'var(--ink2)'; el.append(head);
     const rows = c.tipRows ? c.tipRows(j) : c.series.map(s => [s.c, s.n + ': ' + (s.v[j] == null ? '–' : s.v[j].toFixed(2) + UNIT(sel))]);
     rows.forEach(([col, text]) => { const row = document.createElement('div'); row.innerHTML = `<i class="sw" style="background:var(${col})"></i> `; row.append(text); el.append(row); });
     el.style.display = 'block'; el.style.left = Math.max(0, Math.min(x + 12, svg.clientWidth - el.offsetWidth)) + 'px'; el.style.top = '8px'; });
@@ -353,7 +359,7 @@ function summary() {
   const wa = worst(DOF.slice(0, 3)), wt = worst(DOF.slice(3)), sum = s => DOF.reduce((a, k) => a + D.summary[s][k].median, 0);
   $('budgetTitle').textContent = `Median total error: ${D.summary.total[wa].median.toFixed(1)}° (${NAME[wa].toLowerCase()}) and ${D.summary.total[wt].median.toFixed(1)} mm (${NAME[wt].toLowerCase()}); ${sum('estimation') > sum('tracking') ? 'skin drift, not the camera, is the larger cause' : 'camera tracking is the larger cause'}`;
   const s = D.stats;
-  $('tiles').innerHTML = `<div><b>${s.femur_moves_mm.toFixed(1)} mm</b><span>how far the femur moves during the bend</span></div><div><b>${s.thigh_drift_end_mm.toFixed(0)} mm</b><span>median thigh tattoo drift against the femur at ${s.max_deg.toFixed(0)}°</span></div><div><b>${s.shank_drift_end_mm.toFixed(0)} mm</b><span>median shank tattoo drift against the tibia at ${s.max_deg.toFixed(0)}°</span></div><div><b>${s.marker_err_mm.toFixed(2)} mm</b><span>median 3D error of a tracked tattoo (${s.detected} of ${s.slots} sightings tracked)</span></div>`;
+  $('tiles').innerHTML = `<div><b>${s.femur_moves_mm.toFixed(1)} mm</b><span>how far the femur moves during the bend</span></div><div><b>${s.thigh_drift_end_mm.toFixed(0)} mm</b><span>median thigh tattoo drift against the femur at ${s.max_deg.toFixed(0)}°</span></div><div><b>${s.shank_drift_end_mm.toFixed(0)} mm</b><span>median shank tattoo drift against the tibia at ${s.max_deg.toFixed(0)}°</span></div><div><b>${s.marker_err_mm.toFixed(2)} mm</b><span>${D.images ? `median 3D error of a tracked tattoo (${s.detected} of ${s.slots} sightings tracked)` : 'tracking error: the markers are the true tattoo centres (no render, no tracker)'}</span></div>`;
   $('foot').innerHTML = ''; D.footer.forEach(t => { const p = document.createElement('p'); p.textContent = t; $('foot').append(p); });
 }
 
@@ -368,7 +374,7 @@ function loop(now) {
 function setPlay(p) { playing = p; $('play').textContent = p ? 'Pause' : 'Play'; }
 
 getData().then(data => {
-  D = data;
+  D = data; xAxis();
   $('scope').textContent = D.label; $('lede').textContent = D.lede;
   $('seek').max = D.n - 1;
   buildRows(); initCam(); initScene(); summary(); selectDof('flexion_deg'); ['cA', 'cB', 'cD'].forEach(id => hoverable(id, 'tip' + id.slice(1)));

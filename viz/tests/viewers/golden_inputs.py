@@ -205,6 +205,30 @@ def skel_inputs(root: Path) -> SkelInputs:
     return SkelInputs(folder, trial, result, pipeline.write(result, folder / 'runs' / 'oracle', trial_folder=folder))
 
 
+# ---- layout (not a golden) -------------------------------------------------------------------------------
+
+
+@dataclass
+class LayoutInputs:
+    folder: Path  # the layout trial folder (scene.npz, spec.json, aruco/, no render)
+    npz_path: Path
+    trial: Trial
+    run_dir: Path
+
+
+def layout_inputs(root: Path) -> LayoutInputs:
+    """Stand-in 6-DOF knee bend (16 poses, hip still, default STA), the tattoo layout with 4 tattoos per
+    segment and true centres as markers (no render), oracle run. Input of the skel and demo viewers' layout
+    paths; no golden is recorded from it."""
+    npz_path = skel6dof_npz(short_knee_bend(), root / 'skel6dof_knee_bend_standin_right_seed0.npz', 'knee_bend')
+    folder = root / 'layout_standin_right'
+    trial = saved(tattoo_layout.layout_trial(npz_path, folder, n_per_segment=4), folder)
+    result = pipeline.run(trial)
+    return LayoutInputs(
+        folder, npz_path, trial, pipeline.write(result, folder / 'runs' / 'oracle', trial_folder=folder)
+    )
+
+
 # ---- robust ----------------------------------------------------------------------------------------------
 
 

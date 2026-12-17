@@ -88,6 +88,8 @@ the figures with `knee_viz`:
 - `make_rigid_trial`: a real recording of markers on one rigid object. Nothing moves, so everything it
   reports is camera noise.
 - `run_demo`: a simulated knee exam with made-up skin drift and a camera model, plus a 3D viewer.
+  `--layout <layout trial folder>` puts a layout trial of `make_skel6dof_trials` (SKEL or stand-in) into
+  the same viewer, with simulated camera noise on the true tattoo centres.
 
 To run the estimator again on a saved trial, for example with other settings. `run` writes the numbers
 only; `knee_viz report` draws the figures from the run folder (`make run TRIAL=<name>` does both):
@@ -110,7 +112,8 @@ skin artefact field whose amplitudes are ASSUMED, not measured. Results are a te
 not a validation against real tissue. Details, limits and deviations: `docs/SKEL_6DOF.md`.
 
 ```
-python run_knee_bend.py male right --motion exam --sta configs/sta_default.json     # SKEL + Blender
+python run_knee_bend.py male right --motion exam --sta configs/sta_default.json     # SKEL (+ Blender scene if found)
+python run_knee_bend.py male right --motion exam --sta configs/sta_default.json --no-blender   # no Blender step
 python scripts/check_export.py output/skel6dof/skel6dof_exam_male_right_seed0.npz
 
 # without SKEL, on the stand-in:

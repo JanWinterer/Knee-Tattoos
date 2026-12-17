@@ -6,7 +6,8 @@ aligned with the skin normal, so it moves with SKEL's skin. The camera uses Open
 field of view (like the D456) and sits about 0.65 m lateral and slightly anterior of the knee.
 
 prepare() writes spec.json, aruco/<id>.png, segment_map.csv and scene.npz (true tattoo and bone poses)
-into the trial folder. It needs OpenCV.
+into the trial folder. It needs OpenCV. layout_trial() makes a Trial from them without rendering: the true
+tattoo centres are the markers (scripts/make_skel6dof_trials.py, run_demo.py --layout).
 """
 
 from __future__ import annotations
@@ -19,11 +20,14 @@ import numpy as np
 
 from calibrated_kabsch.core.rigid_transforms import apply_T, inv_T, make_T
 from calibrated_kabsch.data import io
-from calibrated_kabsch.data.skel import bone_indices, farthest_points, true_bone_frames
+from calibrated_kabsch.data.skel import bone_indices, farthest_points, skin_note, source_name, true_bone_frames
+from calibrated_kabsch.data.trial import Trial, Truth
 
 TRACKER = 'aruco_4x4_50'
 MARKER_PX, QUIET_PX = 120, 20  # marker image: 6 cells x 20 px, plus one white cell around it
 SURFACE_OFFSET_M = 0.0006
+LAYOUT_NOTE = 'tattoo layout of a rendered trial, true tattoo centres (no rendering, no tracker)'
+LAYOUT_FPS = 10.0  # frame rate of a layout trial: that of the exam and calibration_holds presets
 
 logger = logging.getLogger(__name__)
 
@@ -200,3 +204,45 @@ def prepare(
         fx * size / dist.min(),
     )
     return spec
+
+
+def layout_trial(npz_path: str | Path, folder: str | Path, n_per_segment: int) -> Trial:
+    """Tattoo sites and camera from prepare(); the true tattoo centres are the markers (no rendering).
+
+    Args:
+        npz_path: the 6-DOF npz.
+        folder: trial folder; tattoo_layout writes spec.json, aruco/, segment_map.csv and scene.npz into it.
+        n_per_segment: tattoos per segment.
+
+    Returns:
+        A Trial in the camera frame, like a rendered trial, with truth (bone frames and tattoo centres).
+    """
+    prepare(npz_path, folder, n_per_segment=n_per_segment)
+    scene = np.load(Path(folder) / 'scene.npz')
+    T_cam_world = inv_T(scene['T_world_cam'])  # world -> camera
+    centres_cam = apply_T(T_cam_world, scene['centres'])  # (P, K, 3) true tattoo centres, camera frame
+    marker_ids = [int(marker_id) for marker_id in scene['ids']]
+    markers = {
+        frame: {marker_id: centres_cam[frame, k] for k, marker_id in enumerate(marker_ids)}
+        for frame in range(len(centres_cam))
+    }
+    T_cam_femur, T_cam_tibia = T_cam_world @ scene['B_F'], T_cam_world @ scene['B_T']  # true frames, camera
+    truth = Truth(
+        T_FT=inv_T(T_cam_femur) @ T_cam_tibia,
+        B_F=T_cam_femur,
+        B_T=T_cam_tibia,
+        points=markers,
+        knee_deg=np.asarray(scene['knee_deg'], dtype=float),
+    )
+    side = str(scene['side'])
+    return Trial(
+        name=Path(folder).name,
+        markers=markers,
+        segment_map=io.read_segment_map(Path(folder) / 'segment_map.csv'),
+        side=side,
+        fps=LAYOUT_FPS,
+        source=source_name(npz_path, side) + ', tattoo layout',
+        notes=[LAYOUT_NOTE, skin_note(npz_path)],
+        truth=truth,
+        extras={'kind': 'skel6dof_layout', 'npz': str(npz_path)},
+    )

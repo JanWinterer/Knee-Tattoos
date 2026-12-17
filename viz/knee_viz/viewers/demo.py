@@ -3,24 +3,30 @@
 The run's numbers come from its run folder (tables, bone_frames.npz, diagnostics.npz). The simulated scene
 (world frame W: true bone frames, tattoo positions and normals, the camera, the motion's phases) is not a run
 output; scripts/run_demo.py passes it as a DemoScene of plain arrays.
+
+scene_from_layout builds the scene from a layout trial folder instead (SKEL or stand-in, scene.npz of
+sim/tattoo_layout.py), turned into W. The page still draws bones and skin as simple shapes.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 from calibrated_kabsch.core import knee_angles
-from calibrated_kabsch.core.rigid_transforms import apply_T
-from calibrated_kabsch.data import run_folder
+from calibrated_kabsch.core.rigid_transforms import apply_T, inv_T, make_T
+from calibrated_kabsch.data import io, run_folder
+from calibrated_kabsch.data.rendered import SCENE_FILE
+from calibrated_kabsch.data.skel import bone_indices
 from calibrated_kabsch.evaluation.metrics import SOURCE_NAMES
 from knee_viz.viewers import page
 from knee_viz.viewers.payload import dof_summary, rounded
 
 TEMPLATE = 'demo.html'
+SIM_RADIUS = {'FEMUR': 0.07, 'TIBIA': 0.055}  # m, skin cylinders of the simulated scene
 
 
 @dataclass
@@ -39,6 +45,9 @@ class DemoScene:
     B_T: np.ndarray  # (n, 4, 4) true tibia frame
     femur_len: float
     tibia_len: float
+    fps: int = 30  # frames per second of t
+    radius: dict = field(default_factory=lambda: dict(SIM_RADIUS))  # skin cylinder radius per segment, m
+    page: dict | None = None  # overrides for a scene that is not the simulated one: lede, footer, room
 
 
 def scene_from_simulation(sim, spans: list, femur_len: float, tibia_len: float) -> DemoScene:
@@ -58,6 +67,60 @@ def scene_from_simulation(sim, spans: list, femur_len: float, tibia_len: float) 
         B_T=sim.B_T_W,
         femur_len=femur_len,
         tibia_len=tibia_len,
+    )
+
+
+def scene_from_layout(
+    folder: str | Path,
+    R_W_anat0: np.ndarray,
+    hip_W: np.ndarray,
+    fps: int,
+    phase: np.ndarray,
+    spans: list,
+    page: dict | None = None,
+) -> DemoScene:
+    """DemoScene from a layout trial folder (scene.npz of sim/tattoo_layout.py, model world), turned into W.
+
+    One rigid transform moves the model world so that the pose-0 femur frame has the axes R_W_anat0 (3, 3)
+    and the hip sits at hip_W (3,) m, femur_len along -Z from the knee. Bone lengths come from the npz
+    joints at pose 0 (hip to knee, knee to ankle). The skin radius of a segment is the median distance of
+    its tattoo centres from the bone's long axis at pose 0. page: {'lede': str, 'footer': [str], 'room': bool}
+    for the page text, and room False to leave out the table, torso and other leg.
+    """
+    with np.load(Path(folder) / SCENE_FILE) as z:
+        scene = {key: z[key] for key in z.files}
+    side = str(scene['side'])
+    femur_index, tibia_index = bone_indices(side)
+    joints = np.asarray(io.load_npz(str(scene['npz']))['joints'], dtype=float)[0]
+    femur_len = float(np.linalg.norm(joints[femur_index] - joints[tibia_index]))
+    tibia_len = float(np.linalg.norm(joints[tibia_index] - joints[tibia_index + 1]))  # the talus joint is next
+    B_F_W0 = make_T(R_W_anat0, np.asarray(hip_W, dtype=float) - femur_len * R_W_anat0[:, 2])
+    T_W_model = B_F_W0 @ inv_T(scene['B_F'][0])
+    B_F, B_T = T_W_model @ scene['B_F'], T_W_model @ scene['B_T']
+    ids = [int(i) for i in scene['ids']]
+    segment_map = io.read_segment_map(Path(folder) / 'segment_map.csv')
+    segments = [segment_map[i][0] for i in ids]
+    radius = {}
+    for seg, B0 in (('FEMUR', B_F[0]), ('TIBIA', B_T[0])):
+        local = apply_T(inv_T(B0), apply_T(T_W_model, scene['centres'][0][[s == seg for s in segments]]))
+        radius[seg] = round(float(np.median(np.hypot(local[:, 0], local[:, 1]))), 4)
+    n = len(B_F)
+    return DemoScene(
+        t=np.arange(n) / fps,
+        phase=np.asarray(phase),
+        spans=spans,
+        dof=knee_angles.decompose(inv_T(B_F) @ B_T, side),
+        T_W_C=T_W_model @ scene['T_world_cam'],
+        ids=ids,
+        positions=apply_T(T_W_model, scene['centres']),
+        normals=scene['normals'] @ T_W_model[:3, :3].T,
+        B_F=B_F,
+        B_T=B_T,
+        femur_len=femur_len,
+        tibia_len=tibia_len,
+        fps=fps,
+        radius=radius,
+        page=page,
     )
 
 
@@ -92,14 +155,14 @@ def build_payload(run_dir: str | Path, scene: DemoScene, real: dict | None) -> d
     n, T_W_C = len(scene.t), scene.T_W_C
     return {
         'label': run.meta['label'],
-        'fps': 30,
+        'fps': scene.fps,
         't': rounded(scene.t, 3),
         'phases': [{'name': name, 'start': float(a), 'end': float(b)} for name, a, b in scene.spans],
         'phase': [int(p) for p in scene.phase],
         'cam': [round(float(v), 5) for v in T_W_C[:3, :].ravel()],
         'femur_len': scene.femur_len,
         'tibia_len': scene.tibia_len,
-        'radius': {'FEMUR': 0.07, 'TIBIA': 0.055},
+        'radius': scene.radius,
         'ids': scene.ids,
         'seg': [segment_of[i] for i in scene.ids],
         'BF': [pose12(B) for B in scene.B_F],
@@ -119,6 +182,7 @@ def build_payload(run_dir: str | Path, scene: DemoScene, real: dict | None) -> d
         'marker_err_mm': rounded(run.marker_errors['median_mm'], 2),
         'summary': {src: dof_summary(errors[src], ('median', 'p95')) for src in SOURCE_NAMES},
         'real': real,
+        **(scene.page or {}),
     }
 
 

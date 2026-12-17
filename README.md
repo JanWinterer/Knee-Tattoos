@@ -38,7 +38,7 @@ First, in-silico experiment: the [SKEL](https://github.com/MarilynKeller/SKEL) b
 
 ### Setup
 
-Needs Python 3.12, git and [Blender](https://www.blender.org/download/)
+Needs Python 3.12, git and [Blender](https://www.blender.org/download/) (Blender only for the scene step; see below)
 
 ```bash
 python3.12 -m venv .venv            # Windows: py -3.12 -m venv .venv
@@ -62,6 +62,12 @@ Each case runs three steps and stops at the first error:
 1. `scripts/knee_bend_export.py`: SKEL poses → `output/knee_bend/knee_bend_anim_<gender>_<side>.npz`
 2. `scripts/check_export.py`: validates the `.npz` (shapes, NaNs, topology, angles, rigid bones)
 3. `viz/blender/blender_import_knee.py`: `.npz` → `output/knee_bend/knee_bend_<gender>_<side>.blend`
+
+Without Blender (not found, or `--no-blender`), step 3 is skipped with a message; the `.npz` is still written and checked:
+
+```bash
+python run_knee_bend.py male right --no-blender
+```
 
 `output/` is git-ignored; everything in it can be regenerated.
 

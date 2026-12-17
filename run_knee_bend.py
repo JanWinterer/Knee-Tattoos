@@ -12,6 +12,11 @@ optional skin artefact field (--sta, ASSUMED amplitudes), then the result is che
 Blender. Output goes to output/skel6dof/.
 
     python run_knee_bend.py male right --motion exam --sta configs/sta_default.json
+
+Without Blender (not installed, or --no-blender), the Blender scene step is skipped with a message and the
+npz files are still written and checked.
+
+    python run_knee_bend.py male right --motion exam --sta configs/sta_default.json --no-blender
 """
 
 import argparse
@@ -29,6 +34,7 @@ MOTION_PRESETS = ('knee_bend', 'exam', 'screw_home', 'random')  # calibrated_kab
 
 
 def find_blender():
+    """Path of the Blender executable: $BLENDER, then the PATH, then the usual install folder. None if not found."""
     if os.environ.get('BLENDER'):
         return os.environ['BLENDER']
     if shutil.which('blender'):
@@ -43,7 +49,7 @@ def find_blender():
     for path in candidates:
         if os.path.exists(path):
             return path
-    sys.exit('Blender not found. Set the BLENDER environment variable to the blender executable.')
+    return None
 
 
 def run(step, cmd):
@@ -53,12 +59,24 @@ def run(step, cmd):
         sys.exit(f'FAILED at: {step}')
 
 
+def build_scene(step, blender, npz, blend, force):
+    """The Blender scene step, or a skip message when there is no Blender (blender None)."""
+    if blender is None:
+        print(f'--- {step}: skipped, no Blender. {npz} is written and checked; no {blend}.', flush=True)
+        return
+    run(
+        step,
+        [blender, '-b', '--python', os.path.join('viz', 'blender', 'blender_import_knee.py'), '--', npz, blend]
+        + (['--force'] if force else []),
+    )
+
+
 def run_case(gender, side, blender, force):
     npz = os.path.join(OUT_DIR, f'knee_bend_anim_{gender}_{side}.npz')
     blend = os.path.join(OUT_DIR, f'knee_bend_{gender}_{side}.blend')
     print(f'\n===== {gender} {side}')
     # Check this first, so nothing is regenerated when the scene would not be saved anyway.
-    if os.path.exists(os.path.join(ROOT, blend)) and not force:
+    if blender is not None and os.path.exists(os.path.join(ROOT, blend)) and not force:
         sys.exit(f'{blend} already exists (maybe edited by a teammate). Use --force to overwrite it.')
     # sys.executable = the Python running this script, i.e. the project's .venv
     run(
@@ -66,11 +84,7 @@ def run_case(gender, side, blender, force):
         [sys.executable, os.path.join('scripts', 'knee_bend_export.py'), '--gender', gender, '--side', side],
     )
     run('2/3 check export', [sys.executable, os.path.join('scripts', 'check_export.py'), npz])
-    run(
-        '3/3 build Blender scene',
-        [blender, '-b', '--python', os.path.join('viz', 'blender', 'blender_import_knee.py'), '--', npz, blend]
-        + (['--force'] if force else []),
-    )
+    build_scene('3/3 build Blender scene', blender, npz, blend, force)
 
 
 def motion_csv_and_name(motion, seed):
@@ -113,7 +127,7 @@ def run_case_6dof(gender, side, blender, force, motion, sta, seed):
     export = os.path.join(SKEL6DOF_DIR, f'skel_export_{motion_name}_{gender}_{side}.npz')
     npz = os.path.join(SKEL6DOF_DIR, f'skel6dof_{motion_name}_{gender}_{side}_seed{seed}.npz')
     blend = os.path.splitext(npz)[0] + '.blend'
-    if os.path.exists(os.path.join(ROOT, blend)) and not force:
+    if blender is not None and os.path.exists(os.path.join(ROOT, blend)) and not force:
         sys.exit(f'{blend} already exists. Use --force to overwrite it.')
     run(
         '1/5 export SKEL with the motion',
@@ -145,19 +159,33 @@ def run_case_6dof(gender, side, blender, force, motion, sta, seed):
     ]
     run('2/5 add the 6-DOF knee motion and the STA field', make + (['--sta', sta] if sta else []))
     run('3/5 check export (6-DOF mode)', [sys.executable, os.path.join('scripts', 'check_export.py'), npz])
-    run(
-        '4/5 build Blender scene',
-        [blender, '-b', '--python', os.path.join('viz', 'blender', 'blender_import_knee.py'), '--', npz, blend]
-        + (['--force'] if force else []),
-    )
+    build_scene('4/5 build Blender scene', blender, npz, blend, force)
     print(f'--- 5/5 done: {npz}')
 
 
-def main():
+def blender_or_skip(no_blender):
+    """The Blender executable, or None (with a message) when --no-blender is set or Blender is not found."""
+    if no_blender:
+        print('--no-blender: the Blender scene step is skipped.', flush=True)
+        return None
+    blender = find_blender()
+    if blender is None:
+        print(
+            'Blender not found ($BLENDER, PATH, the usual install folder): the Blender scene step is skipped. '
+            'Set BLENDER to the blender executable to build the scenes.',
+            flush=True,
+        )
+    return blender
+
+
+def main(argv=None):
     parser = argparse.ArgumentParser(description='SKEL knee bend -> Blender, for one or all cases.')
     parser.add_argument('gender', choices=['male', 'female', 'all'])
     parser.add_argument('side', nargs='?', choices=['right', 'left'], default='right')
     parser.add_argument('--force', action='store_true', help='overwrite existing .blend files')
+    parser.add_argument(
+        '--no-blender', action='store_true', help='skip the Blender scene step (as when Blender is not found)'
+    )
     parser.add_argument('--motion', help=f'6-DOF generator: motion preset {MOTION_PRESETS} or motion CSV')
     parser.add_argument('--sta', help='6-DOF generator: STA config JSON, e.g. configs/sta_default.json (default: off)')
     parser.add_argument(
@@ -165,11 +193,11 @@ def main():
         type=int,
         help='6-DOF generator: STA seed and random-preset seed (default: the seed in the STA config, or 0)',
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if (args.sta or args.seed is not None) and not args.motion:
         sys.exit('--sta and --seed only work together with --motion.')
 
-    blender = find_blender()
+    blender = blender_or_skip(args.no_blender)
 
     if args.gender == 'all':
         cases = [(g, s) for g in ('male', 'female') for s in ('right', 'left')]
@@ -180,7 +208,10 @@ def main():
             run_case_6dof(gender, side, blender, args.force, args.motion, args.sta, args.seed)
         else:
             run_case(gender, side, blender, args.force)
-    print(f'\nDone: {len(cases)} case(s) in {SKEL6DOF_DIR if args.motion else OUT_DIR}')
+    print(
+        f'\nDone: {len(cases)} case(s) in {SKEL6DOF_DIR if args.motion else OUT_DIR}'
+        + ('' if blender else ' (no Blender scenes)')
+    )
 
 
 if __name__ == '__main__':

@@ -1,4 +1,5 @@
-"""The golden inputs (golden_inputs.py), built once per test session: they take a few seconds each."""
+"""The golden inputs (golden_inputs.py), and the layout input, built once per test session: they take a few
+seconds each."""
 
 import golden_inputs as gi
 import pytest
@@ -22,3 +23,8 @@ def robust_inputs(tmp_path_factory) -> gi.RobustInputs:
 @pytest.fixture(scope='session')
 def multi_pose_inputs(tmp_path_factory) -> gi.MultiPoseInputs:
     return gi.multi_pose_inputs(tmp_path_factory.mktemp('multi_pose'))
+
+
+@pytest.fixture(scope='session')
+def layout_inputs(tmp_path_factory) -> gi.LayoutInputs:
+    return gi.layout_inputs(tmp_path_factory.mktemp('layout'))

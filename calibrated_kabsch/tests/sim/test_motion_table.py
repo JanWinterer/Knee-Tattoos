@@ -1,5 +1,7 @@
 """Motion table loader (sim/motion_table.py) and presets (sim/motion_presets.py)."""
 
+import itertools
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -165,3 +167,14 @@ def test_calibration_holds_settings_can_change():
         motion_presets.calibration_hold_phases(hold_s=0.0)
     with pytest.raises(ValueError, match='must be at 0 deg'):
         motion_presets.calibration_hold_phases(flexions_deg=(10.0, 45.0))
+
+
+def test_phase_frames_cover_the_preset_frames():
+    exam_ranges = motion_presets.phase_frames(motion_presets.EXAM_PHASES, 10.0)
+    assert [name for name, _, _ in exam_ranges] == [phase[0] for phase in motion_presets.EXAM_PHASES]
+    assert exam_ranges[0][1] == 0 and exam_ranges[-1][2] == len(motion_presets.exam())
+    assert all(previous[2] == current[1] for previous, current in itertools.pairwise(exam_ranges))
+    holds = motion_presets.phase_frames(motion_presets.calibration_hold_phases(), 10.0)
+    assert [list(range(a, b)) for name, a, b in holds if name.startswith('hold')] == (
+        motion_presets.calibration_hold_frames()
+    )

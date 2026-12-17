@@ -11,7 +11,8 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M1 Lint and hygiene | DONE | see `git log --grep '^M1'` | 2026-12-16 |
 | M1b Separate-branch policy | DONE | see `git log --grep '^M1b'` | 2026-12-16 |
 | M2 viz package skeleton | DONE | see `git log --grep '^M2'` | 2026-12-16 |
-| M3 Viewers, diagnostics, offline assets | DONE (human Wi-Fi-off check open) | see `git log --grep '^M3'` | 2026-12-16 |
+| M3 Viewers, diagnostics, offline assets | DONE (Wi-Fi-off check passed, user, 2026-12-17) | see `git log --grep '^M3'` | 2026-12-16 |
+| M3b SKEL visuals without Blender | DONE | see `git log --grep '^M3b'` | 2026-12-17 |
 | M4 Dataset shards | TODO | | |
 | M5 Body population | TODO | | |
 | M6 Artefact families | TODO | | |
@@ -43,6 +44,138 @@ Recorded on the Mac (Python 3.12.16, `.venv/bin/python --version`) at `a32a3b8`,
 Newest entry on top. Per milestone: plan, what changed (files), commands run with results, open issues, next step.
 
 Phase tags: `phase-0-done` on `8b89a8d` (M1). `phase-1-done` on the commit that adds the Phase 1 review entry below (the last commit, as the user asked).
+
+### M3b SKEL visuals without Blender (2026-12-17)
+
+M3 human check: the user opened the viewer pages with Wi-Fi off on 2026-12-17. It passed, so M3 is fully DONE.
+
+Plan:
+1. `run_knee_bend.py`: `find_blender` returns None instead of exiting. A missing Blender, or `--no-blender`, logs one line and skips the scene step. Tests with a fake Blender on the stand-in path.
+2. Exports for male right without Blender: `knee_bend`, then `exam` and `exam_fixed_hip` with `configs/sta_default.json`, plus `calibration_holds` for the multi-pose page.
+3. Viewers without renders: `knee_viz report` also writes the skel viewer for layout trials, without camera images. The demo viewer can take its scene from a layout trial (`run_demo.py --npz`). The rendered and default paths stay as they are, so the goldens do not change.
+4. Run `make_skel6dof_trials.py` on both exam files, then `make_robust_viewer.py`, `make_multi_pose_viewer.py` and `run_demo.py --npz`. Then `make check`, `make regression`, and the count of the 5 SKEL tests.
+
+Plan vs code: `run_demo.py` takes `--layout <layout trial folder>`, not `--npz`. The layout trial already exists after `make_skel6dof_trials.py`, so the script reuses it instead of placing the tattoos again.
+
+What changed:
+- `run_knee_bend.py`:
+  - `find_blender` returns None instead of exiting.
+  - New `build_scene` runs the Blender step, or prints `--- <step>: skipped, no Blender. <npz> is written and checked; no <blend>.`
+  - New `blender_or_skip`: `--no-blender` prints `--no-blender: the Blender scene step is skipped.` A missing Blender prints `Blender not found ($BLENDER, PATH, the usual install folder): the Blender scene step is skipped. Set BLENDER ...`. The final line adds `(no Blender scenes)`.
+  - The "`.blend` already exists" guard applies only when a scene will be built. With Blender, every step and command is as before.
+  - `main(argv=None)`, for the tests.
+- Skel viewer without renders (`viz/knee_viz/viewers/skel.py`, `templates/skel.html`):
+  - A run whose trial folder has `scene.npz` but no `render/` (a layout trial) gets `images: None`.
+  - Its tracking numbers come from the run: median marker error, and every marker counts as seen.
+  - The camera settings come from `spec.json`, the fps is the trial's (10, not the render's 15), and the lede and footer say "no Blender render, no tracker".
+  - The page drops the camera panel and changes the title and the tracking texts when `images` is null.
+  - For 6-DOF files the footer names the motion and replaces "SKEL's knee is a pure hinge" with the 6-DOF/ASSUMED note. That also fixes the text of rendered 6-DOF trials. The golden is a hinge knee bend, so its text is unchanged.
+  - The drift tiles take the frame of peak flexion instead of the last frame. That is the same frame for a knee bend, but the exam ends at 0°.
+  - The charts plot against the pose number when flexion is not monotonic. Before, the exam gave NaN SVG coordinates, because the x scale divided by the last pose's flexion (0°). A knee bend keeps the flexion axis.
+- `knee_viz report` (`viz/knee_viz/report.py`): `scene_trial_folder` replaces `rendered_trial_folder`. A layout run now also gets `viewer.html` and `web/`, while its figures stay as before. So `make_skel6dof_trials.py` writes the SKEL skel page for the layout run itself.
+- Demo viewer (`viz/knee_viz/viewers/demo.py`, `templates/demo.html`):
+  - `DemoScene` has three new fields, `fps` (default 30), `radius` (default `SIM_RADIUS`, the old constants) and `page` (default None). With the defaults the payload is the same as before.
+  - New `scene_from_layout(folder, R_W_anat0, hip_W, fps, phase, spans, page)` moves the layout scene rigidly into the demo's room frame W, so that the pose-0 femur frame gets the scenario's axes and the hip sits at `HIP_W`.
+    - Bone lengths come from the npz joints (0.4161 m and 0.4305 m on SKEL male, the same as `check_export.py`).
+    - The skin radius is the median tattoo distance from the bone axis (SKEL: 0.0759 m thigh, 0.0732 m shank).
+  - The page takes `lede`, `footer` and `room: false` (no table, torso or other leg) from the payload when they are present.
+    - The table goes because with `exam_fixed_hip` the shank hangs down at 90° and would pass through it: tattoos reach z = -0.21 m.
+    - Phase shading also matches `reference` and `drawer`. The simulated scene has neither name, so its shading is unchanged.
+- `run_demo.py --layout <folder>`:
+  - Applies `marker_corruption.add_camera_noise` (sim/scenario.NOISE, depth along camera z, seed `--seed`) to the true tattoo centres.
+  - Runs the oracle calibration (`clean_points='all'`, as the default demo) and writes `dof.png` and `errors.png` through `knee_viz report`.
+  - Writes the demo viewer with `scene_from_layout`. Phases come from `EXAM_PHASES` or the calibration holds, through the new `motion_presets.phase_frames`.
+  - Without `--layout` the script does what it did before.
+- `sim/tattoo_layout.py`: `layout_trial` and `LAYOUT_NOTE` moved here from `scripts/make_skel6dof_trials.py`, so the script, `run_demo.py` and the tests share them.
+  - The moved code is unchanged.
+  - The script's output is byte-identical: after the move, `make_skel6dof_trials.py --npz ...exam_fixed_hip_male_right_seed0.npz` again, then `cmp` against a copy made before. Every CSV, npz, PNG and JSON (except `run.json`) of both runs and trials is identical.
+- `sim/motion_presets.py`: `phase_frames(phases, fps)` gives (name, first frame, end frame) with the presets' frame counts.
+- Docs: `README.md` (Blender optional for the scene step, `--no-blender`), `docs/SKEL_6DOF.md` (How to run without Blender, the SKEL pages), `calibrated_kabsch/README.md` (`run_demo --layout`, `--no-blender`). `MILESTONES.md`: M3b, and M11 step 6 (the `knee_viz preview` command, user request).
+- Tests:
+  - `ckt/sim/test_run_knee_bend.py`: 7 tests, steps recorded instead of run, so no SKEL and no Blender.
+  - `ckt/sim/test_tattoo_layout.py`: 3, new for `tattoo_layout`.
+  - `test_motion_table.py`: +1, `phase_frames`.
+  - `viz/tests/viewers/test_skel.py`: +2, the layout report and payload.
+  - `test_demo.py`: +4, `scene_from_layout` (the camera-frame markers land on the room positions to 1e-8 and T_FT is unchanged to 1e-9), the layout payload, the defaults, and `run_demo.motion_phases`.
+  - New stand-in fixture `golden_inputs.layout_inputs`, not a golden.
+
+SKEL exports (male right, no Blender; script `<scratchpad>/skel_exports.sh`, all from the repo root with `.venv/bin/python`):
+- `run_knee_bend.py male right` (no flag; Blender is not installed): printed the "Blender not found" line, exported, `check_export.py` "All checks passed.", then skipped step 3/3. `output/knee_bend/knee_bend_anim_male_right.npz` (46 poses, skin 691 verts, bones 6283 verts). 1.88 s.
+- `run_knee_bend.py male right --motion exam --sta configs/sta_default.json --no-blender`: truth check largest 8.5e-14 deg, 4.4e-13 mm. Checks passed, largest STA displacement 24.04 mm (ASSUMED amplitudes). 4.68 s.
+- `write_motion_preset.py exam --hip-per-knee 0 --out output/skel6dof/motion/exam_fixed_hip.csv`, then `run_knee_bend.py male right --motion output/skel6dof/motion/exam_fixed_hip.csv --sta configs/sta_default.json --no-blender`: truth check 1.3e-13 deg, 3.2e-13 mm. Checks passed, largest STA displacement 38.62 mm. 4.04 s.
+- The multi-pose page also needs the holds, so they were made with the commands of `docs/MULTI_POSE_CALIBRATION.md` ("Data"): `write_motion_preset.py calibration_holds`, `knee_bend_export.py ... --motion output/skel6dof/motion/calibration_holds.csv`, then `make_skel6dof.py ... --motion calibration_holds --seed 0 --sta configs/sta_default.json`. 85 frames, truth check 1.3e-13 deg, 4.4e-13 mm, `check_export.py` passed.
+- Everything is under `output/` (git-ignored). `git status` lists no file from `output/` or `models/` and no npz.
+
+SKEL runs (synthetic; SKEL skinning plus ASSUMED STA amplitudes; TRACKING-ONLY oracle calibration):
+- `make_skel6dof_trials.py` on both files. Largest |error| over 160 frames (flexion, varus, IE deg; ML, AP, PD mm):
+  - exam, dense: 0.791, 2.841, 5.218, 10.333, 26.636, 15.482.
+  - exam, layout: not possible ("only 0 visible FEMUR candidates"), as in deviation 8 of `docs/SKEL_6DOF.md`.
+  - exam_fixed_hip, dense: 9.118, 1.954, 3.841, 6.600, 19.009, 17.558.
+  - exam_fixed_hip, layout: 11.525, 0.712, 5.472, 16.680, 9.804, 30.987.
+  - These match the 2026-12-07 table in `docs/SKEL_6DOF.md` to its two decimals.
+- `run_demo.py --layout output/skel6dof/trials/layout_skel6dof_exam_fixed_hip_male_right_seed0`: 160/160 OK, 10 depth outliers, seed 0.
+  - Flexion |error| median / max: estimation 3.05 / 11.53 deg (equal to the layout run), tracking 1.48 / 2.55, total 4.83 / 13.41.
+  - The largest tracking medians: IE 5.53 deg, ML 8.98 mm. They come from the assumed `scenario.NOISE` on 8 tattoos per segment at 0.59 to 0.79 m.
+- `make_robust_viewer.py` (default npz `skel6dof_exam_male_right_seed0.npz`): 160 frames OK for every preset in all 5 scenarios. Page 8.8 MB, 6.04 s.
+- `make_multi_pose_viewer.py` (default SKEL files): 29 variants on each of the 3 trials. Page 9.7 MB, 11.48 s. Before M3b it stopped on the missing holds file.
+
+Offline check (headless Chrome, every host NOTFOUND, a dead proxy; `<scratchpad>/offline_check.sh`):
+- SKEL demo: 1 canvas, 2 SVGs. SKEL skel: 1 canvas, 3 SVGs, no camera panel. SKEL robust: 1 canvas, 6 SVGs. SKEL multi-pose: 1 canvas, 5 SVGs. No console error on any of them, after the x-axis fix.
+- Unchanged paths: the default `run_demo.py` page has 1 canvas and 2 SVGs. A rendered stand-in skel page (golden inputs, rebuilt in the scratchpad) has 1 canvas, 8 SVGs and the camera panel; its only console line is a GL performance note.
+- Screenshots of the two SKEL layout pages show the SKEL meshes (skel page), and the leg with camera rays and phase ticks at 10 fps (demo page).
+
+SKEL tests: all 5 that skipped since M0 now run and pass:
+- `data/test_skel.py::test_flexion_matches_knee_deg`
+- `data/test_skel.py::test_dense_trial_runs_on_skel`
+- `sim/test_motion_table.py::test_knee_bend_preset_matches_the_skel_export`
+- `sim/test_skel6dof_on_skel.py::test_truth_is_exact_on_skel`
+- `sim/test_skel6dof_on_skel.py::test_only_the_tibia_chain_moved_on_skel`
+
+`skel_npz_path` picks `output/knee_bend/knee_bend_anim_male_right.npz`. `skel6dof_skel_path` picks `output/skel6dof/skel6dof_calibration_holds_male_right_seed0.npz`, the first SKEL 6-DOF file by name.
+
+Without exports they still skip: the tracked and new files (`git ls-files -co --exclude-standard`) were copied to the scratchpad, with no `output/` and no `models/`. Then `PYTHONPATH=<copy>/calibrated_kabsch:<copy>/viz .venv/bin/python -m pytest -q -rs calibrated_kabsch/tests` ran in the copy, where `paths.REPO` is the copy. It gave 626 passed, 5 skipped: the same 5 tests, with their "no SKEL export" messages. `viz/tests` there: 92 passed. Every new test uses the stand-in, so CI stays on the stand-in.
+
+Review: the project `reviewer` agent ran `make check` (631, 154, 92 passed), `make regression` (4 passed) and the architecture tests. It found the goldens unchanged and nothing from `output/`, `models/` or any npz in `git status`.
+- Its 3 blocking items concerned this entry: it read the diff before these results were written, and the plan's `--npz`. That is answered by the results and commands above, the "Plan vs code" note, and the no-output check.
+- Fixed:
+  - 4: `skel.chain_line` helper instead of a conditional inside the list.
+  - 5: a comment on why a layout trial's `spec.json` serves as the camera intrinsics. The layout tests build the footer from it.
+  - 7: `tattoo_layout.LAYOUT_FPS` instead of a bare 10.0.
+  - 9: `run_demo.py` drops `LAYOUT_NOTE` by value, not `notes[1:]`.
+  - 10: `trial_segments` inlined.
+  - 11: one `SHADED` pattern in `demo.html`.
+- Not changed:
+  - 6: `layout_stats` keeps `detected` and `slots`. They are true numbers and keep the `stats` keys the same for both kinds.
+  - 8: no smoke test of `layout_demo`. It writes into `output/calibrated_kabsch/` (`paths.TRIALS`), and its parts are tested: `layout_trial`, `scene_from_layout`, `motion_phases`, the layout payload. It was run on SKEL above.
+  - 12: `run_knee_bend.py` keeps `print`, like the rest of the script (a CLI entry point).
+  - 13: the stand-in layout lede already says "stand-in mesh, not SKEL", and the page's scope line is the run label.
+  - 14: no issue.
+- After the fixes: the pages were rebuilt (`run_demo.py --layout ...`, `knee_viz report <layout run>`, `run_demo.py`), and the offline check again shows no console errors.
+
+Commands and results (final code):
+- `make check`: exit 0, 39.6 s wall.
+  - `ruff check .`: "All checks passed!". `ruff format --check .`: "200 files already formatted".
+  - calibrated_kabsch 631 passed, 0 skipped (26.30 s). marker_tracking 154 passed. viz 92 passed (12.28 s).
+- Test counts:
+  - calibrated_kabsch: 631 = 615 + 7 + 1 + 3 new tests + the 5 SKEL tests that used to skip.
+  - viz: 92 = 86 + 2 + 4.
+- `make regression`: 4 passed (2.74 s). `pytest viz/tests/viewers/test_golden.py`: 5 passed, no golden re-recorded.
+
+Open the rebuilt SKEL pages (from the repo root; synthetic, ASSUMED STA amplitudes, TRACKING-ONLY):
+- demo: `open output/calibrated_kabsch/runs/demo_layout_skel6dof_exam_fixed_hip_male_right_seed0/oracle/viewer.html`
+- skel: `open output/skel6dof/runs/layout_skel6dof_exam_fixed_hip_male_right_seed0/oracle/viewer.html`
+- robust: `open output/robust_viewer/skel6dof_exam_male_right_seed0/robust_viewer.html`
+- multi-pose: `open output/multi_pose_viewer/multi_pose_viewer.html`
+
+Open issues:
+- The skel page on SKEL has no camera images and no tracking error, because Blender is still not installed. The rendered path is covered only by the faked render folder in the tests, as before.
+- The SKEL demo draws bones and skin as the simulated scene's simple shapes. The SKEL meshes are on the skel page. Its tracking error is `scenario.NOISE` on the true centres, with no occlusion, dropout or tracker.
+- The skel page and the demo use `exam_fixed_hip`. The exam with the heel slide has no layout trial (deviation 8).
+- Small wording: the skel page's tile still says "how far the femur moves during the bend" for an exam. The chain line says "SKEL npz" for a stand-in too, as before M3b.
+- `exam_fixed_hip` on SKEL has a largest STA displacement of 38.62 mm (`check_export.py`). `docs/SKEL_6DOF.md` gives "about 24 mm (SKEL)" for the exam, which this run also gives (24.04 mm). The doc does not cover the fixed-hip file.
+- Deferred from the Phase 1 review, unchanged: the run-folder format number (M4), `Calibration.reference_frame` (M11), the CI tolerance helper.
+
+Next: M4 Dataset shards, with the deferred run-folder format number.
 
 ### Phase 1 review (2026-12-17)
 

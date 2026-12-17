@@ -2,7 +2,8 @@
 
 Every run with ground truth gets dof.png. Runs with the error split also get errors.png. Rendered trials
 also get detections.csv, detection.png and frames.png, drawn from the trial folder named in run.json, and the
-3D viewer (viewer.html and web/, viewers/skel.py). Reads saved files only (calibrated_kabsch/data/run_folder.py).
+3D viewer (viewer.html and web/, viewers/skel.py). Layout trials (a scene.npz from sim/tattoo_layout.py, no
+render) get the 3D viewer without camera images. Reads saved files only (calibrated_kabsch/data/run_folder.py).
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ import numpy as np
 
 from calibrated_kabsch.data import run_folder
 from calibrated_kabsch.data import trial as trial_io
-from calibrated_kabsch.data.rendered import is_rendered
+from calibrated_kabsch.data.rendered import SCENE_FILE, is_rendered
 from calibrated_kabsch.evaluation.tracker import detection_table
 from knee_viz.plots import rendered
 from knee_viz.plots import run as plots
@@ -48,21 +49,21 @@ def calibrated_ids(calib: dict) -> set[int]:
     return {int(marker_id) for points in calib['P0'].values() for marker_id in points}
 
 
-def rendered_trial_folder(meta: dict) -> Path | None:
-    """The trial folder of run.json if it holds a rendered trial, else None. Warns when the folder is named
-    but gone, because then the rendered figures are skipped."""
+def scene_trial_folder(meta: dict) -> Path | None:
+    """The trial folder of run.json if it holds a scene (rendered or layout trial), else None. Warns when the
+    folder is named but gone, because then the rendered figures and the viewer are skipped."""
     if not meta.get('trial_folder'):
         return None
     folder = Path(meta['trial_folder'])
     if not folder.is_dir():
         logger.warning('trial folder %s (run.json) not found: no rendered-trial figures', folder)
         return None
-    return folder if is_rendered(folder) else None
+    return folder if (folder / SCENE_FILE).exists() else None
 
 
 def write_report(run_dir: str | Path) -> list[Path]:
-    """Draw the figures of one run folder into it, and for a rendered trial its 3D viewer. Returns the files
-    written; none without ground truth."""
+    """Draw the figures of one run folder into it, and for a rendered or layout trial its 3D viewer. Returns
+    the files written; none without ground truth."""
     run = run_folder.read(run_dir)
     out, meta, est = run.path, run.meta, run.estimates
     written = []
@@ -71,7 +72,8 @@ def write_report(run_dir: str | Path) -> list[Path]:
     x, xlabel = x_axis(run)
     plots.plot_dof(est, run.truth, out / 'dof.png', label=meta['label'], x=x, xlabel=xlabel)
     written.append(out / 'dof.png')
-    folder = rendered_trial_folder(meta)
+    scene_folder = scene_trial_folder(meta)
+    folder = scene_folder if scene_folder is not None and is_rendered(scene_folder) else None
     trial = trial_io.load(folder) if folder is not None else None
     if 'estimation' in run.errors:
         notes = rendered.notes(trial.segment_map, calibrated_ids(run.calib)) if trial is not None else GENERIC_NOTES
@@ -100,4 +102,6 @@ def write_report(run_dir: str | Path) -> list[Path]:
         rendered.plot_detection(det, out / 'detection.png', meta['label'])
         rendered.plot_frames(folder, det, trial, B_est, out / 'frames.png', meta['label'])
         written += [out / 'detection.png', out / 'frames.png', skel.write_viewer(out)]
+    elif scene_folder is not None:
+        written.append(skel.write_viewer(out))  # layout trial: the viewer without camera images
     return written

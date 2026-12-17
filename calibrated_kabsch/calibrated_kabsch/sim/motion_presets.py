@@ -204,6 +204,20 @@ def _phase_frame_counts(phases: list[tuple], fps: float) -> list[int]:
     return [int(round(duration_s * fps)) for _name, duration_s, *_rest in phases]
 
 
+def phase_frames(phases: list[tuple], fps: float) -> list[tuple[str, int, int]]:
+    """(name, first frame, end frame) of each phase, end exclusive, with the frame counts the presets use.
+
+    Args:
+        phases: EXAM_PHASES or calibration_hold_phases(...): tuples that start with (name, duration in s).
+        fps: frames per second of the motion.
+    """
+    out, start = [], 0
+    for (name, *_rest), n_phase_frames in zip(phases, _phase_frame_counts(phases, fps), strict=True):
+        out.append((name, start, start + n_phase_frames))
+        start += n_phase_frames
+    return out
+
+
 def calibration_holds(
     fps: float = 10.0,
     hip_per_knee: float = EXAM_HIP_PER_KNEE,
