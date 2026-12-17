@@ -89,6 +89,8 @@ def test_tissue_link_goes_into_the_shard_label(tmp_path):
         ({'mixes': [['wobble']]}, 'unknown artefact family'),
         ({'n_tattoos_per_segment': 2}, 'n_tattoos_per_segment'),
         ({'split': {'test_fraction': 1.0}}, 'test_fraction'),
+        ({'n_bodies': 2}, 'gives 0 of 2 bodies for testing'),  # round(0.25 * 2) = 0
+        ({'n_bodies': 2, 'split': {'test_fraction': 0.75}}, 'gives 2 of 2 bodies'),
         ({'name': '../smoke'}, 'plain folder name'),
         ({'motions': 'exam'}, 'motions must be a list'),
         ({'mixes': ['linear_rigid', 'dropout']}, 'mixes a list of lists'),
@@ -104,3 +106,8 @@ def test_load_names_the_file(tmp_path):
     path.write_text(json.dumps(SMOKE | {'n_bodies': 0}))
     with pytest.raises(ValueError, match='bad.json'):
         load_dataset_config(path)
+
+
+def test_a_config_without_test_split_is_fine():
+    config = config_from_dict(SMOKE | {'n_bodies': 1, 'split': {'test_fraction': 0.0}})
+    assert config.split.n_test(config.n_bodies) == 0

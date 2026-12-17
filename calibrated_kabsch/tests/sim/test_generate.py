@@ -16,7 +16,7 @@ from calibrated_kabsch.data import dataset
 from calibrated_kabsch.data.dataset import DATASET_JSON, HOLDS_MOTION, SHARDS_DIR
 from calibrated_kabsch.paths import REPO
 from calibrated_kabsch.sim import generate as gen
-from calibrated_kabsch.sim.dataset_config import config_from_dict, load_dataset_config
+from calibrated_kabsch.sim.dataset_config import Split, config_from_dict, load_dataset_config
 from calibrated_kabsch.sim.population import sample_bodies
 
 DATASETS = REPO / 'configs' / 'datasets'
@@ -64,7 +64,7 @@ def test_tiny_dataset_is_consistent_with_one_holds_shard_per_body(tiny):
 
 def test_split_and_family_tags(tiny):
     rows = dataset.read_manifest(tiny).shards
-    splits = gen.body_split(2, 0.5, 0)
+    splits = gen.body_split(2, Split(0.5, 0))
     for row in rows.itertuples():
         mix = row.family.split('+')
         index = int(row.body_id.removeprefix('standin_'))
@@ -102,19 +102,33 @@ def test_dataset_json_and_log(tiny):
         False,
     )
     assert log['shard_bytes'] == sum(p.stat().st_size for p in (tiny / SHARDS_DIR).iterdir())
-    assert not tiny.with_name('tiny.partial').exists()
+    assert [path.name for path in tiny.parent.iterdir()] == ['tiny']  # no temporary folder left
+    assert tiny.stat().st_mode & 0o777 == 0o755
 
 
 def test_generating_again_gives_the_same_bytes_with_any_worker_count(tiny, tmp_path, monkeypatch, capsys):
     """Determinism, through the command line: 2 workers here, 1 in the fixture. Only generate.json differs."""
     config = tmp_path / 'tiny.json'
     config.write_text(json.dumps(TINY))
+    neighbour = tmp_path / 'again.partial'  # another dataset whose name ends in .partial: left alone
+    neighbour.mkdir()
+    (neighbour / DATASET_JSON).write_text('{}')
     monkeypatch.setattr(cli.pipeline, 'git_commit', lambda: 'abc1234')
     cli.main(['generate', '--config', str(config), '--out', str(tmp_path / 'again'), '--workers', '2'])
     assert 'Wrote' in capsys.readouterr().out
     again = folder_bytes(tmp_path / 'again')
     assert again == folder_bytes(tiny)
     assert len(again) == 6  # dataset.json, manifest.csv and 4 shards
+    assert (neighbour / DATASET_JSON).read_text() == '{}'
+    assert sorted(path.name for path in tmp_path.iterdir()) == ['again', 'again.partial', 'tiny.json']
+
+
+def test_a_failed_generation_leaves_nothing_behind(tmp_path):
+    """A worker error (more tattoos than the patch region has) propagates; the temporary folder goes."""
+    config = config_from_dict(TINY | {'n_bodies': 1, 'n_tattoos_per_segment': 10_000, 'split': {'test_fraction': 0}})
+    with pytest.raises(ValueError, match='patch vertices'):
+        gen.generate(config, tmp_path / 'failed', workers=1)
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_an_existing_folder_is_replaced_only_on_request(tiny, tmp_path):
@@ -134,9 +148,11 @@ def test_shard_seeds_and_body_split():
     seeds = {gen.shard_seed(0, body, motion) for body in (1, 2) for motion in ('exam', HOLDS_MOTION)}
     assert len(seeds) == 4 and all(0 <= s < 2**32 for s in seeds)
     assert gen.shard_seed(1, 1, 'exam') != gen.shard_seed(0, 1, 'exam')
-    split = gen.body_split(64, 0.25, 0)
-    assert split.count('test') == 16 and split == gen.body_split(64, 0.25, 0) != gen.body_split(64, 0.25, 1)
-    assert gen.body_split(3, 0.0, 0) == ['train'] * 3
+    split = gen.body_split(64, Split(0.25, 0))
+    assert split.count('test') == 16 and split == gen.body_split(64, Split(0.25, 0)) != gen.body_split(
+        64, Split(0.25, 1)
+    )
+    assert gen.body_split(3, Split(0.0, 0)) == ['train'] * 3
 
 
 # --- slow: smoke twice, standin_pop64, SKEL -------------------------------------------------------------------
@@ -173,7 +189,8 @@ def test_standin_pop64(tmp_path):
 def test_skel_bodies(skel_models, tmp_path):
     """Two SKEL bodies of skel_pop32 (male and female) with one motion: exported, measured, consistent."""
     values = json.loads((DATASETS / 'skel_pop32.json').read_text())
-    config = config_from_dict(values | {'name': 'skel_two', 'n_bodies': 2, 'motions': ['screw_home']})
+    two = {'name': 'skel_two', 'n_bodies': 2, 'motions': ['screw_home'], 'split': {'test_fraction': 0.5}}
+    config = config_from_dict(values | two)
     folder = gen.generate(config, tmp_path / config.name, workers=2)
     assert dataset.check_manifest(folder) == []
     rows = dataset.read_manifest(folder).shards

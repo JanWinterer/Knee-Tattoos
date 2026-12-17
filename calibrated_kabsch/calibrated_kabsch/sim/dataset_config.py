@@ -44,7 +44,7 @@ MIN_TATTOOS = 3  # per segment: a rigid fit needs three points
 
 @dataclass(frozen=True)
 class Split:
-    """Default body split: round(test_fraction * n_bodies) test bodies, chosen with the seed."""
+    """Default body split: n_test(n_bodies) test bodies, chosen with the seed (generate.body_split)."""
 
     test_fraction: float = 0.25
     seed: int = 0
@@ -52,6 +52,10 @@ class Split:
     def __post_init__(self):
         if not 0.0 <= self.test_fraction < 1.0:
             raise ValueError(f'split test_fraction {self.test_fraction}, expected 0 <= fraction < 1')
+
+    def n_test(self, n_bodies: int) -> int:
+        """round(test_fraction * n_bodies), Python's rounding (half to even)."""
+        return int(round(self.test_fraction * n_bodies))
 
 
 @dataclass(frozen=True)
@@ -111,6 +115,12 @@ class DatasetConfig:
             problems.append(f'n_tattoos_per_segment {self.n_tattoos_per_segment}, expected at least {MIN_TATTOOS}')
         if self.betas_std <= 0:
             problems.append(f'betas_std {self.betas_std}, expected above 0')
+        n_test = self.split.n_test(self.n_bodies)
+        if self.split.test_fraction > 0 and not 0 < n_test < self.n_bodies:
+            problems.append(
+                f'split test_fraction {self.split.test_fraction} gives {n_test} of {self.n_bodies} bodies for '
+                'testing; with a test split, both sides need a body (or set test_fraction 0)'
+            )
         if problems:
             raise ValueError(f'dataset config {self.name!r}: ' + '; '.join(problems))
 

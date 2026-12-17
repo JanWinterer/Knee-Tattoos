@@ -10,6 +10,8 @@ The folder (dataset.json, manifest.csv, shards/) depends only on the config and 
 gives the same bytes, whatever the number of workers. Each worker runs numpy (and torch, for SKEL exports)
 on one thread (SINGLE_THREAD), which also keeps parallel workers from oversubscribing the cores.
 generate.json, the log, holds what differs between runs: the time, the wall time, workers, git state.
+Workers are spawned, so a script that calls generate() needs the `if __name__ == '__main__':` guard (the
+command line has it); without it every worker fails at start and the pool keeps replacing them.
 
 Manifest split tags (for M12, which then needs no new data): 'body:train' or 'body:test' from the config's
 body split (body_split, seeded), and 'family:<name>' for every family of the shard's mix.
@@ -47,7 +49,7 @@ from calibrated_kabsch.data.dataset import (
     write_shard,
 )
 from calibrated_kabsch.sim.artefacts.registry import make_artefact
-from calibrated_kabsch.sim.dataset_config import DatasetConfig
+from calibrated_kabsch.sim.dataset_config import DatasetConfig, Split
 from calibrated_kabsch.sim.motion_presets import make_preset
 from calibrated_kabsch.sim.population import measured, population_body
 from calibrated_kabsch.sim.shards import body_layout, body_npz, make_shard
@@ -67,10 +69,9 @@ def shard_seed(recording_seed: int, body_seed: int, motion: str) -> int:
     return int(np.random.SeedSequence(entropy).generate_state(1)[0])
 
 
-def body_split(n_bodies: int, test_fraction: float, seed: int) -> list[str]:
-    """'train' or 'test' per body index: round(test_fraction * n_bodies) test bodies, drawn with the seed."""
-    n_test = int(round(test_fraction * n_bodies))
-    test = set(np.random.default_rng(seed).permutation(n_bodies)[:n_test].tolist())
+def body_split(n_bodies: int, split: Split) -> list[str]:
+    """'train' or 'test' per body index: split.n_test(n_bodies) test bodies, drawn with split.seed."""
+    test = set(np.random.default_rng(split.seed).permutation(n_bodies)[: split.n_test(n_bodies)].tolist())
     return ['test' if index in test else 'train' for index in range(n_bodies)]
 
 
@@ -121,6 +122,19 @@ def body_shards(task: BodyTask) -> list[dict]:
     return rows
 
 
+def write_shards(config: DatasetConfig, folder: Path, workers: int, git_commit: str | None) -> list[dict]:
+    """Write every shard and the manifest into folder, check it, and return the manifest rows."""
+    (folder / SHARDS_DIR).mkdir()
+    splits = body_split(config.n_bodies, config.split)
+    tasks = [BodyTask(config, index, splits[index], folder, git_commit) for index in range(config.n_bodies)]
+    rows = run_tasks(tasks, workers)
+    write_manifest(Manifest(config.name, GENERATOR_VERSION, config.to_dict(), pd.DataFrame(rows)), folder)
+    problems = check_manifest(folder)
+    if problems:
+        raise RuntimeError(f'{folder}: the new dataset fails check_manifest: ' + '; '.join(problems[:10]))
+    return rows
+
+
 @contextmanager
 def environment(values: dict[str, str]) -> Iterator[None]:
     """Set environment variables for the block (child processes started in it inherit them)."""
@@ -164,8 +178,9 @@ def generate(
 ) -> Path:
     """Write the dataset folder out (module docstring) and check it with check_manifest.
 
-    The shards are written into <out>.partial first, which replaces out only when every shard is written and
-    the check passes. An existing out is replaced only with overwrite, and only if it is a dataset folder.
+    The shards are written into a new hidden folder beside out (.<name>.<random>.partial), which replaces out
+    only when every shard is written and the check passes; it is removed if generation fails. An existing out
+    is replaced only with overwrite, and only if it is a dataset folder. No other folder is touched.
 
     Returns:
         The folder.
@@ -176,34 +191,29 @@ def generate(
             raise FileExistsError(f'{out} exists; pass overwrite (--overwrite) to replace it')
         if not (out / DATASET_JSON).exists():
             raise FileExistsError(f'{out} exists and is not a dataset folder (no {DATASET_JSON}); not replacing it')
-    partial = out.with_name(out.name + '.partial')
-    if partial.exists():
-        logger.warning('removing %s, left by an interrupted run', partial)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    partial = Path(tempfile.mkdtemp(prefix=f'.{out.name}.', suffix='.partial', dir=out.parent))  # ours alone
+    partial.chmod(0o755)  # mkdtemp makes it owner-only
+    try:
+        workers = workers or default_workers(config.generator)
+        start = time.perf_counter()
+        rows = write_shards(config, partial, workers, git_commit)
+        shard_bytes = sum(path.stat().st_size for path in (partial / SHARDS_DIR).glob('*.npz'))
+        log = {
+            'created': datetime.now().astimezone().isoformat(timespec='seconds'),
+            'wall_s': round(time.perf_counter() - start, 2),
+            'workers': workers,
+            'n_bodies': config.n_bodies,
+            'n_shards': len(rows),
+            'shard_bytes': shard_bytes,
+            'generator_version': GENERATOR_VERSION,
+            'git_commit': git_commit,
+            'git_dirty': git_dirty,
+        }
+        (partial / GENERATE_JSON).write_text(json.dumps(log, indent=1) + '\n')
+    except BaseException:
         shutil.rmtree(partial)
-    (partial / SHARDS_DIR).mkdir(parents=True)
-    workers = workers or default_workers(config.generator)
-    start = time.perf_counter()
-    splits = body_split(config.n_bodies, config.split.test_fraction, config.split.seed)
-    tasks = [BodyTask(config, index, splits[index], partial, git_commit) for index in range(config.n_bodies)]
-    rows = run_tasks(tasks, workers)
-    manifest = Manifest(config.name, GENERATOR_VERSION, config.to_dict(), pd.DataFrame(rows))
-    write_manifest(manifest, partial)
-    problems = check_manifest(partial)
-    if problems:
-        raise RuntimeError(f'{partial}: the new dataset fails check_manifest: ' + '; '.join(problems[:10]))
-    shard_bytes = sum(path.stat().st_size for path in (partial / SHARDS_DIR).glob('*.npz'))
-    log = {
-        'created': datetime.now().astimezone().isoformat(timespec='seconds'),
-        'wall_s': round(time.perf_counter() - start, 2),
-        'workers': workers,
-        'n_bodies': config.n_bodies,
-        'n_shards': len(rows),
-        'shard_bytes': shard_bytes,
-        'generator_version': GENERATOR_VERSION,
-        'git_commit': git_commit,
-        'git_dirty': git_dirty,
-    }
-    (partial / GENERATE_JSON).write_text(json.dumps(log, indent=1) + '\n')
+        raise
     if out.exists():
         shutil.rmtree(out)
     partial.rename(out)
