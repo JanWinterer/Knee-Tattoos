@@ -58,6 +58,17 @@ BODY_GENERATORS = ('standin', 'skel')
 SKEL_GENDERS = ('male', 'female')
 ARTEFACT_LABEL = 'ASSUMED amplitudes, not measured'
 NO_ARTEFACT = 'none'  # family of a shard without artefacts
+# Body.anthropometrics names (sim/anthropometrics.py measures them at pose 0; MASTER_PLAN 5.5). Metres.
+ANTHROPOMETRICS = (
+    'height_m',
+    'thigh_length_m',  # hip centre to knee centre
+    'shank_length_m',  # knee centre to ankle centre
+    'thigh_girth_m',  # mid-thigh
+    'calf_girth_m',  # largest
+    'knee_width_m',
+    'tissue_thickness_thigh_m',  # mean distance from the tattoo patch region to the bone surface
+    'tissue_thickness_shank_m',
+)
 
 Shard = dict  # npz key -> array, or str for the JSON keys (see module docstring)
 
@@ -73,8 +84,11 @@ class Body:
 
     generator: 'standin' or 'skel'. gender: 'male' or 'female' for SKEL, 'standin' for the stand-in.
     betas: SKEL shape coefficients in export order, empty for the stand-in. shape: stand-in shape
-    parameters in metres, empty for SKEL. anthropometrics: metres, measured on the pose-0 mesh.
-    seed: the seed the body was sampled with, None for a fixed body.
+    parameters in metres (sim/standin.StandinShape), empty for SKEL. anthropometrics: metres, measured on
+    the pose-0 mesh, names from ANTHROPOMETRICS; a measure that was not taken is absent.
+    seed: the body seed (sim/population.py), None for a fixed body. It is the root of the body's shape and
+    tissue streams, so every shard of the body, its holds shard included, carries this same record and
+    the same tissue (MASTER_PLAN 5.5).
     """
 
     body_id: str
@@ -95,6 +109,11 @@ class Body:
         self.betas = tuple(float(b) for b in self.betas)  # plain floats: numpy float32 is not JSON
         self.shape = {key: float(value) for key, value in self.shape.items()}
         self.anthropometrics = {key: float(value) for key, value in self.anthropometrics.items()}
+        unknown = sorted(set(self.anthropometrics) - set(ANTHROPOMETRICS))
+        if unknown:
+            raise ValueError(
+                f'body {self.body_id}: unknown anthropometrics {unknown}, expected names from {ANTHROPOMETRICS}'
+            )
         self.seed = _int_or_none(self.seed)
 
 
@@ -411,8 +430,9 @@ def read_manifest(folder: str | Path) -> Manifest:
 
 def check_manifest(folder: str | Path) -> list[str]:
     """Problems of a dataset folder; empty when consistent. Checks the config hash, that every row names a
-    distinct shard that exists and matches it (body, motion, family, seed, frame count), and that every
-    shard in shards/ is listed."""
+    distinct shard that exists and matches it (body, motion, family, seed, frame count), that every
+    shard in shards/ is listed, and that all shards of one body_id carry the same body record (the holds
+    shard of a body is linked to its motion shards by body_id, MASTER_PLAN 5.5)."""
     folder = Path(folder)
     manifest = read_manifest(folder)
     problems = []
@@ -423,16 +443,22 @@ def check_manifest(folder: str | Path) -> list[str]:
     problems += [f'{name}: listed {files.count(name)} times' for name in sorted(set(files)) if files.count(name) > 1]
     on_disk = {path.name for path in (folder / SHARDS_DIR).glob('*.npz')}
     problems += [f'{name}: in {SHARDS_DIR}/ but not in {MANIFEST_CSV}' for name in sorted(on_disk - set(files))]
+    first_body: dict[str, tuple[str, Body]] = {}  # body_id -> (file, record) of its first shard
     for row in manifest.shards.to_dict('records'):
         if row['file'] not in on_disk:
             problems.append(f'{row["file"]}: in {MANIFEST_CSV} but not in {SHARDS_DIR}/')
             continue
         try:
-            actual = manifest_row(read_shard(folder / SHARDS_DIR / row['file']), row['file'], ())
+            shard = read_shard(folder / SHARDS_DIR / row['file'])
+            actual = manifest_row(shard, row['file'], ())
+            body = shard_info(shard).body
         except (OSError, ValueError, KeyError) as error:  # unreadable, another format, or keys missing
             problems.append(f'{row["file"]}: cannot read: {error}')
             continue
         for column in SHARD_COLUMNS:
             if actual[column] != row[column]:
                 problems.append(f'{row["file"]}: {column} is {row[column]!r} here, {actual[column]!r} in the shard')
+        file, first = first_body.setdefault(body.body_id, (row['file'], body))
+        if body != first:
+            problems.append(f'{row["file"]}: body {body.body_id} has another record than in {file}')
     return problems

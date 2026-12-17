@@ -18,10 +18,11 @@ import pytest
 from calibrated_kabsch import pipeline
 from calibrated_kabsch.data import dataset, io
 from calibrated_kabsch.data import trial as trial_io
-from calibrated_kabsch.data.skel import bone_indices, dense_trial
+from calibrated_kabsch.data.skel import dense_trial
 from calibrated_kabsch.data.trial import Trial, Truth
 from calibrated_kabsch.paths import REPO
 from calibrated_kabsch.sim import motion_presets, sta_field
+from calibrated_kabsch.sim.anthropometrics import measure_export
 from calibrated_kabsch.sim.skel6dof import augment_to_6dof, save_npz
 from calibrated_kabsch.sim.standin import make_standin_npz
 
@@ -242,6 +243,14 @@ def test_body_from_export(standin):
     assert skel.generator == 'skel' and skel.betas == (1.0,) * 10
 
 
+def test_body_refuses_unknown_anthropometrics():
+    """The names are fixed (dataset.ANTHROPOMETRICS, MASTER_PLAN 5.5), so M9 features can rely on them."""
+    every = dict.fromkeys(dataset.ANTHROPOMETRICS, 0.5)
+    assert dataset.Body('a', 'skel', 'male', anthropometrics=every).anthropometrics == every
+    with pytest.raises(ValueError, match=r"unknown anthropometrics \['thigh_circumference_m'\]"):
+        dataset.Body('a', 'skel', 'male', anthropometrics={'thigh_circumference_m': 0.5})
+
+
 def test_records_check_generator_gender_and_label():
     with pytest.raises(ValueError, match='generator'):
         dataset.Body('a', 'smpl', 'male')
@@ -274,13 +283,9 @@ def test_skel_exam_fixed_hip_round_trip_is_exact(kind, tmp_path):
     if not Path(trial.extras['npz']).exists():
         pytest.skip(f'the 6-DOF file {trial.extras["npz"]} of {folder.name} is not on this machine')
     npz = io.load_npz(trial.extras['npz'])
-    femur, tibia = bone_indices(trial.side)
-    joints = npz['joints'][0]
-    lengths = {  # example values for the record; M5 defines the measured anthropometrics
-        'thigh_length_m': float(np.linalg.norm(joints[femur] - joints[tibia])),
-        'shank_length_m': float(np.linalg.norm(joints[tibia] - joints[tibia + 1])),
-    }
-    info = info_of_export(npz, 'skel_male_000', lengths)
+    measures = measure_export(npz)  # no height_m: the M3b export predates it
+    assert list(measures) == list(dataset.ANTHROPOMETRICS[1:])
+    info = info_of_export(npz, 'skel_male_000', measures)
     table = pd.DataFrame(npz['motion_table'], columns=[str(c) for c in npz['motion_columns']])
     shard = through_file(trial, info, tmp_path, table)
     back = dataset.trial_from_shard(shard)
@@ -361,6 +366,26 @@ def test_check_manifest_finds_each_problem(dataset_folder):
         f'{second}: seed is 9 here, {true_seed} in the shard',
     ):
         assert any(expected in problem for problem in problems), expected
+
+
+def test_check_manifest_needs_one_record_per_body(standin, dataset_folder):
+    """A holds shard of a body (motion calibration_holds) carries the body's record; another record is reported."""
+    trial, npz, _ = standin
+    folder, manifest = dataset_folder
+    base = info_of_export(npz, 'standin_000')
+    holds = dataclasses.replace(base, motion='calibration_holds')
+    other = dataclasses.replace(base, body=dataclasses.replace(base.body, seed=5), seed=4)
+    rows = [manifest.shards]
+    for info in (holds, other):
+        shard, name = dataset.shard_from_trial(trial, info), dataset.shard_file_name(info)
+        dataset.write_shard(shard, folder / dataset.SHARDS_DIR / name)
+        rows.append(pd.DataFrame([dataset.manifest_row(shard, name)]))
+        dataset.write_manifest(dataclasses.replace(manifest, shards=pd.concat(rows, ignore_index=True)), folder)
+        problems = dataset.check_manifest(folder)
+        if info is holds:
+            assert problems == []
+    first = dataset.shard_file_name(holds)  # the manifest is sorted by file: the holds shard comes first
+    assert problems == [f'{dataset.shard_file_name(other)}: body standin_000 has another record than in {first}']
 
 
 def test_read_manifest_refuses_other_columns_or_format(dataset_folder):

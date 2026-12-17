@@ -28,6 +28,10 @@ MARKER_PX, QUIET_PX = 120, 20  # marker image: 6 cells x 20 px, plus one white c
 SURFACE_OFFSET_M = 0.0006
 LAYOUT_NOTE = 'tattoo layout of a rendered trial, true tattoo centres (no rendering, no tracker)'
 LAYOUT_FPS = 10.0  # frame rate of a layout trial: that of the exam and calibration_holds presets
+# Tattoo patch region (prepare's defaults; sim/anthropometrics.py measures tissue thickness there): pose-0
+# height above the knee of the thigh band and below it of the shank band, the largest distance from the knee,
+# and the largest angle between the skin normal and the view ray.
+BAND_ABOVE_MM, BAND_BELOW_MM, MAX_DIST_MM, MAX_VIEW_DEG = 100.0, 50.0, 320.0, 60.0
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +61,15 @@ def project(T_W_C, P_W, fx, cx, cy):
     return np.stack([fx * Pc[..., 0] / Pc[..., 2] + cx, fx * Pc[..., 1] / Pc[..., 2] + cy], -1), Pc[..., 2]
 
 
+def layout_camera(knee0: np.ndarray, side: str) -> np.ndarray:
+    """T_world_cam of the layout camera (OpenCV axes), placed relative to the pose-0 knee centre in SKEL world:
+    0.60 m lateral, 0.22 m anterior and 0.06 m below the knee, looking just below and behind it."""
+    lateral = np.array([-1.0, 0, 0]) if side == 'right' else np.array([1.0, 0, 0])  # x = subject's left
+    up, anterior = np.array([0, 1.0, 0]), np.array([0, 0, 1.0])
+    cam_pos = knee0 + 0.60 * lateral + 0.22 * anterior - 0.06 * up
+    return look_at_cv(cam_pos, knee0 - 0.06 * up - 0.06 * anterior, up)
+
+
 def neighbour(F: np.ndarray, v: int) -> int:
     """A vertex sharing a face with v (fixed choice, gives the tattoo's in-plane axis)."""
     f = F[np.any(v == F, axis=1)][0]
@@ -80,10 +93,10 @@ def prepare(
     width: int = 1280,
     height: int = 720,
     hfov_deg: float = 87.0,
-    max_view_deg: float = 60.0,
-    band_above_mm: float = 100.0,
-    band_below_mm: float = 50.0,
-    max_dist_mm: float = 320.0,
+    max_view_deg: float = MAX_VIEW_DEG,
+    band_above_mm: float = BAND_ABOVE_MM,
+    band_below_mm: float = BAND_BELOW_MM,
+    max_dist_mm: float = MAX_DIST_MM,
 ) -> dict:
     """Choose tattoo sites and the camera, write spec.json, aruco/, segment_map.csv, scene.npz. Returns the spec."""
     import cv2
@@ -100,13 +113,12 @@ def prepare(
     if np.mean(np.sum(N[0] * (V[0] - V[0].mean(axis=0)), axis=1)) < 0:  # mesh wound inward: flip
         N = -N
     knee0 = np.asarray(npz['joints'], dtype=float)[0, ti]
-    lateral = np.array([-1.0, 0, 0]) if side == 'right' else np.array([1.0, 0, 0])  # x = subject's left
-    up, anterior = np.array([0, 1.0, 0]), np.array([0, 0, 1.0])
+    up = np.array([0, 1.0, 0])
 
     fx = width / 2 / np.tan(np.radians(hfov_deg) / 2)  # focal length in pixels from the horizontal field of view
     cx, cy = width / 2 - 0.5, height / 2 - 0.5  # pixel-centre convention of marker_tracking
-    cam_pos = knee0 + 0.60 * lateral + 0.22 * anterior - 0.06 * up
-    T_W_C = look_at_cv(cam_pos, knee0 - 0.06 * up - 0.06 * anterior, up)
+    T_W_C = layout_camera(knee0, side)
+    cam_pos = T_W_C[:3, 3]
 
     # candidate tattoo sites
     h = (V[0] - knee0) @ up  # height of every skin vertex above the knee at pose 0

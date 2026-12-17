@@ -69,6 +69,12 @@ Without Blender (not found, or `--no-blender`), step 3 is skipped with a message
 python run_knee_bend.py male right --no-blender
 ```
 
+Other bodies than SKEL's average one (body population, `calibrated_kabsch/sim/population.py`): `--betas-seed K` draws the 10 SKEL betas from body seed K (standard normal, clipped at ±2.5; `--betas-std` scales them before the clip), `--betas b0,b1,...` gives them directly (each within ±2.5, with `--body-id`). The body's name (`--body-id`, default `b<K>`) goes into every file name before the gender, so the average body's files stay as they are:
+
+```bash
+python run_knee_bend.py female right --betas-seed 7 --no-blender   # -> output/knee_bend/knee_bend_anim_b7_female_right.npz
+```
+
 `output/` is git-ignored; everything in it can be regenerated.
 
 `scripts/knee_bend.py` is a separate quick test (one pose → `.obj` meshes) and isn't part of the pipeline.
@@ -94,6 +100,7 @@ open output/knee_bend/knee_bend_male_right.blend                                
 | `joints` | (46, 24, 3) | all SKEL joint centres [m], names in `joint_names` |
 | `bone_transforms` | (46, 24, 4, 4) | rigid bone-to-world transform of every SKEL bone (femur 1/6, tibia 2/7 for right/left) |
 | `gender`, `side`, `betas`, `trans` | | model configuration (`betas` = 0: average body) |
+| `height_m` | () | standing height of the whole body at the zero pose [m] (exports from M5 on) |
 
 Units: metres. Coordinates: SKEL's y up, x towards the subject's left, z forward. The Blender scene uses z up: Blender (x, y, z) = SKEL (x, −z, y).
 

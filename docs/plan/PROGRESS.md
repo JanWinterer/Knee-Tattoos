@@ -14,7 +14,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M3 Viewers, diagnostics, offline assets | DONE (Wi-Fi-off check passed, user, 2026-12-17) | see `git log --grep '^M3'` | 2026-12-16 |
 | M3b SKEL visuals without Blender | DONE | see `git log --grep '^M3b'` | 2026-12-17 |
 | M4 Dataset shards | DONE | see `git log --grep '^M4'` | 2026-12-17 |
-| M5 Body population | TODO | | |
+| M5 Body population | DONE | see `git log --grep '^M5'` | 2026-12-17 |
 | M6 Artefact families | TODO | | |
 | M7 Generate command | TODO | | |
 | M8 SE(3) and targets | TODO | | |
@@ -44,6 +44,146 @@ Recorded on the Mac (Python 3.12.16, `.venv/bin/python --version`) at `a32a3b8`,
 Newest entry on top. Per milestone: plan, what changed (files), commands run with results, open issues, next step.
 
 Phase tags: `phase-0-done` on `8b89a8d` (M1). `phase-1-done` on the commit that adds the Phase 1 review entry below (the last commit, as the user asked).
+
+### M5 Body population (2026-12-17)
+
+Plan:
+1. Record the M4 CI result (done, in the M4 entry below) and the user's decisions for M5 to M7 in `MILESTONES.md` and `MASTER_PLAN.md`: one holds shard per body, tissue drawn from the body seed, the anthropometric names, the SKEL betas rule.
+2. `sim/standin.py`: a `StandinShape` (femur and tibia length, thigh and calf radii, metres) passed to `make_standin_npz`. The arrays come from a new in-memory `standin_arrays`. Without a shape every array stays bit-identical (checked against files written before the change).
+3. `sim/anthropometrics.py`: the eight measures on the frame-0 rest pose of any export (stand-in or SKEL), from mesh slices and point-to-mesh distances. `sim/population.py`: body seeds, the per-body `shape` and `tissue` streams, `draw_betas` (standard normal, clipped at 2.5), stand-in shapes, `sample_bodies(n, generator, seed)`.
+4. `scripts/knee_bend_export.py`: `--betas-seed`, `--betas-std`, `--betas`, `--body-id`, and `height_m` from the whole SKEL body. `run_knee_bend.py` passes them on and puts the body id into the file names. With no option the export is the same as before, apart from the new `height_m` key. `Body` checks the anthropometric names, and `check_manifest` checks that every shard of a body has the same body record.
+5. Tests: stand-in population (seeded, distinct, default unchanged), measures on known shapes, and a SKEL export test that skips without models. Then 3 SKEL bodies locally (male, female, one at the clip) with `check_export.py`, and the skel-viewer chain for them.
+
+User decisions recorded (2026-12-17): `MILESTONES.md` (M5 "User decisions", M6 "Tissue seed rule" with its extra acceptance test, M7 "User decisions") and `MASTER_PLAN.md` (new section 5.5 "Bodies, holds and seeds", one line in section 6).
+
+Plan vs code:
+- `--betas` (given betas) and `--body-id` are extra export options. They serve the "extreme within the clip" body, and M7, which exports from a body record.
+- The body id goes into the file names before the gender, because `data/skel.gender_of` reads the gender from that place in the name.
+- The holds design needed no new `Body` field: the body seed is the root of the tissue stream. `check_manifest` now checks that every shard of a body has the same record.
+- `check_export.py` gained check 2b (betas shown, `height_m` between 1.0 and 2.4 m), so a body shape that breaks SKEL fails the export check.
+
+What changed:
+- `ck/sim/standin.py`:
+  - `StandinShape` (frozen dataclass, metres): femur and tibia length, thigh radius at knee and hip, calf radius at ankle and knee. The defaults are the old constants.
+  - The ankle keeps its height, so longer bones raise the hip. The knee cap scales with the thigh radius at the knee.
+  - New `standin_arrays(side, motion, rigid_beyond_m, dtype, shape)` makes the arrays in memory. `make_standin_npz(..., shape=None)` writes them and needs `out=` when a shape is given.
+- `ck/sim/tattoo_layout.py`: `layout_camera(knee0, side)` and the constants `BAND_ABOVE_MM`, `BAND_BELOW_MM`, `MAX_DIST_MM` and `MAX_VIEW_DEG` are taken out of `prepare` unchanged. They are `prepare`'s defaults and define the tattoo patch region.
+- `ck/sim/anthropometrics.py` (new): `measure_export(npz)` on frame 0, which must be the rest pose, else ValueError.
+  - Lengths from the joints.
+  - Girths: convex-hull perimeter of mesh slices. Mid-thigh perpendicular to the hip-knee line. Calf: the largest of 31 slices at 10 to 70 % of the shank length below the knee.
+  - Knee width: medial-lateral extent of the slice through the knee centre.
+  - Tissue thickness: mean exact point-to-triangle distance from the patch-region skin to the segment's bone mesh. The patch region is the layout band (thigh 100 to 320 mm above the knee, shank 50 to 320 mm below), facing the layout camera within 60 degrees, at pose 0.
+  - `height_m`: the export's value for SKEL. For the stand-in, a leg without a torso, it is the hip height / 0.530 (Winter's greater-trochanter ratio, ASSUMED). Absent for SKEL exports made before M5.
+- `ck/sim/population.py` (new):
+  - `body_seed(population_seed, generator, index)`: SeedSequence of (seed, generator, index), below 2**32.
+  - `body_rng(seed, 'shape' | 'tissue')`: independent streams. M6 draws artefact coefficients from `tissue`.
+  - `draw_betas(seed, std)`: std times standard normal, clipped at +-2.5.
+  - `draw_standin_shape(seed)`, ASSUMED ranges: lengths +-0.04 m, one radius factor per segment in 0.85 to 1.15.
+  - `standin_body` (measured at once), `measured(body, npz)` (checks gender and betas), and `sample_bodies(n, generator, seed, betas_std)`. SKEL genders alternate, male first.
+- `ck/data/dataset.py`:
+  - `ANTHROPOMETRICS`, the eight names. `Body` refuses other names, and its docstring states the holds and tissue rule.
+  - `check_manifest` reports a body whose shards carry different records.
+- `scripts/knee_bend_export.py`:
+  - New options `--betas-seed`, `--betas-std`, `--betas` and `--body-id`. Given betas must lie within +-2.5, the population clip. The betas are shared by every pose and saved, as before.
+  - New key `height_m`: one extra SKEL call at the zero pose, the y extent of the whole body's skin.
+  - `draw_betas` and `BETAS_CLIP` are imported only with `--betas-seed` or `--betas`, so the default export still needs no `calibrated_kabsch`, as with the root README's setup. The script keeps its own `N_BETAS = 10`, and a test checks that it equals the population's.
+- `scripts/check_export.py`: check 2b (above).
+- `run_knee_bend.py`: the same four options, passed to the export as given (`BodyOptions`: name and export arguments). The body name (`--body-id`, default `b<seed>`) goes into every file name. The script checks only the naming rules; the export checks the rest.
+- Docs: `README.md` (other bodies, `height_m` row), `calibrated_kabsch/README.md` (sim modules, bodies and anthropometrics, the per-body record check).
+- Tests:
+  - `ckt/sim/test_anthropometrics.py` (19 new): exact point-triangle distances, including a degenerate triangle; mesh distance to a ball in chunks; the tube girth equals the 48-gon perimeter; the default stand-in measures; left equals right; the measures follow the shape; the patch region; a 6-DOF file measures like its export; the rest-pose check; an empty patch region (thickness absent, with a warning); height absent for an old SKEL export.
+  - `ckt/sim/test_population.py` (14 new): seeded, a larger population starts with the same bodies, populations and generators share no seed, 6 distinct stand-in shapes within the ranges, the default stand-in unchanged, the shape in the npz, betas (2000 seeds: clip, mean, std), alternating SKEL genders, independent streams, JSON round trip, `measured`, the export script's `N_BETAS`.
+    - SKEL: `test_skel_export_of_a_sampled_body` exports `skel_001` (female) with its seed, runs `check_export.py` and measures it. `test_skel_export_refuses_betas_beyond_the_clip` checks the refusal (exit 2, no file). Both skip without torch, skel or the models.
+  - `test_dataset.py` (+2: unknown anthropometric names, one record per body with a holds shard). Its SKEL test now records `measure_export` instead of the M4 placeholders.
+  - `test_run_knee_bend.py` (+7: body names and export arguments, the average body unchanged, the other options passed through as given, 3 refused naming combinations). `test_tattoo_layout.py` (+3: `layout_camera` for both sides, `prepare` uses it).
+  - `ckt/conftest.py`: `skel_npz_path` prefers the average-body export (`knee_bend_anim_<gender>_<side>.npz`). Without this, the three M3b SKEL tests would have picked `knee_bend_anim_extreme_male_right.npz`, the first by name.
+  - `test_architecture.py`: no change. Both new modules are in `sim/` and import only `data` and `sim` (6 parametrised cases).
+
+Default unchanged (bit for bit):
+- Stand-in: before the change, `<scratchpad>/standin_variants.py` wrote 4 files: default right and left, `exam` in float64, and `random` with `rigid_beyond_m=0.2` on the left leg. After the change it wrote them again. Every file has the same keys in the same order and the same bytes per array: 22, 22, 24 and 24 keys.
+- SKEL: `knee_bend_export.py --gender male --side right --out <scratchpad>`, compared with `output/knee_bend/knee_bend_anim_male_right.npz` from M3b. 20 of 20 arrays have the same bytes. The one new key is `height_m` = 1.7911 m.
+- After the review fixes, all of this was repeated, and every file again had the same bytes: the 4 stand-in files, and the default and `extreme` SKEL exports compared with the earlier ones (21 keys each).
+- `make regression`: 4 passed. `pytest viz/tests/viewers/test_golden.py`: 5 passed, no golden re-recorded.
+
+SKEL bodies (local, licensed models; all outputs in `output/`, git-ignored):
+- From `sample_bodies(2, 'skel', seed=0)`: `skel_000` male, body seed 3964924996; `skel_001` female, body seed 901243215. The extreme body `extreme`, male, has betas (2.5, -2.5, 0, ..., 0): beta 0 and beta 1 at the clip.
+  - The choice came from single-beta exports of the male model at the clip (`<scratchpad>/explore`). beta 0 = +2.5 gives 1.601 m, beta 0 = -2.5 gives 1.986 m. beta 1 = -2.5 gives the heaviest thigh (girth 0.612 m, tissue 0.067 m). So the extreme body is short and heavy.
+- Commands (from the repo root, `.venv/bin/python`):
+  - `run_knee_bend.py male right --betas-seed 3964924996 --body-id skel_000 --no-blender`
+  - `run_knee_bend.py female right --betas-seed 901243215 --body-id skel_001 --no-blender`
+  - `run_knee_bend.py male right --betas=2.5,-2.5 --body-id extreme --no-blender`
+  - Each exits 0, and `check_export.py` prints "All checks passed." Each run takes 1.3 to 1.8 s wall.
+- `check_export.py <npz> --recompute` on all three: recomputed skin and bones match, max diff 0.00e+00 m, so the saved betas give exactly the exported meshes.
+- Heights from the export: 1.728 m (`skel_000`), 1.771 m (`skel_001`), 1.579 m (`extreme`). Femur / tibia length from `check_export.py`: 0.4063 / 0.4113, 0.4246 / 0.4275, 0.3473 / 0.3527 m.
+
+Anthropometrics, metres (`<scratchpad>/measure_bodies.py`: `population.measured` on the exports, `measure_export` on the average male, `sample_bodies` for the stand-in; synthetic, the stand-in ranges and height ratio ASSUMED):
+
+| body | height | thigh len | shank len | thigh girth | calf girth | knee width | tissue thigh | tissue shank |
+|---|---|---|---|---|---|---|---|---|
+| skel_000 (male) | 1.728 | 0.406 | 0.411 | 0.492 | 0.348 | 0.104 | 0.049 | 0.023 |
+| skel_001 (female) | 1.771 | 0.425 | 0.427 | 0.614 | 0.398 | 0.137 | 0.059 | 0.027 |
+| extreme (male) | 1.579 | 0.347 | 0.353 | 0.568 | 0.386 | 0.122 | 0.065 | 0.029 |
+| average SKEL male | 1.791 | 0.416 | 0.430 | 0.541 | 0.377 | 0.119 | 0.054 | 0.025 |
+| stand-in default | 1.698 | 0.420 | 0.400 | 0.486 | 0.348 | 0.137 | 0.062 | 0.034 |
+| standin_000 (seed 0) | 1.715 | 0.433 | 0.397 | 0.550 | 0.385 | 0.155 | 0.072 | 0.038 |
+| standin_001 | 1.701 | 0.421 | 0.400 | 0.539 | 0.399 | 0.152 | 0.071 | 0.040 |
+| standin_002 | 1.746 | 0.429 | 0.417 | 0.479 | 0.324 | 0.135 | 0.061 | 0.031 |
+
+The average male's lengths equal M3b's (0.4161 m and 0.4305 m from the npz joints). On the average male the calf slices peak at 30 % of the shank length below the knee (0.376 m). The M3b 6-DOF file `skel6dof_exam_fixed_hip_male_right_seed0.npz` gives the same seven measures as the export, without `height_m`. Measuring one stand-in body takes about 0.1 s, one SKEL export 0.02 s.
+
+Skel viewer for the three bodies (6-DOF `exam_fixed_hip`, default STA seed 0; synthetic, SKEL skinning plus ASSUMED STA amplitudes, TRACKING-ONLY oracle calibration):
+- `run_knee_bend.py <gender> right --motion output/skel6dof/motion/exam_fixed_hip.csv --sta configs/sta_default.json <body options> --no-blender`, then `calibrated_kabsch/scripts/make_skel6dof_trials.py --npz output/skel6dof/skel6dof_exam_fixed_hip_<body>_<gender>_right_seed0.npz`. Every step exits 0.
+  - Truth check: largest 1.4e-13 deg, 4.6e-13 mm (`skel_000`); 1.8e-13 deg, 2.5e-13 mm (`skel_001`); 7.6e-14 deg, 3.2e-13 mm (`extreme`). `check_export.py` (6-DOF mode): all passed.
+  - Largest STA displacement: 36.95, 39.11 and 32.74 mm (ASSUMED amplitudes).
+- Largest |error| over 160 frames (flexion, varus, IE deg; ML, AP, PD mm):
+  - skel_000, layout: 11.320, 1.547, 6.319, 18.095, 9.266, 31.326. Dense: 10.115, 2.139, 1.554, 5.793, 18.872, 21.115.
+  - skel_001, layout: 10.579, 1.919, 6.331, 15.467, 6.346, 25.595. Dense: 10.965, 3.043, 4.124, 6.046, 22.270, 26.088.
+  - extreme, layout: 12.954, 2.010, 8.149, 17.575, 7.870, 31.563. Dense: 10.203, 2.073, 4.218, 3.831, 20.558, 21.025.
+  - For comparison, the M3b average male: layout 11.525, 0.712, 5.472, 16.680, 9.804, 30.987.
+  - Layout candidates (femur / tibia): 17 / 17, 18 / 16, 21 / 21, so 8 tattoos per segment fit on every body.
+- Offline check (headless Chrome, every host NOTFOUND; `<scratchpad>/offline_check.sh`): each of the three pages has 1 canvas and 3 SVGs, no camera panel, and no console error, as the M3b SKEL page. A screenshot of the `extreme` page shows its SKEL mesh with 8 tattoos per segment and the camera rays.
+
+Open one of them (from the repo root):
+- `open output/skel6dof/runs/layout_skel6dof_exam_fixed_hip_extreme_male_right_seed0/oracle/viewer.html`
+- The same for `skel_000_male` and `skel_001_female` in place of `extreme_male`.
+
+Review: the project `reviewer` agent found nothing blocking.
+- It re-ran `make check` (703, 154, 93 passed), `make regression` (4) and the goldens (5).
+- It reproduced the stand-in bit-identity against the package extracted from `HEAD` with `git archive`.
+- It found the architecture, the seeding and the geometry correct, and no file from `output/`, `models/` or any npz in `git status`.
+- Fixed (its minor findings):
+  - 2: `--betas` beyond +-2.5 is refused.
+  - 3: `run_knee_bend.py` checks only the naming rules, so the combination checks live in the export alone. A test keeps the two `N_BETAS` equal.
+  - 4: the `slice_points` docstring says that the radius relies on a one-leg mesh.
+  - 5: `KNEE_CAP_RADIUS` constant.
+  - 6: `BodyOptions` NamedTuple.
+  - 7: a warning when a tissue thickness cannot be measured.
+  - 8: the `REST_TOLERANCE` comment.
+  - 10: the streams test's docstring points to the M6 test.
+- Not changed:
+  - 1 (timing): its run took 53.97 s for calibrated_kabsch, near the 60 s limit. Measured again: `pytest -q -m "not slow" calibrated_kabsch/tests --durations=12` gives 703 passed in 33.44 s, at load average 3.9 to 5.8. The slowest new test is the SKEL export, at 1.77 s; the slowest of the others takes 0.60 s. So no test was marked slow, and the timings below give the machine load.
+  - 9: `Body.shape` keys are not checked (in the open issues). `data/` may not import `sim/`, where `StandinShape` lives.
+
+Commands and results (final code, after the review fixes):
+- `make check`: exit 0, 51.7 s wall, at load average 12.2.
+  - `ruff check .`: "All checks passed!". `ruff format --check .`: "206 files already formatted".
+  - calibrated_kabsch 706 passed, 0 skipped (38.02 s). marker_tracking 154 passed (0.37 s). viz 93 passed (12.53 s).
+- Test counts: calibrated_kabsch 706 = 655 + 19 (anthropometrics) + 14 (population) + 2 (dataset) + 7 (run_knee_bend) + 3 (tattoo_layout) + 6 architecture cases. viz unchanged at 93.
+- `make regression`: 4 passed (2.68 s). Goldens: 5 passed, no golden re-recorded.
+- Without SKEL: a copy of the tracked and new files (`git ls-files -co --exclude-standard`, without `output/` and `models/`), run with `PYTHONPATH=<copy>/calibrated_kabsch:<copy>/viz .venv/bin/python -m pytest -q -rs calibrated_kabsch/tests`. Result: 697 passed, 9 skipped, which is the 7 SKEL tests from before plus the 2 SKEL population tests ("needs torch, skel and the licensed SKEL models in models/skel/"). 697 + 9 = 706.
+- `git status`: no file from `output/` or `models/`, and no npz.
+
+Open issues:
+- The skel page names the model and leg ("SKEL male, right knee") but not the body. The three bodies differ only in their folder names. The body id or betas could go into the label once shards carry a `Body` (M7).
+- The stand-in's `height_m` is derived from its hip height with an ASSUMED ratio, because it has no torso.
+- SKEL exports made before M5 (the M3b files) have no `height_m`, so their bodies have no height.
+- The patch region is the layout band facing the layout camera at pose 0. `prepare` also requires visibility in every pose of the motion, which would make a body measure depend on the motion.
+- The SKEL tibia mesh is taken as SKEL labels it (bone 2 on the right). Whether it includes the fibula was not checked.
+- `skel6dof_skel_path` (`test_skel6dof_on_skel.py`) still takes the first 6-DOF file by name. Today that is the average male `calibration_holds` file. A population file whose motion sorts first would replace it.
+- `Body.shape` keys are not checked against `StandinShape` (review item 9), because `data/` may not import `sim/`. `StandinShape(**body.shape)` fails on a wrong key when the body is regenerated.
+- From M4: `check_manifest` loads every shard in full.
+
+Next: M6 Artefact families, with the tissue seed rule and its test.
 
 ### M4 Dataset shards (2026-12-17)
 
@@ -136,6 +276,11 @@ Commands and results (final code):
 - `git status`: no file from `output/` or `models/`, and no npz.
 
 Labels: every shard result above is synthetic. The SKEL and stand-in trials carry SKEL or stand-in skinning plus ASSUMED STA amplitudes. The estimates comparison uses the oracle calibration (TRACKING-ONLY), and only checks that the run on a trial read back from a shard gives the same text.
+
+CI (recorded in M5): `1159001` (M4), `gh run view 50024419833`: success, 1m50s.
+- `ruff check .`: "All checks passed!". `ruff format --check .`: "202 files already formatted".
+- calibrated_kabsch 648 passed, 7 skipped (49.78 s). marker_tracking 154 passed (0.57 s). viz 93 passed (27.14 s).
+- The 7 skips are the SKEL tests (the 5 from before and the 2 SKEL shard cases): the runner has no SKEL exports. 648 + 7 = 655, the local count.
 
 Open issues:
 - Holds: `hold_frames` are frames inside the shard (`Trial.calib_poses`). M7 decides whether `calibration_holds` becomes its own shard per body or is joined to each motion. M11 `holds_from_shard` reads either.

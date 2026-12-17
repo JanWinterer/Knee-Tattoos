@@ -17,6 +17,12 @@ Without Blender (not installed, or --no-blender), the Blender scene step is skip
 npz files are still written and checked.
 
     python run_knee_bend.py male right --motion exam --sta configs/sta_default.json --no-blender
+
+Body shape (M5): --betas-seed K [--betas-std S] or --betas b0,b1,... [--body-id NAME] export another body
+than the average one (scripts/knee_bend_export.py). Its name (default b<K>) goes into every file name before
+the gender, e.g. output/knee_bend/knee_bend_anim_b7_female_right.npz.
+
+    python run_knee_bend.py female right --betas-seed 7 --no-blender
 """
 
 import argparse
@@ -26,11 +32,22 @@ import os
 import shutil
 import subprocess
 import sys
+from typing import NamedTuple
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 OUT_DIR = os.path.join('output', 'knee_bend')
 SKEL6DOF_DIR = os.path.join('output', 'skel6dof')
 MOTION_PRESETS = ('knee_bend', 'exam', 'screw_home', 'random')  # calibrated_kabsch/sim/motion_presets.py
+
+
+class BodyOptions(NamedTuple):
+    """The body to export: its name in the file names ('' for SKEL's average body) and the export arguments."""
+
+    name: str
+    export_args: list[str]
+
+
+AVERAGE_BODY = BodyOptions('', [])
 
 
 def find_blender():
@@ -71,9 +88,32 @@ def build_scene(step, blender, npz, blend, force):
     )
 
 
-def run_case(gender, side, blender, force):
-    npz = os.path.join(OUT_DIR, f'knee_bend_anim_{gender}_{side}.npz')
-    blend = os.path.join(OUT_DIR, f'knee_bend_{gender}_{side}.blend')
+def body_options(args):
+    """BodyOptions of --betas-seed, --betas-std, --betas and --body-id.
+
+    The name goes into the file names before the gender: --body-id, else b<seed>. Only the naming rules are
+    checked here; scripts/knee_bend_export.py checks the rest (one of seed or betas, the clip).
+    """
+    given = [('--betas-seed', args.betas_seed), ('--betas-std', args.betas_std), ('--betas', args.betas)]
+    export = [item for flag, value in given if value is not None for item in (flag, str(value))]
+    if not export:
+        if args.body_id:
+            sys.exit('--body-id only works together with --betas-seed or --betas.')
+        return AVERAGE_BODY
+    if args.betas_seed is None and not args.body_id:
+        sys.exit('Without --betas-seed, give --body-id: it names the files, so the average body files stay.')
+    name = args.body_id or f'b{args.betas_seed}'
+    return BodyOptions(name, export + ['--body-id', name])
+
+
+def body_part(body):
+    """The body's part of a file name: '<name>_' before the gender, or '' for the average body."""
+    return f'{body.name}_' if body.name else ''
+
+
+def run_case(gender, side, blender, force, body=AVERAGE_BODY):
+    npz = os.path.join(OUT_DIR, f'knee_bend_anim_{body_part(body)}{gender}_{side}.npz')
+    blend = os.path.join(OUT_DIR, f'knee_bend_{body_part(body)}{gender}_{side}.blend')
     print(f'\n===== {gender} {side}')
     # Check this first, so nothing is regenerated when the scene would not be saved anyway.
     if blender is not None and os.path.exists(os.path.join(ROOT, blend)) and not force:
@@ -81,7 +121,8 @@ def run_case(gender, side, blender, force):
     # sys.executable = the Python running this script, i.e. the project's .venv
     run(
         '1/3 export SKEL',
-        [sys.executable, os.path.join('scripts', 'knee_bend_export.py'), '--gender', gender, '--side', side],
+        [sys.executable, os.path.join('scripts', 'knee_bend_export.py'), '--gender', gender, '--side', side]
+        + body.export_args,
     )
     run('2/3 check export', [sys.executable, os.path.join('scripts', 'check_export.py'), npz])
     build_scene('3/3 build Blender scene', blender, npz, blend, force)
@@ -119,13 +160,16 @@ def sta_seed(sta, seed):
     return 0
 
 
-def run_case_6dof(gender, side, blender, force, motion, sta, seed):
+def run_case_6dof(gender, side, blender, force, motion, sta, seed, body=AVERAGE_BODY):
     """SKEL export posed with the motion -> 6-DOF correction and STA -> check -> Blender scene."""
     seed = sta_seed(sta, seed)
-    print(f'\n===== {gender} {side}, motion {motion}, 6-DOF, seed {seed}')
+    print(
+        f'\n===== {gender} {side}, motion {motion}, 6-DOF, seed {seed}' + (f', body {body.name}' if body.name else '')
+    )
     csv, motion_name = motion_csv_and_name(motion, seed)
-    export = os.path.join(SKEL6DOF_DIR, f'skel_export_{motion_name}_{gender}_{side}.npz')
-    npz = os.path.join(SKEL6DOF_DIR, f'skel6dof_{motion_name}_{gender}_{side}_seed{seed}.npz')
+    stem = f'{motion_name}_{body_part(body)}{gender}_{side}'
+    export = os.path.join(SKEL6DOF_DIR, f'skel_export_{stem}.npz')
+    npz = os.path.join(SKEL6DOF_DIR, f'skel6dof_{stem}_seed{seed}.npz')
     blend = os.path.splitext(npz)[0] + '.blend'
     if blender is not None and os.path.exists(os.path.join(ROOT, blend)) and not force:
         sys.exit(f'{blend} already exists. Use --force to overwrite it.')
@@ -142,7 +186,8 @@ def run_case_6dof(gender, side, blender, force, motion, sta, seed):
             csv,
             '--out',
             export,
-        ],
+        ]
+        + body.export_args,
     )
     # the preset name (not its CSV) is passed on, so the output records that its amplitudes are ASSUMED
     make = [
@@ -193,9 +238,14 @@ def main(argv=None):
         type=int,
         help='6-DOF generator: STA seed and random-preset seed (default: the seed in the STA config, or 0)',
     )
+    parser.add_argument('--betas-seed', type=int, help='body shape: draw the SKEL betas from this body seed')
+    parser.add_argument('--betas-std', type=float, help='body shape: std of the drawn betas before the +-2.5 clip')
+    parser.add_argument('--betas', help='body shape: comma-separated SKEL betas, the rest 0 (needs --body-id)')
+    parser.add_argument('--body-id', help='body shape: name in the file names (default b<seed>)')
     args = parser.parse_args(argv)
     if (args.sta or args.seed is not None) and not args.motion:
         sys.exit('--sta and --seed only work together with --motion.')
+    body = body_options(args)
 
     blender = blender_or_skip(args.no_blender)
 
@@ -205,9 +255,9 @@ def main(argv=None):
         cases = [(args.gender, args.side)]
     for gender, side in cases:
         if args.motion:
-            run_case_6dof(gender, side, blender, args.force, args.motion, args.sta, args.seed)
+            run_case_6dof(gender, side, blender, args.force, args.motion, args.sta, args.seed, body)
         else:
-            run_case(gender, side, blender, args.force)
+            run_case(gender, side, blender, args.force, body)
     print(
         f'\nDone: {len(cases)} case(s) in {SKEL6DOF_DIR if args.motion else OUT_DIR}'
         + ('' if blender else ' (no Blender scenes)')

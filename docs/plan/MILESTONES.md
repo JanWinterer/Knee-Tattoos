@@ -83,13 +83,25 @@ Steps:
 3. `ck/sim/population.py`: `sample_bodies(n, generator, seed)` returns body records. Anthropometrics from the pose-0 mesh: thigh length, shank length, thigh and calf girth.
 Acceptance: stand-in population tests (seeded, distinct shapes, default unchanged). A SKEL test, skipped without models. Human: export 3 SKEL bodies locally, open one in Blender.
 
+User decisions (2026-12-17), for M5 to M7:
+- Anthropometrics, at pose 0, in metres, for stand-in and SKEL bodies: `height_m`, `thigh_length_m` (hip centre to knee centre), `shank_length_m` (knee centre to ankle centre), `thigh_girth_m` (mid-thigh), `calf_girth_m` (largest), `knee_width_m`, `tissue_thickness_thigh_m` and `tissue_thickness_shank_m` (mean distance from the tattoo patch region to the bone surface).
+- SKEL betas: standard normal, clipped at +-2.5, both genders, seeded per body.
+- The body record is designed now for one holds shard per body (M7): every shard of a body carries the same body record, linked by `body_id`, and the body seed is the root of the body's tissue (M6).
+- Human check, changed by the user: export 3 SKEL bodies locally (one male, one female, one extreme within the clip), check them with `check_export.py`, and give the commands to open one of them in the skel viewer (Blender is not installed).
+
 ### M6 Artefact families
 Steps: `ck/sim/artefacts/` with a registry. Wrap the existing STA components as `linear_rigid` and `press`. Add `nonlinear_flexion`, `hip_driven`, `hysteresis` (history dependent), `nonuniform`, `dropout`, `depth_noise_d456`, `frame_error_d0`, `hold_touch_noise`. One JSON config per family in `configs/artefacts/`. Every value labelled ASSUMED.
 Acceptance: per family tests: zero at pose 0 (where defined), deterministic per seed, independent streams, bones untouched.
 
+Tissue seed rule (user decision, 2026-12-17): artefact coefficients, the skin sliding behaviour of a body, are drawn from the body's seed (`Body.seed`, its `tissue` stream, `sim/population.body_rng`), so the holds and the motions of one body share the same tissue. Per-shard seeds draw only recording noise (camera noise, dropout). Extra acceptance test: two shards of one body with different shard seeds get the same artefact coefficients and different recording noise, and two bodies with the same shard seed get different coefficients.
+
 ### M7 Generate command
 Steps: `python -m calibrated_kabsch generate --config configs/datasets/<name>.json` writes shards and manifest. `multiprocessing` over shards. Dataset configs: `smoke.json` (8 stand-in bodies, 2 motions, 3 families), `standin_pop64.json`, `skel_pop32.json`. Calibration holds come from `calibration_holds` in `sim/motion_presets.py`.
 Acceptance: `make data-smoke` finishes in under 60 s and the manifest lists every shard. Slow test for `standin_pop64`.
+
+User decisions (2026-12-17):
+- Holds: one holds shard per body, motion name `calibration_holds`, linked to that body's motion shards by `body_id`. `check_manifest` already requires the same body record in every shard of a body (M5). M7 adds the check that every body has exactly one holds shard.
+- Tissue seed rule, as in M6: the artefact coefficients come from the body's seed, so the holds shard and the motion shards of a body share the same tissue. Shard seeds draw only recording noise (camera noise, dropout).
 
 ---
 

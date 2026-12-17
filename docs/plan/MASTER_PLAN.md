@@ -308,11 +308,18 @@ output/experiments/<experiment>/<config_hash>/
 
 `experiment, config_hash, split, method, n_holds, body_id, family, seed, dof, rmse, mae, bias, p95_abs, max_abs, change_rmse_matched_flex, coverage_68, coverage_95, frac_ok, policy, label`
 
+### 5.5 Bodies, holds and seeds (user decisions, 2026-12-17)
+
+- Holds: one holds shard per body, motion name `calibration_holds`, linked to that body's motion shards by `body_id`. Every shard of a body carries the same body record (`check_manifest` checks this from M5 on). M7 settles the generation, and M11 `holds_from_shard` reads the holds shard.
+- Tissue seed rule: the artefact coefficients, the skin sliding behaviour of a body, are drawn from the body's seed, so the holds and the motions of one body share the same tissue. Per-shard seeds draw only recording noise (camera noise, dropout). The body seed feeds independent streams (`sim/population.body_rng`): `shape` for the betas or stand-in shape, `tissue` for the artefact coefficients.
+- Anthropometrics, measured at pose 0, in metres, for stand-in and SKEL bodies: `height_m`, `thigh_length_m` (hip centre to knee centre), `shank_length_m` (knee centre to ankle centre), `thigh_girth_m` (mid-thigh), `calf_girth_m` (largest), `knee_width_m`, `tissue_thickness_thigh_m` and `tissue_thickness_shank_m` (mean distance from the tattoo patch region to the bone surface). A measure that cannot be taken is absent, never 0.
+- SKEL betas: standard normal, clipped at +-2.5, both genders, seeded per body.
+
 ---
 
 ## 6. Artefact families
 
-All amplitudes ASSUMED. Each family is one file under `sim/artefacts/` and one registry entry. Every family is zero at pose 0, deterministic per seed, and independent of the other families' streams.
+All amplitudes ASSUMED. Each family is one file under `sim/artefacts/` and one registry entry. Every family is zero at pose 0, deterministic per seed, and independent of the other families' streams. A family's coefficients come from the body's `tissue` stream, its recording noise from the shard seed (section 5.5).
 
 | Family | What changes | Why |
 |---|---|---|

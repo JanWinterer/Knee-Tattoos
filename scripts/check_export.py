@@ -2,7 +2,10 @@
 Check a .npz made by knee_bend_export.py before it goes to Blender.
 Normally run by run_knee_bend.py. Exits with an error if a check fails.
 
---recompute also re-runs SKEL and compares the vertices (needs the model files).
+--recompute also re-runs SKEL and compares the vertices (needs the model files), with the saved betas.
+
+Check 2b (M5): prints the betas; when the export has height_m (exports from M5 on), it must lie between
+1.0 and 2.4 m, so a body shape that breaks SKEL is caught here.
 
 6-DOF mode is chosen automatically when the npz has dof_true (made by scripts/make_skel6dof.py):
 - check 5b (all other pose columns are 0) and check 8 (femur-tibia rotation == knee_deg) are replaced by:
@@ -104,6 +107,13 @@ shapes_ok = (
     and d['bone_label'].shape == (Vb,)
 )
 check('shapes consistent', shapes_ok, f'{P} poses, skin {Vs} verts, bones {Vb} verts')
+
+# 2b. Body shape (M5): the betas, and the standing height when the export has it
+betas = np.asarray(d['betas'], dtype=float)
+print(f'[INFO] betas {np.round(betas, 3).tolist()}' + (' (all 0: the average body)' if not betas.any() else ''))
+if 'height_m' in d.files:
+    height = float(d['height_m'])
+    check('height plausible (1.0 to 2.4 m)', 1.0 < height < 2.4, f'{height:.3f} m, whole body at the zero pose')
 
 # 3. No invalid values
 floats = ['knee_deg', 'poses', 'skin_verts', 'bone_verts', 'joints', 'bone_transforms']

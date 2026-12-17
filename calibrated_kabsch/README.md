@@ -161,7 +161,8 @@ calibrated_kabsch/
     data/                  turning each data source into a Trial; file formats (trial and run
                            folders, dataset shards: dataset.py)
     sim/                   synthetic data with known truth (incl. the 6-DOF generator: motion_table,
-                           motion_presets, skel6dof, sta_field)
+                           motion_presets, skel6dof, sta_field; body populations: population,
+                           anthropometrics)
     evaluation/            errors against the truth; diagnostics.py: per-tattoo diagnostics of a run (the
                            viewers' decomposition, saved as diagnostics.npz)
     pipeline.py            one run: calibrate, estimate, score, write the run folder
@@ -216,7 +217,15 @@ A dataset is a folder with `dataset.json` (name, generator version, config and i
 and `shards/<body>__<motion>__<family>__seed<k>.npz`. A shard is one trial plus the record of how it was
 made: the body (generator, gender, SKEL betas or stand-in shape, anthropometrics), the artefact families
 with their ASSUMED settings, the motion table, and the label. `data/dataset.py` converts both ways
-(`shard_from_trial`, `trial_from_shard`) without changing a number, and `check_manifest` checks a folder.
+(`shard_from_trial`, `trial_from_shard`) without changing a number, and `check_manifest` checks a folder,
+including that every shard of a body carries the same body record.
+
+Bodies come from `sim/population.py`: `sample_bodies(n, 'standin' | 'skel', seed)` gives each body its own
+seed, which draws its shape (stand-in lengths and radii in ASSUMED ranges, or SKEL betas: standard normal
+clipped at ±2.5, genders alternating) and, from M6 on, its tissue. `sim/anthropometrics.py` measures the
+eight anthropometrics of `dataset.ANTHROPOMETRICS` on the rest pose of an export: height, thigh and shank
+length, thigh and calf girth, knee width, and the tissue thickness under the tattoo patches. A stand-in body
+is measured at once; a SKEL body after its export (`population.measured`).
 
 When a trial has the true tattoo positions, the error is split in two by running the estimator on
 those too:
