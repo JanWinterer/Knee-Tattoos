@@ -337,6 +337,8 @@ output/experiments/<experiment>/<config_hash>/
 - SKEL betas: standard normal, clipped at +-2.5, both genders, seeded per body.
 - Main dataset (M8c, 2026-12-18): SKEL bodies (`skel_pop32` and its consistency variants) for every result, preview and `make demo-skel`. Stand-in bodies only for tests, CI and quick checks, labelled as the CI and no-licence fallback.
 - Holds (M8c): up to 6 holds per body, at 0, 15, 30, 60, 90 and 110 deg flexion.
+- Holds in every comparison (user decision 2026-12-18, after the M8c step 6 sanity failure): every method gets the 0 deg reference hold for free, as the calibration is made there. K counts the extra holds only; K = 0 means the reference hold only. The extra holds are added in this fixed order, decided before any result: 90, 30, 60, 110, 15 deg. The reference hold is part of every method's flexion band (4.7). Reason: with the reference hold last in the M8b order, holds only never had the 0 deg anchor, and the prior won at consistency 0 only by knowing that the correction is about 0 at the reference pose.
+- Split of the M8c step 6 table (user decision 2026-12-18): 4-fold by body, stratified by family, so every body is tested once. Per row (A: all families, B: the test family), the prior is fitted once per fold. The 75 % win rule of the clear margin counts all test bodies pooled over the folds.
 
 ---
 
@@ -369,7 +371,7 @@ Implementation (M8c step 2, `sim/artefacts/base.py`): a body's slide coefficient
 
 | ID | Question | Design | Output |
 |---|---|---|---|
-| E1 | Does the prior help, and at which K? | leave-bodies-out, K = 1, 2, 3, 4, 6 holds | error vs K per method and DOF |
+| E1 | Does the prior help, and at which K? | leave-bodies-out, K = 0, 1, 2, 3, 5 extra holds besides the reference hold (5.5) | error vs K per method and DOF |
 | E2 | Does the prior transfer to an unseen artefact family? | leave-family-out (train without `hysteresis`, test on `hysteresis`) | same curves, plus the gap to E1 |
 | E3 | Does the prior hurt with almost no holds? | K = 1, mismatched family | method vs plain Kabsch, per DOF |
 | E4 | Are the bands honest? | coverage of 68 and 95 percent intervals | coverage plot |

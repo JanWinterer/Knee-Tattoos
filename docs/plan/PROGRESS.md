@@ -19,7 +19,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M7 Generate command | DONE | see `git log --grep '^M7'` | 2026-12-17 |
 | M8 SE(3) and targets | DONE | see `git log --grep '^M8:'` | 2026-12-17 |
 | M8b Learning slice | DONE | see `git log --grep '^M8b:'` | 2026-12-18 |
-| M8c Population consistency, SKEL default | IN PROGRESS (step 6 stopped at the sanity row, user decision needed) | | |
+| M8c Population consistency, SKEL default | IN PROGRESS (step 6 rerun with the reference hold free and a 4-fold split, user 2026-12-18) | | |
 | M9 Features and basis | TODO | | |
 | M10 Correction model and population fit | TODO | | |
 | M11 Holds, fine-tuning, estimator integration | TODO | | |
@@ -161,6 +161,16 @@ Step 6, STOPPED at the sanity row (2026-12-18): at consistency 0 the prior clear
 - For the user to decide before step 6 continues:
   1. Comparison: give every method the reference hold (free: the calibration is made there), so that K counts the extra holds and holds only gets the 0 deg anchor (the check above), or keep the M8b hold order and change the sanity row's expectation.
   2. SKEL has 2 `linear_rigid` test bodies, so condition (c) means 2 of 2 and one body decides. A 4-fold split over its 8 bodies would give 8 test bodies (stand-in 16), with 4 prior fits per row instead of 1.
+
+User decisions on the sanity failure (2026-12-18), recorded here and in MASTER_PLAN 5.5 and 7 before any new number:
+1. Every method gets the 0 deg reference hold for free. K counts extra holds only; K = 0 means the reference hold only. The extra holds are added in this fixed order, decided now: 90, 30, 60, 110, 15 deg. The reference hold is part of every method's flexion band.
+2. A 4-fold split by body, stratified by family, so every body is tested once. Per row, the prior is fitted once per fold. The 75 % win rule applies to all test bodies pooled over the folds.
+Then step 6 reruns from the start: K = 0, 1, 2, 3, 5; consistency 0, 0.5, 0.9; SKEL and stand-in. Sanity row first (consistency 0: the prior must not clearly beat holds only; if it still does, stop and report). Main table `linear_rigid`; a secondary table in the same format, without a reading, for the other three families (`nonlinear_flexion`, `hip_driven`, `hysteresis`). Then the error-vs-K figure and the 5-line reading, then steps 7 and 8, a commit after each step. The run above (`5283740`, `496ef2d`) stays as the record of the failure; its numbers are superseded.
+
+Step 6 rerun plan:
+1. `learning/preview.py`: `hold_order` puts the reference hold first (rank 0), then the extra holds in the fixed order 90, 30, 60, 110, 15 deg, each found by its true flexion (learning sees truth; the nominal angles live in the dataset config, which `learning` may not import from `sim`). Every fit uses the reference hold plus K extra holds; the no-hold prior method goes, `prior_0` is the prior plus the reference hold. knee_viz preview follows (K = extra holds).
+2. `learning/consistency.py`: 4-fold split per mix (seed 0, a permutation per mix, fold = position mod 4); per fold, row A on the train bodies of every mix, row B per test family on that family's train bodies; every body of every family tested once. Verdicts per test family; `linear_rigid` main, the other three secondary.
+3. Run the consistency 0 datasets first (sanity), then all six; then `python -m knee_viz consistency` for the figure, then the reading.
 
 ### M8b Learning slice (2026-12-17)
 
