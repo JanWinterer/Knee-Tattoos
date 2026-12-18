@@ -19,7 +19,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M7 Generate command | DONE | see `git log --grep '^M7'` | 2026-12-17 |
 | M8 SE(3) and targets | DONE | see `git log --grep '^M8:'` | 2026-12-17 |
 | M8b Learning slice | DONE | see `git log --grep '^M8b:'` | 2026-12-18 |
-| M8c Population consistency, SKEL default | IN PROGRESS (step 7 viewer, oracle floor, holds saved, --rank-k, K = 4, step 6 on six datasets done; next the error-vs-K figure) | | |
+| M8c Population consistency, SKEL default | IN PROGRESS (step 7 viewer, oracle floor, holds saved, --rank-k, K = 4, step 6 on six datasets, error-vs-K figure done; next the reading) | | |
 | M9 Features and basis | TODO | | |
 | M10 Correction model and population fit | TODO | | |
 | M11 Holds, fine-tuning, estimator integration | TODO | | |
@@ -409,6 +409,13 @@ Step 6 on all six datasets (done, 2026-12-18). Synthetic, ASSUMED amplitudes, AS
 - Oracle floor: below holds only in p95 everywhere (flexion, SKEL c00 1.25 against 1.59 for holds only at K = 5; varus 2.91 against 4.37), but not in the median: SKEL c00 0.33 against 0.26 (flexion), 0.53 against 0.33 (varus). It is a least-squares fit in se(3) log coordinates, so it is a floor for the squared pose error, not for the median |angle error|. Recorded, no change (the definition is the user's).
 - Holds saved (`holds_saved.csv`, linear_rigid, flexion): row A at K = 0 saves 1 hold at all six datasets, row B too: prior only lies between holds only at K = 0 and at K = 1, so 1 is a ceiling, not a whole hold. At K = 1: row A 1, 0, 1 (SKEL c00, c05, c09), "> 5", 2, 2 (stand-in); row B "> 5" at five datasets, 1 at SKEL c09. From K = 1 on holds only is flat (0.26 to 0.28 deg, SKEL c00), so these counts turn on 0.01 to 0.03 deg. All families: row A K = 0 needs 0 / 1 in 4 / 20 of 24 dataset-family pairs; row A K = 1 needs 1 / 2 / 3 / "> 5" in 7 / 5 / 5 / 7.
 - Grid edges (every fold and K): row A tau 9, noise scale 21 of 144; row B tau 109, noise 39 of 576; A-spline 0 and 1 of 24.
+
+Step 6 figure, `python -m knee_viz consistency` (done, 2026-12-18):
+- `viz/knee_viz/plots/consistency.py`: `error_vs_k_<family>.png` per test family (main family first) in the results folder, drawn from `table.csv` and `consistency.json` only. Rows flexion and varus, columns SKEL and stand-in (named "CI and no-licence fallback"); one line per consistency level, one step of a single blue ramp per level (steps 250 to 700 of the dataviz reference palette, set by the level's value, never its rank; the palette validator was not run: no node on this Mac); row A prior + K holds solid, holds only dotted on top with hollow markers (where equal they show as rings on the solid line), the oracle floor dashed, one line per level across all K. Header: the run's label, what the values are, the hold order, the CALIB_ORACLE note (least squares, so not a floor for the median), the source command and commit. Plain Kabsch left out (in `table.md`): it would set the scale.
+- `python -m knee_viz consistency [<results folder>]` (default `output/calibrated_kabsch/consistency`): draws only, refuses a folder without `consistency.json` or without oracle rows; the 46 min computation stays its own command.
+- Command: `.venv/bin/python -m knee_viz consistency` at `f3e9523` + this step's code, 1.4 s; wrote the four PNGs into `output/calibrated_kabsch/consistency/`. Checked by eye (linear_rigid): labels readable, no overlaps; the flat holds-only and row A lines from K = 1 on and the K = 0 spread by consistency are visible.
+- Tests: `viz/tests/plots/test_consistency.py` (5: one PNG per family with the labels; the oracle one dashed line per level from the first to the last K at its table value in its level's colour, nine lines per panel, the solid lines row A only; colour by value; refused without results, without oracle rows, an unknown family; the CLI draws the saved results).
+- ruff check and format: passed. `pytest -q -m "not slow" viz/tests` (one thread): 125 passed, 1 deselected (20.26 s).
 
 ### M8b Learning slice (2026-12-17)
 

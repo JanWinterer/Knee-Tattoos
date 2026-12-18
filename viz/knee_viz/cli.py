@@ -5,6 +5,7 @@
     python -m knee_viz artefacts <config>       one PNG per artefact family (synthetic, ASSUMED amplitudes)
     python -m knee_viz preview [<dataset folder>] --body <test body>   learning slice figures (M8b)
     python -m knee_viz learning --dataset <dataset folder> --out <page.html>   learning viewer (M8c)
+    python -m knee_viz consistency [<results folder>]   error against K holds (M8c step 6)
 
 Make the run first: python -m calibrated_kabsch run --trial <trial> (numbers only).
 
@@ -22,6 +23,9 @@ learning runs python -m calibrated_kabsch learning --dataset <folder> --out <fil
 predictions of every body, the meshes of the median and the worst body), then writes one offline page from the
 files only. --saved builds the page from the files already in <files> (default
 output/calibrated_kabsch/learning/<dataset>).
+consistency draws error_vs_k_<family>.png into the results folder of python -m calibrated_kabsch consistency
+(default output/calibrated_kabsch/consistency); it only reads table.csv and consistency.json, as that run takes
+about 20 min.
 """
 
 from __future__ import annotations
@@ -35,6 +39,7 @@ from pathlib import Path
 from calibrated_kabsch import paths
 from calibrated_kabsch.data.run_folder import RUN_JSON
 from knee_viz.plots.artefacts import write_artefact_figures
+from knee_viz.plots.consistency import write_consistency_figures
 from knee_viz.plots.preview import write_preview_figures
 from knee_viz.report import write_report
 from knee_viz.viewers.learning import learning_payload, write_learning_viewer
@@ -140,6 +145,8 @@ def main(argv=None) -> None:
     lv.add_argument('--motion', default='exam', help='motion shown (default %(default)s)')
     lv.add_argument('--rank-k', type=int, default=2, help='K of the body ranking, printed on the page (default 2)')
     lv.add_argument('--saved', action='store_true', help='build the page from the saved files, compute nothing')
+    c = sub.add_parser('consistency', help='error against K holds from saved M8c results (synthetic, TRACKING-ONLY)')
+    c.add_argument('folder', nargs='?', default=str(paths.CONSISTENCY), help='results folder (default %(default)s)')
     a = ap.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')  # library warnings
@@ -151,6 +158,14 @@ def main(argv=None) -> None:
         return
     if a.cmd == 'learning':
         learning_viewer(a)
+        return
+    if a.cmd == 'consistency':
+        try:
+            written = write_consistency_figures(a.folder)
+        except ValueError as error:
+            raise SystemExit(str(error)) from error
+        for path in written:
+            print(f'Wrote {path}')
         return
     folder = resolve_run(a.run)
     try:
