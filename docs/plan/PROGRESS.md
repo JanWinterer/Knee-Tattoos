@@ -19,7 +19,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M7 Generate command | DONE | see `git log --grep '^M7'` | 2026-12-17 |
 | M8 SE(3) and targets | DONE | see `git log --grep '^M8:'` | 2026-12-17 |
 | M8b Learning slice | DONE | see `git log --grep '^M8b:'` | 2026-12-18 |
-| M8c Population consistency, SKEL default | IN PROGRESS | | |
+| M8c Population consistency, SKEL default | IN PROGRESS (step 6 stopped at the sanity row, user decision needed) | | |
 | M9 Features and basis | TODO | | |
 | M10 Correction model and population fit | TODO | | |
 | M11 Holds, fine-tuning, estimator integration | TODO | | |
@@ -135,6 +135,32 @@ Step 6 plan:
 2. Tables: median and p95 |error| pooled over the test bodies and motions, flagged frames included and excluded, the flagged count; per-body medians; a verdict per dataset, consistency, row and K with conditions (a) to (c). The verdict uses all frames (flagged included): flagged frames are still output, and holds only with one hold flags almost every frame.
 3. `python -m calibrated_kabsch consistency` writes `output/calibrated_kabsch/consistency/` (CSV, Markdown, JSON); `python -m knee_viz consistency` draws error vs K, one line per consistency level.
 4. Sanity: at consistency 0, no row and no K may clearly win, on either dataset; otherwise stop and report.
+
+Step 6, STOPPED at the sanity row (2026-12-18): at consistency 0 the prior clearly beats holds only on the stand-in. Steps 7 and 8 not started; the c05 and c09 variants were not run and the knee_viz figure is not written.
+- Code (`5283740`): `learning/consistency.py` (split, rows A and B, table, per-body medians, verdicts, sanity, first clear win, Markdown), `python -m calibrated_kabsch consistency [--dataset ...] [--out] [--holds 1 2 3 5]`, `paths.CONSISTENCY`. Tests: `tests/learning/test_consistency.py` (7: the split is per mix, seeded and order-free; rows A and B; each condition (a) to (c) alone fails the verdict, 3 of 4 bodies passes (c), 2 of 4 does not; flexion and varus both needed; first clear win and sanity; a tiny 6-body dataset end to end with labels, methods and counts; the CLI). The tiny test found a bug before any result was recorded: the consistency is in the family params of `dataset.json`, not at the top; fixed.
+- Split (seed 0): `skel_pop32_c00` test bodies skel_008, skel_012; row A 24 train bodies (first-pass flexion -7.2 to 123.5 deg), row B 6. `standin_pop64_c00` standin_008, standin_032, standin_052, standin_060; row A 48 (-3.8 to 119.7 deg), row B 12.
+- Command: `.venv/bin/python -m calibrated_kabsch consistency --dataset output/calibrated_kabsch/datasets/skel_pop32_c00 --dataset output/calibrated_kabsch/datasets/standin_pop64_c00` at `5283740` (clean), 6.9 s. Output `output/calibrated_kabsch/consistency/` (`table.md`, `verdicts.csv`, ...). It prints `Sanity (consistency 0, no clear win): FAILED`.
+- Verdicts at consistency 0, prior + K against holds only K, all frames; ratio = median / holds only median; p95 prior / holds only (deg). Synthetic, ASSUMED amplitudes, TRACKING-ONLY:
+
+  | dataset | row | K | flexion ratio | flexion p95 | flexion wins | varus ratio | varus p95 | varus wins | clear |
+  |---|---|---|---|---|---|---|---|---|---|
+  | standin c00 | A | 1 | 0.42 | 1.48 / 2.58 | 4 of 4 | 0.26 | 2.55 / 6.34 | 4 of 4 | yes |
+  | standin c00 | A | 2 | 0.40 | 1.24 / 2.59 | 4 of 4 | 0.25 | 1.65 / 6.34 | 4 of 4 | yes |
+  | standin c00 | A | 3 | 0.76 | 1.22 / 1.56 | 3 of 4 | 0.62 | 1.57 / 3.29 | 4 of 4 | yes |
+  | standin c00 | A | 5 | 0.80 | 1.28 / 1.28 | 4 of 4 | 0.86 | 1.66 / 1.97 | 4 of 4 | no |
+  | standin c00 | B | 1, 2, 3 | 0.42, 0.40, 0.73 | | 4 of 4 each | 0.30, 0.24, 0.54 | | 4 of 4 each | yes |
+  | skel c00 | A | 1 | 0.41 | 2.11 / 1.98 | 2 of 2 | 0.24 | 2.97 / 4.46 | 2 of 2 | no (p95) |
+  | skel c00 | A | 2 | 0.62 | 1.18 / 1.53 | 1 of 2 | 0.35 | 3.20 / 3.93 | 2 of 2 | no (wins) |
+  | skel c00 | A | 3, 5 | 0.86, 0.94 | | 1 of 2 | 0.49, 0.92 | | 2, 1 of 2 | no |
+  | skel c00 | B | 1, 2, 3, 5 | 0.90, 1.23, 1.35, 1.37 | | 1 of 2 each | 0.26, 0.43, 0.52, 1.08 | | 2, 2, 1, 1 of 2 | no |
+
+  SKEL passes only on p95 and the per-body count of 2 test bodies. Its medians show the same effect at K = 1 and 2 (row A flexion 0.41, varus 0.24).
+- Cause (my reading, checked once): holds only does not know the reference hold. `hold_order` puts the 0 deg hold last, so K = 1 to 5 of six holds never include it. Since step 5 holds only also holds its edge value outside its holds: one hold gives one constant correction for every frame, and below 30 deg it keeps the 30 deg value where the true correction goes to 0 (the calibration is made at 0 deg). The prior learned from every train body that the correction is about 0 at the reference pose and how smooth it is. That is shared by construction and has nothing to do with population consistency. Two checks:
+  - Flagged frames excluded (`table.md`), holds only is as good as the prior inside its band: K = 2 flexion median 0.38 vs 0.30 (stand-in), 0.21 vs 0.29 deg (SKEL).
+  - One-off, `<scratchpad>/diag/anchor.py`: holds only on its K holds plus the reference hold, against prior A + K, consistency 0. The holds-only residual noise here is 1e-8, the run's comes from the prior; noted, it barely matters next to the flat prior. No clear win at any K on either dataset. Stand-in flexion ratio 1.07, 0.85, 1.00, 0.92 and varus 0.84, 0.80, 1.19, 1.10 for K = 1, 2, 3, 5 (prior A wins 2, 3, 1, 3 of 4 bodies in flexion). SKEL flexion 0.99, 1.04, 1.08, 1.05 and varus 0.74, 1.20, 1.54, 1.31.
+- For the user to decide before step 6 continues:
+  1. Comparison: give every method the reference hold (free: the calibration is made there), so that K counts the extra holds and holds only gets the 0 deg anchor (the check above), or keep the M8b hold order and change the sanity row's expectation.
+  2. SKEL has 2 `linear_rigid` test bodies, so condition (c) means 2 of 2 and one body decides. A 4-fold split over its 8 bodies would give 8 test bodies (stand-in 16), with 4 prior fits per row instead of 1.
 
 ### M8b Learning slice (2026-12-17)
 
