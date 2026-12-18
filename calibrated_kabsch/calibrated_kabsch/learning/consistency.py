@@ -5,19 +5,24 @@ Holds (user, 2026-12-18; MASTER_PLAN 5.5): every method gets the reference hold 
 holds (preview.EXTRA_HOLD_ORDER_DEG), K = 0 is the reference hold only, so prior + 0 is the "prior only" row.
 
 Split (user, 2026-12-18): 4-fold by body, stratified by mix (per mix a permutation with seed 0, fold = position
-mod 4), so every body is tested once. Per fold the priors are fitted once per row: row A on the fold's train
-bodies of every mix (the main, realistic row), row B on its train bodies of the test body's family (an upper
-bound). Every test body goes through preview.preview_body with its fold's priors; holds only comes from the
-row A-untuned call (piecewise linear between its holds, no prior; preview.holds_only). The test
-families are the skin families of the mixes: MAIN_FAMILY gets the reading, the others are secondary.
+mod 4), so every body is tested once. Per fold the priors are fitted once per row. Rows (user, 2026-12-18):
+A, the residual prior on the fold's train bodies of every mix (the main, realistic row); B, the residual prior on
+its train bodies of the test body's family (an upper bound); A-spline, the spline prior on the same bodies as A, for
+transparency; A-untuned, that spline prior as fitted (tau = s = 1), in the CSV files only. The residual prior
+(core/correction/residual.py, learning/residual.py): prior + K holds = the line through the holds plus a learned
+residual. Every test body goes through preview.preview_body with its fold's priors; holds only comes from the
+row A-untuned call (piecewise linear between its holds, no prior; preview.holds_only). The test families are the
+skin families of the mixes: MAIN_FAMILY gets the reading, the others are secondary.
 
-Prior strength (user, 2026-12-18; prior_strength.py): rows A and B use the prior with its covariance times tau
-and its noise times s, chosen per fold and row by inner cross-validation over that row's training bodies only
-(inner split: fold_split of those bodies). Row A-untuned is the row A prior as fitted (tau = s = 1), kept for
-transparency.
+Prior strength (user, 2026-12-18; prior_strength.py): rows A, B and A-spline are scaled by tau and the noise scale
+s, chosen per fold and row by inner cross-validation over that row's training bodies only (inner split: fold_split
+of those bodies).
 
-Methods: kabsch, prior_holds (the prior after the reference hold and K extra holds), holds_only; row 'A-untuned',
-'A' or 'B' for prior_holds, '' else.
+Sanity row (user, 2026-12-18): only datasets with an explicit consistency of 0, the key population_consistency in
+their config file configs/datasets/<name>.json (dataset.json leaves it out at 0, so its bytes stay).
+
+Methods: kabsch, prior_holds (the prior after the reference hold and K extra holds), holds_only; for prior_holds
+the row (ROWS), '' else.
 
 Clear margin (user, 2026-12-18): a row beats holds only at a dataset, family, consistency and K when, for
 flexion and for varus, (a) its median |error| is at most 0.8 x holds only, (b) its p95 |error| is not larger,
@@ -36,9 +41,9 @@ Files in <out>/ (errors in deg):
                       p95_ok, wins_ok, clear, clear_both (flexion and varus); the reference is holds only
     kabsch_verdicts.csv  the same against plain Kabsch, every family pooled (family 'all')
     tau.csv           dataset, generator, consistency, fold, row, family, tuned, tau, noise_scale, objective,
-                      objective_untuned, at_grid_edge, n_bodies
-    table.md          the tables and verdicts in Markdown (main family, then the secondary ones, the tau per fold,
-                      against plain Kabsch), with the labels
+                      objective_untuned, tau_at_edge, noise_at_edge, at_grid_edge, n_bodies
+    table.md          the tables and verdicts in Markdown (main family, then the secondary ones, the tau per fold
+                      with the grid-edge counts, against plain Kabsch), with the labels; rows TABLE_ROWS only
     consistency.json  labels, command settings, datasets (folds, fits, tuning grids), sanity, first clear wins
 
 Synthetic data, ASSUMED artefact amplitudes and population consistency, oracle calibration and simulator holds:
@@ -58,6 +63,7 @@ from calibrated_kabsch.core.correction.basis import FlexionBasis
 from calibrated_kabsch.data import dataset
 from calibrated_kabsch.learning.fit_population import RIDGE, fit_population
 from calibrated_kabsch.learning.preview import (
+    CURVE_HOLDS,
     EXTRA_HOLD_ORDER_DEG,
     SLICE_LABEL,
     abs_stats,
@@ -67,7 +73,8 @@ from calibrated_kabsch.learning.preview import (
     training_rows,
 )
 from calibrated_kabsch.learning.prior_strength import NOISE_GRID, TAU_GRID, TUNE_HOLDS, tune_prior, tuning_body
-from calibrated_kabsch.paths import CONSISTENCY_JSON, DATASETS
+from calibrated_kabsch.learning.residual import fit_residual_prior
+from calibrated_kabsch.paths import CONSISTENCY_JSON, DATASET_CONFIGS, DATASETS
 
 MAIN_FAMILY = 'linear_rigid'  # the test family of the reading (MILESTONES M8c step 6)
 HOLDS = (0, 1, 2, 3, 5)  # extra holds besides the reference hold
@@ -75,10 +82,12 @@ DOFS = ('flexion_deg', 'varus_deg')
 N_FOLDS, SPLIT_SEED = 4, 0
 MARGIN, WIN_SHARE = 0.8, 0.75  # clear margin (user, 2026-12-18)
 ROWS = {
-    'A-untuned': 'prior, all families, untuned (tau = 1)',
-    'A': 'prior, all families, tau tuned',
-    'B': 'prior, same family, tau tuned (upper bound)',
+    'A': 'residual prior, all families, tau tuned',
+    'B': 'residual prior, same family, tau tuned (upper bound)',
+    'A-spline': 'spline prior, all families, tau tuned',
+    'A-untuned': 'spline prior, all families, untuned (tau = 1)',
 }
+TABLE_ROWS = ('A', 'B', 'A-spline')  # table.md, the sanity row and the first clear wins; A-untuned: CSV only
 DATASET_NAMES = tuple(f'{base}_{c}' for base in ('skel_pop32', 'standin_pop64') for c in ('c00', 'c05', 'c09'))
 DEFAULT_DATASETS = tuple(DATASETS / name for name in DATASET_NAMES)
 LABEL = (
@@ -96,7 +105,17 @@ FILES = (
     'table.md',
     CONSISTENCY_JSON,
 )
-TAU_COLUMNS = ['tuned', 'tau', 'noise_scale', 'objective', 'objective_untuned', 'at_grid_edge', 'n_bodies']
+TAU_COLUMNS = [
+    'tuned',
+    'tau',
+    'noise_scale',
+    'objective',
+    'objective_untuned',
+    'tau_at_edge',
+    'noise_at_edge',
+    'at_grid_edge',
+    'n_bodies',
+]
 
 logger = logging.getLogger(__name__)
 
@@ -129,6 +148,15 @@ def dataset_consistency(params: dict) -> float:
     return values.pop() if values else 0.0
 
 
+def explicit_consistency(name: str) -> float | None:
+    """The population_consistency key of configs/datasets/<name>.json; None without the file or the key."""
+    path = DATASET_CONFIGS / f'{name}.json'
+    if not path.exists():
+        return None
+    value = json.loads(path.read_text()).get('population_consistency')
+    return None if value is None else float(value)
+
+
 def renamed(errors: pd.DataFrame, row: str) -> pd.DataFrame:
     """preview_body's errors with method names split into method and row (module docstring)."""
     name = errors['method']
@@ -141,11 +169,11 @@ def renamed(errors: pd.DataFrame, row: str) -> pd.DataFrame:
     return out[['motion', 'method', 'row', 'holds', 'frame', 'flags', 'first_pass_flexion_deg', *DOFS]]
 
 
-def tuned_prior(raw, bodies: list[str], rows: pd.DataFrame, train_rows: dict, data: dict, basis, n_folds: int):
-    """raw scaled by the tau and noise scale of an inner cross-validation over these training bodies, and the
-    tuning record (prior_strength.tune_prior)."""
+def tuned_prior(raw, bodies: list[str], rows: pd.DataFrame, data: dict, fit, n_folds: int):
+    """raw scaled by the tau and noise scale of an inner cross-validation over these training bodies (fit: the
+    population fit of raw's kind), and the tuning record (prior_strength.tune_prior)."""
     inner = fold_split(rows[rows['body_id'].isin(bodies)], n_folds)
-    record = tune_prior(bodies, inner, train_rows, data, basis, RIDGE)
+    record = tune_prior(bodies, inner, data, fit)
     label = f'{raw.label}; tau {record["tau"]:g}, noise scale {record["noise_scale"]:g}'
     return raw.scaled(record['tau'], record['noise_scale'], label=label), record
 
@@ -163,23 +191,33 @@ def dataset_errors(folder: Path, ks: tuple[int, ...], n_folds: int = N_FOLDS) ->
     targets = {b: body_targets(trials[b]) for b in bodies}
     train_rows = {b: training_rows(b, targets[b]) for b in bodies}
     data = {b: tuning_body(b, trials[b], targets[b]) for b in bodies}
+    orders = {b: data[b].order for b in bodies}
     basis = FlexionBasis()
+
+    def spline(train: list[str], label: str):
+        return fit_population([train_rows[b] for b in train], basis, RIDGE, label=label)[0]
+
+    def residual(ks_fit):
+        return lambda train, label: fit_residual_prior(train, train_rows, orders, ks_fit, basis, RIDGE, label)
+
+    inner_residual = residual(range(max(TUNE_HOLDS) + 1))  # every K a capped objective K can reach
+    test_residual = residual(range(max(*ks, CURVE_HOLDS) + 1))  # preview_body also fits the curve K
     parts, folds = [], []
     for fold in sorted(set(fold_of.values())):
         test = [b for b in bodies if fold_of[b] == fold]
         train = [b for b in bodies if fold_of[b] != fold]
         tag = f'{manifest.name}, fold {fold}'
-        raw_a, fit_a = fit_population([train_rows[b] for b in train], basis, RIDGE, label=f'{ROWS["A"]}: {tag}')
-        priors = {'A-untuned': raw_a.scaled(1.0, 1.0, label=f'{ROWS["A-untuned"]}: {tag}')}
-        priors['A'], tuning_a = tuned_prior(raw_a, train, rows, train_rows, data, basis, n_folds)
+        raw_s, fit_s = fit_population([train_rows[b] for b in train], basis, RIDGE, label=f'{ROWS["A-spline"]}: {tag}')
+        priors = {'A-untuned': raw_s.scaled(1.0, 1.0, label=f'{ROWS["A-untuned"]}: {tag}')}
+        priors['A-spline'], tuning_s = tuned_prior(raw_s, train, rows, data, spline, n_folds)
+        raw_a = test_residual(train, f'{ROWS["A"]}: {tag}')
+        priors['A'], tuning_a = tuned_prior(raw_a, train, rows, data, inner_residual, n_folds)
         priors_b, fits_b, tuning_b = {}, {}, {}
         for family in sorted({family_of[b] for b in test}):
             mine = [b for b in train if family_of[b] == family]
-            raw_b, fits_b[family] = fit_population(
-                [train_rows[b] for b in mine], basis, RIDGE, label=f'{ROWS["B"]} {family}: {tag}'
-            )
-            fits_b[family]['train_bodies'] = mine
-            priors_b[family], tuning_b[family] = tuned_prior(raw_b, mine, rows, train_rows, data, basis, n_folds)
+            raw_b = test_residual(mine, f'{ROWS["B"]} {family}: {tag}')
+            fits_b[family] = {'train_bodies': mine, 'per_k': raw_b.info}
+            priors_b[family], tuning_b[family] = tuned_prior(raw_b, mine, rows, data, inner_residual, n_folds)
         for body in test:
             meta = {'family': family_of[body], 'fold': fold, 'body_id': body}
             run = {
@@ -187,16 +225,23 @@ def dataset_errors(folder: Path, ks: tuple[int, ...], n_folds: int = N_FOLDS) ->
                 for row, prior in (*priors.items(), ('B', priors_b[family_of[body]]))
             }
             parts.append(run['A-untuned'].assign(**meta))  # kabsch and holds only come from this call
-            parts += [run[row][run[row]['row'] == row].assign(**meta) for row in ('A', 'B')]
+            parts += [run[row][run[row]['row'] == row].assign(**meta) for row in ('A', 'B', 'A-spline')]
         folds.append(
             {
                 'fold': fold,
                 'test_bodies': test,
-                'fits': {'A': {**fit_a, 'train_bodies': train}, 'B': fits_b},
-                'tuning': {'A': tuning_a, 'B': tuning_b},
+                'fits': {
+                    'A-spline': {**fit_s, 'train_bodies': train},
+                    'A': {'train_bodies': train, 'per_k': raw_a.info},
+                    'B': fits_b,
+                },
+                'tuning': {'A-spline': tuning_s, 'A': tuning_a, 'B': tuning_b},
             }
         )
     consistency = dataset_consistency(manifest.config['params'])
+    explicit = explicit_consistency(manifest.name)
+    if explicit is not None and explicit != consistency:
+        raise ValueError(f'{manifest.name}: its config says consistency {explicit}, the dataset records {consistency}')
     errors = pd.concat(parts, ignore_index=True).assign(
         dataset=manifest.name, generator=manifest.config['generator'], consistency=consistency
     )
@@ -206,6 +251,7 @@ def dataset_errors(folder: Path, ks: tuple[int, ...], n_folds: int = N_FOLDS) ->
         'label': manifest.config['label'],
         'generator': manifest.config['generator'],
         'consistency': consistency,
+        'consistency_explicit': explicit,
         'config_hash': manifest.config_hash,
         'folds': folds,
     }
@@ -219,7 +265,10 @@ def tau_rows(records: list[dict]) -> pd.DataFrame:
     for r in records:
         base = {'dataset': r['name'], 'generator': r['generator'], 'consistency': r['consistency']}
         for f in r['folds']:
-            tunings = [('A', '', f['tuning']['A']), *(('B', fam, t) for fam, t in f['tuning']['B'].items())]
+            tunings = [
+                *((row, '', f['tuning'][row]) for row in ('A', 'A-spline')),
+                *(('B', fam, t) for fam, t in f['tuning']['B'].items()),
+            ]
             for row, family, t in tunings:
                 out.append(
                     {**base, 'fold': f['fold'], 'row': row, 'family': family, **{c: t.get(c) for c in TAU_COLUMNS}}
@@ -310,7 +359,7 @@ def first_clear(verdicts: pd.DataFrame, family: str = MAIN_FAMILY) -> dict:
     out: dict = {}
     for generator in sorted(verdicts['generator'].unique()):
         out[generator] = {}
-        for row in ROWS:
+        for row in TABLE_ROWS:
             hits = verdicts[(verdicts['generator'] == generator) & (verdicts['row'] == row) & verdicts['clear_both']]
             hit = hits.sort_values(['consistency', 'holds']).head(1)
             out[generator][row] = (
@@ -321,10 +370,13 @@ def first_clear(verdicts: pd.DataFrame, family: str = MAIN_FAMILY) -> dict:
     return out
 
 
-def sanity(verdicts: pd.DataFrame, family: str = MAIN_FAMILY) -> dict:
-    """At consistency 0 the prior must add nothing over holds only (user, 2026-12-18): no clear win there for
-    the main family. Clear wins of the other families at 0 are listed too; they do not decide."""
-    zero = verdicts[(verdicts['consistency'] == 0.0) & verdicts['clear_both']]
+def sanity(verdicts: pd.DataFrame, datasets: list[str], family: str = MAIN_FAMILY) -> dict:
+    """At consistency 0 the prior must add nothing over holds only (user, 2026-12-18): no clear win of a row of
+    TABLE_ROWS for the main family, on the given datasets (those with an explicit consistency of 0). Clear wins of
+    the other families are listed too; they do not decide. No dataset: ok is None (no sanity row)."""
+    if not datasets:
+        return {'ok': None, 'family': family, 'datasets': []}
+    zero = verdicts[verdicts['dataset'].isin(datasets) & verdicts['row'].isin(TABLE_ROWS) & verdicts['clear_both']]
 
     def hits(part: pd.DataFrame) -> list[dict]:
         found = part[['dataset', 'family', 'row', 'holds']].drop_duplicates().to_dict('records')
@@ -334,6 +386,7 @@ def sanity(verdicts: pd.DataFrame, family: str = MAIN_FAMILY) -> dict:
     return {
         'ok': not main,
         'family': family,
+        'datasets': list(datasets),
         'clear_wins_at_consistency_0': main,
         'secondary_clear_wins_at_consistency_0': hits(zero[zero['family'] != family]),
     }
@@ -361,7 +414,8 @@ def family_section(table: pd.DataFrame, verdicts: pd.DataFrame, family: str, nam
     """Markdown of one test family: per DOF and frame set, median / p95 |error| (deg), datasets side by side;
     then the verdicts."""
     order = {'kabsch': 0, 'holds_only': 1, 'prior_holds': 2}
-    table, verdicts = table[table['family'] == family], verdicts[verdicts['family'] == family]
+    table = table[(table['family'] == family) & (table['row'].isin(TABLE_ROWS) | (table['row'] == ''))]
+    verdicts = verdicts[verdicts['family'] == family]
     methods = (
         table[['method', 'row', 'holds']]
         .drop_duplicates()
@@ -403,7 +457,7 @@ def verdict_table(verdicts: pd.DataFrame, names: list[str], title: str, against:
     ]
     wide = verdicts.set_index(['dataset', 'row', 'holds', 'dof'])
     for name in names:
-        for row in ROWS:
+        for row in TABLE_ROWS:
             for k in sorted(verdicts.loc[verdicts['dataset'] == name, 'holds'].unique()):
                 if (name, row, k, DOFS[0]) not in wide.index:
                     continue
@@ -428,8 +482,8 @@ def tau_section(taus: pd.DataFrame, names: list[str]) -> list[str]:
         f'objective: median |flexion| + median |varus| error of prior + K holds, mean over K = '
         f'{", ".join(map(str, TUNE_HOLDS))}. * at a grid edge; "untuned": too few bodies for an inner split.',
         '',
-        '| dataset | fold | row A | ' + ' | '.join(f'row B {f}' for f in families) + ' |',
-        '|---|---|---|' + '---|' * len(families),
+        '| dataset | fold | row A | row A-spline | ' + ' | '.join(f'row B {f}' for f in families) + ' |',
+        '|---|---|---|---|' + '---|' * len(families),
     ]
 
     def cell(t) -> str:
@@ -444,9 +498,33 @@ def tau_section(taus: pd.DataFrame, names: list[str]) -> list[str]:
         for fold in sorted(part['fold'].unique()):
             here = part[part['fold'] == fold]
             pick = {(r.row, r.family): r._asdict() for r in here.itertuples(index=False)}
-            cells = [cell(pick.get(('A', ''))), *(cell(pick.get(('B', f))) for f in families)]
+            cells = [cell(pick.get((r, ''))) for r in ('A', 'A-spline')]
+            cells += [cell(pick.get(('B', f))) for f in families]
             lines.append(f'| {name} | {fold} | ' + ' | '.join(cells) + ' |')
-    return [*lines, '']
+    return [*lines, '', *edge_lines(taus), '']
+
+
+def edge_counts(taus: pd.DataFrame) -> dict:
+    """row -> fold choices (tuned ones), how many with tau at a grid edge, the noise scale at one, either; row B
+    pools its families."""
+    out = {}
+    for row, part in taus[taus['tuned'].fillna(False).astype(bool)].groupby('row', sort=False):
+        out[row] = {
+            'choices': len(part),
+            'tau_at_edge': int(part['tau_at_edge'].astype(bool).sum()),
+            'noise_at_edge': int(part['noise_at_edge'].astype(bool).sum()),
+            'at_grid_edge': int(part['at_grid_edge'].astype(bool).sum()),
+        }
+    return out
+
+
+def edge_lines(taus: pd.DataFrame) -> list[str]:
+    """Markdown bullets of edge_counts."""
+    return [
+        f'- Row {row}: tau at a grid edge in {c["tau_at_edge"]} of {c["choices"]} fold choices, the noise scale in '
+        f'{c["noise_at_edge"]}, either in {c["at_grid_edge"]}.'
+        for row, c in edge_counts(taus).items()
+    ]
 
 
 def markdown(
@@ -465,9 +543,11 @@ def markdown(
         f'Holds: every method gets the reference hold (0 deg) for free; K counts the extra holds, added in the '
         f'order {", ".join(f"{a:g}" for a in EXTRA_HOLD_ORDER_DEG)} deg; K = 0 is the reference hold only.',
         f'Split: {N_FOLDS}-fold by body, stratified by mix (seed {SPLIT_SEED}), every body tested once; the priors '
-        'are fitted once per fold and row. Row B is an upper bound: its prior is trained on the test family only. '
-        'Rows A and B: covariance times tau and noise times the noise scale, chosen per fold by inner '
-        'cross-validation over their training bodies; row A-untuned: tau = 1.',
+        'are fitted once per fold and row. Rows A and B: the residual prior, prior + K holds = the straight lines '
+        'between the holds plus a learned residual (tau -> 0: holds only). Row B is an upper bound: its prior is '
+        'trained on the test family only. Row A-spline: the spline posterior of the same training bodies as A. '
+        'Rows A, B and A-spline are scaled by tau and the noise scale, chosen per fold by inner cross-validation '
+        'over their training bodies. Row A-untuned (spline, tau = 1) is in the CSV files only.',
         f'Clear when, for flexion and varus: median at most {MARGIN} x holds only, p95 not larger, and the prior '
         f'wins in at least {WIN_SHARE:.0%} of the test bodies pooled over the folds (per-body median over its '
         'motions). All frames.',
@@ -477,8 +557,12 @@ def markdown(
         *family_section(table, verdicts, main, names),
     ]
     s = record['sanity']
-    lines += [f'Sanity ({main}, consistency 0, no clear win): {"passed" if s["ok"] else "FAILED"}.']
-    if s['secondary_clear_wins_at_consistency_0']:
+    if s['ok'] is not None:
+        lines += [
+            f'Sanity ({main}, explicit consistency 0: {", ".join(s["datasets"])}; rows {", ".join(TABLE_ROWS)}; no '
+            f'clear win): {"passed" if s["ok"] else "FAILED"}.'
+        ]
+    if s.get('secondary_clear_wins_at_consistency_0'):
         hits = ', '.join(
             f'{h["dataset"]} {h["family"]} row {h["row"]} K = {h["holds"]}'
             for h in s['secondary_clear_wins_at_consistency_0']
@@ -541,11 +625,13 @@ def run_consistency(
             'objective': 'mean over K of median |flexion error| + median |varus error|, deg, pooled',
         },
         'split': {'folds': N_FOLDS, 'seed': SPLIT_SEED, 'stratified_by': 'mix', 'every_body_tested_once': True},
+        'table_rows': list(TABLE_ROWS),
+        'grid_edges': edge_counts(taus),
         'command': command,
         'git_commit': git_commit,
         'git_dirty': git_dirty,
         'datasets': records,
-        'sanity': sanity(verdicts, family),
+        'sanity': sanity(verdicts, [r['name'] for r in records if r['consistency_explicit'] == 0.0], family),
         'first_clear': first_clear(verdicts, family),
         'files': list(FILES),
     }

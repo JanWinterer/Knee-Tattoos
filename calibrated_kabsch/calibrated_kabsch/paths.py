@@ -12,6 +12,7 @@ from pathlib import Path
 PROJECT = Path(__file__).resolve().parents[1]
 REPO = PROJECT.parent
 OUTPUT = REPO / 'output' / 'calibrated_kabsch'
+DATASET_CONFIGS = REPO / 'configs' / 'datasets'
 TRIALS = OUTPUT / 'trials'
 RUNS = OUTPUT / 'runs'
 ARTEFACTS = OUTPUT / 'artefacts'

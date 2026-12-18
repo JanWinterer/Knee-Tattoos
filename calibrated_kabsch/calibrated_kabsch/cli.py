@@ -313,18 +313,23 @@ def consistency_results(folders: list[str] | None, out: str | None, holds: list[
     record = json.loads((written / paths.CONSISTENCY_JSON).read_text())
     print(record['label'])
     family = record['family']
-    print(f'Sanity ({family}, consistency 0, no clear win): {"passed" if record["sanity"]["ok"] else "FAILED"}')
+    s = record['sanity']
+    if s['ok'] is not None:  # only datasets with an explicit consistency of 0 (user, 2026-12-18)
+        print(f'Sanity ({family}, explicit consistency 0, no clear win): {"passed" if s["ok"] else "FAILED"}')
     for generator, rows in record['first_clear'].items():
         for row, hit in rows.items():
             where = 'never' if hit is None else f'consistency {hit["consistency"]}, K = {hit["holds"]}'
             print(f'First clear win, {family}, {generator}, row {row}: {where}')
     for d in record['datasets']:
         for f in d['folds']:
-            a, b = f['tuning']['A'], f['tuning']['B'].get(family)
+            a, sp, b = f['tuning']['A'], f['tuning']['A-spline'], f['tuning']['B'].get(family)
             line = f'{d["name"]} fold {f["fold"]}: tau A {a["tau"]:g} (noise scale {a["noise_scale"]:g})'
+            line += f', tau A-spline {sp["tau"]:g} (noise scale {sp["noise_scale"]:g})'
             if b is not None:
                 line += f', tau B {family} {b["tau"]:g} (noise scale {b["noise_scale"]:g})'
             print(line)
+    for row, c in record['grid_edges'].items():
+        print(f'Grid edge, row {row}: tau {c["tau_at_edge"]}, noise scale {c["noise_at_edge"]} of {c["choices"]}')
     print(f'Wrote {written}')
     return written
 

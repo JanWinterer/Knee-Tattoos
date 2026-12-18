@@ -51,6 +51,7 @@ from calibrated_kabsch.core.correction.basis import FlexionBasis
 from calibrated_kabsch.core.correction.model import CorrectionModel
 from calibrated_kabsch.core.correction.piecewise import PiecewiseLinearCorrection
 from calibrated_kabsch.core.correction.posterior import fine_tune
+from calibrated_kabsch.core.correction.residual import ResidualCorrection, ResidualPrior
 from calibrated_kabsch.core.rigid_transforms import inv_T
 from calibrated_kabsch.core.segments import SEGMENTS
 from calibrated_kabsch.data import dataset
@@ -169,6 +170,17 @@ def tuned(model: CorrectionModel, holds: list[HoldObservation], label: str) -> C
     return fine_tune(model, flexion, y, label=label)
 
 
+def prior_plus_holds(
+    prior: CorrectionModel | ResidualPrior, holds: list[HoldObservation], label: str
+) -> CorrectionModel | ResidualCorrection:
+    """Prior + these holds (the reference hold first): the spline posterior (tuned) or, for a residual prior, the
+    line through the holds plus the residual posterior (core/correction/residual.py)."""
+    if isinstance(prior, ResidualPrior):
+        y = {seg: np.array([h.y[seg] for h in holds]).reshape(len(holds), 6) for seg in SEGMENTS}
+        return prior.posterior([h.flexion_deg for h in holds], y, label=label)
+    return tuned(prior, holds, label)
+
+
 def holds_only(holds: list[HoldObservation], label: str) -> PiecewiseLinearCorrection:
     """Piecewise linear between these holds (user, 2026-12-18)."""
     y = {seg: np.array([h.y[seg] for h in holds]).reshape(len(holds), 6) for seg in SEGMENTS}
@@ -182,7 +194,9 @@ def knee_errors(T_FT: np.ndarray, targets: Targets) -> dict[str, np.ndarray]:
     return {dof: np.asarray(est[dof]) - np.asarray(true[dof]) for dof in knee_angles.DOF}
 
 
-def corrected_knee(model: CorrectionModel | PiecewiseLinearCorrection, targets: Targets) -> np.ndarray:
+def corrected_knee(
+    model: CorrectionModel | PiecewiseLinearCorrection | ResidualCorrection, targets: Targets
+) -> np.ndarray:
     """(P, 4, 4) knee pose from the corrected bone poses K @ se3_exp(prediction at the first-pass flexion)."""
     B = model.correct(targets.K, targets.flexion_deg)
     return inv_T(B['FEMUR']) @ B['TIBIA']
@@ -194,7 +208,7 @@ def twist_frame(segment: str, y: np.ndarray, **columns) -> pd.DataFrame:
     return pd.concat([frame, pd.DataFrame(np.asarray(y).reshape(-1, 6), columns=list(COLUMNS))], axis=1)
 
 
-def curve_rows(models: dict[str, CorrectionModel | PiecewiseLinearCorrection]) -> pd.DataFrame:
+def curve_rows(models: dict[str, CorrectionModel | PiecewiseLinearCorrection | ResidualCorrection]) -> pd.DataFrame:
     """curves.csv: the mean (and the between-body SD where it is a Gaussian) of each model on the grid."""
     parts = []
     for seg in SEGMENTS:
@@ -244,13 +258,14 @@ def summary_rows(errors: pd.DataFrame) -> pd.DataFrame:
 
 
 def preview_body(
-    prior: CorrectionModel,
+    prior: CorrectionModel | ResidualPrior,
     trials: dict[str, Trial],
     holds_k: tuple[int, ...] = HOLDS,
     curve_holds: int = CURVE_HOLDS,
     targets: dict[str, Targets] | None = None,
 ) -> dict:
-    """Every table of one test body (module docstring), plus its holds in order and the methods run. targets:
+    """Every table of one test body (module docstring), plus its holds in order and the methods run. prior: a
+    spline prior or a residual prior (prior_plus_holds; its curves.csv has no prior_mean row). targets:
     body_targets(trials) when the caller has them already."""
     if any(k < 0 for k in (*holds_k, curve_holds)):
         raise ValueError(f'K counts extra holds and cannot be negative: {list(holds_k)}, curve {curve_holds}')
@@ -261,7 +276,7 @@ def preview_body(
     curve_k = min(curve_holds, extra)
     fitted = {  # K -> (prior + K, holds only), on the reference hold and K extra holds; curve_k fitted anyway
         k: (
-            tuned(prior, order[: k + 1], f'{prior.label}; fine-tuned on the reference hold and {k} extra holds'),
+            prior_plus_holds(prior, order[: k + 1], f'{prior.label}; the reference hold and {k} extra holds'),
             holds_only(order[: k + 1], f'holds only, piecewise linear: the reference hold and {k} extra holds'),
         )
         for k in sorted({*ks, curve_k})
@@ -318,7 +333,7 @@ def preview_body(
         )
         for seg in SEGMENTS
     ]
-    curve_models = {'prior': prior}
+    curve_models = {'prior': prior} if isinstance(prior, CorrectionModel) else {}
     curve_models[f'prior_{curve_k}'], curve_models[f'holds_only_{curve_k}'] = fitted[curve_k]
     return {
         'errors': errors,

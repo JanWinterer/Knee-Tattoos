@@ -19,7 +19,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M7 Generate command | DONE | see `git log --grep '^M7'` | 2026-12-17 |
 | M8 SE(3) and targets | DONE | see `git log --grep '^M8:'` | 2026-12-17 |
 | M8b Learning slice | DONE | see `git log --grep '^M8b:'` | 2026-12-18 |
-| M8c Population consistency, SKEL default | IN PROGRESS (step 6: residual model decided; next its code) | | |
+| M8c Population consistency, SKEL default | IN PROGRESS (step 6: residual model code done; next the STA-off check with the new rows) | | |
 | M9 Features and basis | TODO | | |
 | M10 Correction model and population fit | TODO | | |
 | M11 Holds, fine-tuning, estimator integration | TODO | | |
@@ -272,6 +272,14 @@ My choices inside this decision (open to correction):
 - A-spline is the tuned row A spline prior of the code above, with the widened grid (one grid for every tuned row). The sanity row and the first clear wins use rows A, B and A-spline (the main-table rows); A-untuned is in `verdicts.csv` only.
 - "Explicit consistency": `dataset.json` leaves `population_consistency` out at 0 (dataset bytes and hashes kept, step 2), so the explicit value is the key in the dataset's config file `configs/datasets/<name>.json`. The `_c00` configs have it at 0; `skel_pop32_sta_off.json` and the base configs do not. No config file or no key: no sanity line.
 - Grid edge: reported separately for tau and for the noise scale, with the count of fold choices at an edge.
+
+Residual on straight lines, code (done, 2026-12-18):
+- `core/correction/residual.py`: `ResidualPrior` (K -> residual prior as fitted, plus tau and the noise scale; `model(k)` applies covariance x tau, mean x sqrt(tau), noise x s; `posterior(holds)` = the line through the holds plus `fine_tune` of the K-th residual prior on the zero residuals at the holds, K = holds - 1; tau = 0 gives the line alone; `hold_log_likelihood(holds, ks)` sums, over ks, the residuals of every hold to the line through the first K + 1). `ResidualCorrection` predicts and corrects like the other corrections; its band is the holds' range joined with the residual's training range (tau = 0: the holds' range only).
+- `learning/residual.py`: `residual_rows` (y - L_K on a body's rows, L_K through its own reference hold and first K extra holds), `fit_residual_prior` (`fit_population` per K).
+- `learning/preview.py`: `prior_plus_holds` (spline posterior or residual posterior); `preview_body` takes either prior (a residual prior writes no `prior_mean` curve). `learning/prior_strength.py`: `tune_prior` takes the population fit as a function, so one procedure tunes both kinds; tau grid 1e-3 .. 1e5 in half decades (17 values); the record has `tau_at_edge` and `noise_at_edge` (and `at_grid_edge`, either).
+- `learning/consistency.py`: rows A and B (residual), A-spline (spline, tuned), A-untuned (spline, tau = 1, CSV only). The test-time residual prior is fitted for K = 0 .. 5 (the preview's curve K 3 included), the inner one for K = 0 .. 3. `explicit_consistency` reads the key from `configs/datasets/<name>.json` (`paths.DATASET_CONFIGS`); a config value that disagrees with the dataset's record is refused. The sanity row and the first clear wins use rows A, B, A-spline on the datasets with an explicit 0; `table.md` and `consistency.json` count the fold choices at a grid edge per row; the CLI prints the sanity line only with such a dataset, and the tau of A, A-spline and B.
+- Tests: `tests/core/correction/test_residual.py` (5: tau = 0 is exactly holds only for K = 0, 1, 2, prediction and correction bit for bit and the band, and tau 1e-6 and 1e-12 converge to it; the scaling; the posterior is the line plus the residual conditioned on zeros at the holds, which are 0 by construction; K = 0 with a zero reference hold equals the spline posterior with the same prior; the likelihood per K and its caps). `tests/learning/test_residual_fit.py` (2: residual rows against the line through the first K + 1 holds, edge value held, K capped; one prior per K whose mean is the mean residual, within 1.5e-3 rad, and the K = 3 residual inside the holds below 0.2 x the K = 0 one). `test_consistency.py` updated and +3 (explicit consistency from a config file; the committed configs give the sanity row to `skel_pop32_c00` and `standin_pop64_c00` only; the CLI prints the sanity line only with an explicit 0).
+- `make check-fast`: exit 0. ruff: all checks passed. calibrated_kabsch 1101 passed, 3 deselected (47.53 s); marker_tracking 154 (0.27 s); viz 112 passed, 1 deselected (13.41 s). `make regression`: 4 passed. Goldens: 5 passed. `tests/learning/test_consistency.py` alone takes 13.9 s now (the tiny run is tuned three times per fold); step 8 looks at it.
 
 ### M8b Learning slice (2026-12-17)
 

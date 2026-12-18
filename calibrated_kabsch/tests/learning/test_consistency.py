@@ -115,18 +115,25 @@ def test_first_clear_and_sanity():
     clear = errors_for({'p': 0.5, 'q': 0.5, 'r': 0.5, 's': 0.5}, consistency=0.9)
     none = errors_for({'p': 1.0, 'q': 1.0, 'r': 1.0, 's': 1.0}, consistency=0.0)
     v = verdicts_of(pd.concat([none, clear], ignore_index=True))
-    assert con.first_clear(v) == {'standin': {'A-untuned': None, 'A': {'consistency': 0.9, 'holds': 1}, 'B': None}}
-    assert con.sanity(v) == {
+    assert con.first_clear(v) == {'standin': {'A': {'consistency': 0.9, 'holds': 1}, 'B': None, 'A-spline': None}}
+    assert con.sanity(v, ['d0.0']) == {
         'ok': True,
         'family': con.MAIN_FAMILY,
+        'datasets': ['d0.0'],
         'clear_wins_at_consistency_0': [],
         'secondary_clear_wins_at_consistency_0': [],
     }
-    bad = con.sanity(verdicts_of(errors_for({'p': 0.5, 'q': 0.5, 'r': 0.5, 's': 0.5})))
+    win = verdicts_of(errors_for({'p': 0.5, 'q': 0.5, 'r': 0.5, 's': 0.5}))
+    bad = con.sanity(win, ['d0.0'])
     hit = {'dataset': 'd0.0', 'family': con.MAIN_FAMILY, 'row': 'A', 'holds': 1}
     assert not bad['ok'] and bad['clear_wins_at_consistency_0'] == [hit]
+    # only datasets with an explicit consistency of 0 count; none: no sanity row
+    assert con.sanity(win, ['other'])['ok'] and con.sanity(win, [])['ok'] is None
+    # A-untuned (CSV only) does not decide
+    untuned = verdicts_of(errors_for({'p': 0.5, 'q': 0.5, 'r': 0.5, 's': 0.5}).replace({'row': {'A': 'A-untuned'}}))
+    assert con.sanity(untuned, ['d0.0'])['ok']
     # a clear win of another family at consistency 0 is listed but does not decide
-    other = con.sanity(verdicts_of(errors_for({'p': 0.5, 'q': 0.5, 'r': 0.5, 's': 0.5}, family='hip_driven')))
+    other = con.sanity(verdicts_of(errors_for({'p': 0.5, 'q': 0.5, 'r': 0.5, 's': 0.5}, family='hip_driven')), ['d0.0'])
     assert other['ok'] and other['secondary_clear_wins_at_consistency_0'][0]['family'] == 'hip_driven'
     assert con.first_clear(verdicts_of(errors_for({'p': 0.5}, family='hip_driven'))) == {}
 
@@ -167,8 +174,16 @@ def test_writes_every_file_with_labels_and_both_rows(tiny):
     tested = [b for f in d['folds'] for b in f['test_bodies']]
     assert sorted(tested) == sorted(set(rows['body_id']))
     for f in d['folds']:
-        assert f['fits']['A']['n_bodies'] == 4 and not set(f['fits']['A']['train_bodies']) & set(f['test_bodies'])
-        assert {fam: fit['n_bodies'] for fam, fit in f['fits']['B'].items()} == {'linear_rigid': 2, 'hip_driven': 2}
+        assert (
+            f['fits']['A-spline']['n_bodies'] == 4
+            and f['fits']['A']['train_bodies'] == f['fits']['A-spline']['train_bodies']
+        )
+        assert not set(f['fits']['A']['train_bodies']) & set(f['test_bodies'])
+        assert sorted(f['fits']['A']['per_k']) == ['0', '1', '2', '3']  # per K, the curve K 3 included (json keys)
+        assert {fam: len(fit['train_bodies']) for fam, fit in f['fits']['B'].items()} == {
+            'linear_rigid': 2,
+            'hip_driven': 2,
+        }
     assert record['families'] == ['linear_rigid', 'hip_driven'] and record['extra_hold_order_deg'][0] == 90.0
     table = pd.read_csv(out / 'table.csv').fillna({'row': ''})
     methods = set(zip(table['method'], table['row'], table['holds'], strict=True))
@@ -179,10 +194,12 @@ def test_writes_every_file_with_labels_and_both_rows(tiny):
     }
     assert (table['n_frames'] == table['n_in_band'] + table['n_flagged']).all()
     verdicts = pd.read_csv(out / 'verdicts.csv')
-    assert len(verdicts) == 2 * 3 * 3 * 2 and set(verdicts['n_bodies']) == {3}  # families x rows x K x DOF
+    assert len(verdicts) == 2 * 4 * 3 * 2 and set(verdicts['n_bodies']) == {3}  # families x rows x K x DOF
     kabsch = pd.read_csv(out / 'kabsch_verdicts.csv')
-    assert set(kabsch['family']) == {'all'} and set(kabsch['n_bodies']) == {6} and len(kabsch) == 3 * 3 * 2
+    assert set(kabsch['family']) == {'all'} and set(kabsch['n_bodies']) == {6} and len(kabsch) == 4 * 3 * 2
     text = (out / 'table.md').read_text()
+    assert '| A-untuned |' not in text and 'untuned (tau = 1),' not in text  # CSV only
+    assert '| A-spline |' in text and 'Sanity' not in text  # no explicit consistency 0 for this dataset
     assert '## Main table: linear_rigid' in text and '## Secondary table: hip_driven' in text
     assert '## Prior strength: chosen tau' in text and 'against plain Kabsch, every family pooled' in text
 
@@ -191,14 +208,18 @@ def test_tau_is_tuned_per_fold_and_recorded(tiny):
     _, out = tiny
     record = json.loads((out / paths.CONSISTENCY_JSON).read_text())
     taus = pd.read_csv(out / 'tau.csv').fillna({'family': ''})
-    assert len(taus) == 3 * 3  # folds x (row A, row B of two families)
+    assert len(taus) == 3 * 4  # folds x (row A, row A-spline, row B of two families)
     for f in record['datasets'][0]['folds']:
-        a = f['tuning']['A']  # 4 train bodies, 2 per mix: 2 inner folds of 2 training bodies
-        assert a['tuned'] and a['inner_folds'] == 2 and a['n_bodies'] == 4
-        assert a['tau'] in TAU_GRID and a['noise_scale'] in NOISE_GRID and len(a['grid']) == len(TAU_GRID)
-        assert a['objective'] == min(g['objective'] for g in a['grid']) and a['objective_untuned'] > 0
+        for a in (f['tuning']['A'], f['tuning']['A-spline']):  # 4 train bodies, 2 per mix: 2 inner folds of 2
+            assert a['tuned'] and a['inner_folds'] == 2 and a['n_bodies'] == 4
+            assert a['tau'] in TAU_GRID and a['noise_scale'] in NOISE_GRID and len(a['grid']) == len(TAU_GRID)
+            assert a['objective'] == min(g['objective'] for g in a['grid']) and a['objective_untuned'] > 0
+            assert a['at_grid_edge'] == (a['tau_at_edge'] or a['noise_at_edge'])
         assert all(not t['tuned'] and t['tau'] == 1.0 for t in f['tuning']['B'].values())  # 2 bodies: too few
-    assert set(taus['row']) == {'A', 'B'} and (taus.loc[taus['row'] == 'A', 'tuned']).all()
+    assert set(taus['row']) == {'A', 'A-spline', 'B'} and (taus.loc[taus['row'] != 'B', 'tuned']).all()
+    edges = record['grid_edges']
+    assert set(edges) == {'A', 'A-spline'} and all(e['choices'] == 3 for e in edges.values())
+    assert TAU_GRID[0] == pytest.approx(1e-3) and TAU_GRID[-1] == pytest.approx(1e5) and len(TAU_GRID) == 17
 
 
 def test_tau_never_sees_the_test_bodies(tiny, monkeypatch):
@@ -206,15 +227,15 @@ def test_tau_never_sees_the_test_bodies(tiny, monkeypatch):
     seen = []
     real = con.tune_prior
 
-    def spy(bodies, inner_fold, rows, data, *args, **kwargs):
+    def spy(bodies, inner_fold, data, fit, *args, **kwargs):
         seen.append(set(bodies))
-        return real(bodies, inner_fold, rows, {b: data[b] for b in bodies}, *args, **kwargs)
+        return real(bodies, inner_fold, {b: data[b] for b in bodies}, fit, *args, **kwargs)
 
     monkeypatch.setattr(con, 'tune_prior', spy)
     _, record = con.dataset_errors(folder, (1,))
     calls = iter(seen)
     for f in record['folds']:
-        for _ in range(1 + len(f['tuning']['B'])):  # row A, then row B per test family
+        for _ in range(2 + len(f['tuning']['B'])):  # rows A-spline and A, then row B per test family
             assert not next(calls) & set(f['test_bodies'])
 
 
@@ -222,7 +243,44 @@ def test_cli_prints_the_sanity_row(tiny, tmp_path, capsys):
     folder, _ = tiny
     cli.main(['consistency', '--dataset', str(folder), '--out', str(tmp_path), '--holds', '1'])
     printed = capsys.readouterr().out
-    assert 'TRACKING-ONLY' in printed and 'Sanity (linear_rigid, consistency 0, no clear win): passed' in printed
+    assert 'TRACKING-ONLY' in printed and 'Sanity' not in printed  # no explicit consistency 0
     assert 'First clear win, linear_rigid, standin, row A' in printed and 'fold 0: tau A ' in printed
+    assert 'tau A-spline' in printed and 'Grid edge, row A: tau ' in printed
     record = json.loads((tmp_path / paths.CONSISTENCY_JSON).read_text())
     assert record['command'].startswith('python -m calibrated_kabsch consistency --dataset')
+
+
+def test_explicit_consistency_comes_from_the_config_file(tmp_path, monkeypatch):
+    monkeypatch.setattr(con, 'DATASET_CONFIGS', tmp_path)
+    (tmp_path / 'with_zero.json').write_text(json.dumps({'population_consistency': 0}))
+    (tmp_path / 'without.json').write_text(json.dumps({'name': 'without'}))
+    assert con.explicit_consistency('with_zero') == 0.0
+    assert con.explicit_consistency('without') is None and con.explicit_consistency('missing') is None
+
+
+def test_committed_configs_say_which_datasets_have_the_sanity_row():
+    zero = {n for n in con.DATASET_NAMES if con.explicit_consistency(n) == 0.0}
+    assert zero == {'skel_pop32_c00', 'standin_pop64_c00'}
+    assert con.explicit_consistency('skel_pop32_sta_off') is None
+
+
+def test_cli_prints_the_sanity_line_only_with_an_explicit_zero(tmp_path, monkeypatch, capsys):
+    def fake(folders, out, *args, **kwargs):
+        record = {
+            'label': 'synthetic TRACKING-ONLY',
+            'family': 'linear_rigid',
+            'sanity': {'ok': state['ok']},
+            'first_clear': {},
+            'datasets': [],
+            'grid_edges': {},
+        }
+        (tmp_path / paths.CONSISTENCY_JSON).write_text(json.dumps(record))
+        return tmp_path
+
+    state = {}
+    monkeypatch.setattr(con, 'run_consistency', fake)
+    for ok, line in ((False, 'explicit consistency 0, no clear win): FAILED'), (None, None)):
+        state['ok'] = ok
+        cli.main(['consistency', '--dataset', 'x', '--out', str(tmp_path)])
+        printed = capsys.readouterr().out
+        assert (line in printed) if line else ('Sanity' not in printed)

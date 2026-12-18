@@ -5,6 +5,8 @@
     band.py        FlexionBand, the flexion range a correction was fitted on; OUT_OF_FLEX_BAND
     model.py       CorrectionModel: Gaussian coefficients per segment, predict, correct
     posterior.py   fine_tune on calibration holds (Gaussian posterior), flat_prior for the holds-only fit
+    piecewise.py   PiecewiseLinearCorrection: holds only, straight lines between the holds
+    residual.py    ResidualPrior, ResidualCorrection: the line through the holds plus a learned residual
 
 Part of core: it never sees ground truth. Training targets and the population fit come from
 calibrated_kabsch.learning.
