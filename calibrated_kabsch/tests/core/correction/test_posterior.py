@@ -5,7 +5,7 @@ import pytest
 
 from calibrated_kabsch.core.correction.basis import FlexionBasis
 from calibrated_kabsch.core.correction.model import N_COMPONENTS, CorrectionModel, design
-from calibrated_kabsch.core.correction.posterior import fine_tune, flat_prior
+from calibrated_kabsch.core.correction.posterior import fine_tune, flat_prior, hold_log_likelihood
 
 BASIS = FlexionBasis()
 SIZE = N_COMPONENTS * BASIS.size
@@ -96,3 +96,59 @@ def test_refuses_nan_holds():
     y['TIBIA'][0, 0] = np.nan
     with pytest.raises(ValueError, match='finite'):
         fine_tune(model, x, y)
+
+
+def test_scaled_multiplies_cov_and_noise_and_keeps_the_rest():
+    model = prior()
+    s = model.scaled(4.0, 0.5)
+    for seg in model.segments:
+        np.testing.assert_array_equal(s.mean[seg], model.mean[seg])
+        np.testing.assert_allclose(s.cov[seg], 4.0 * model.cov[seg])
+        np.testing.assert_allclose(s.noise[seg], 0.5 * model.noise[seg])
+    assert s.band == model.band and 'tau 4, noise scale 0.5' in s.label
+    for bad in ((0.0, 1.0), (1.0, -1.0), (np.nan, 1.0), (np.inf, 1.0)):
+        with pytest.raises(ValueError):
+            model.scaled(*bad)
+
+
+def test_posterior_mean_depends_on_tau_and_noise_only_through_their_ratio():
+    """Why the noise level needs its own criterion next to tau (learning/prior_strength.py)."""
+    model, x = prior(), np.array([0.0, 90.0])
+    y = holds(x)
+    a, b = fine_tune(model.scaled(3.0, 2.0), x, y), fine_tune(model.scaled(1.5, 1.0), x, y)
+    c = fine_tune(model.scaled(30.0, 2.0), x, y)
+    for seg in model.segments:
+        np.testing.assert_allclose(a.mean[seg], b.mean[seg], rtol=1e-8, atol=1e-12)
+        assert not np.allclose(a.mean[seg], c.mean[seg])
+
+
+def test_hold_log_likelihood_is_the_gaussian_marginal():
+    from scipy.stats import multivariate_normal
+
+    model, x = prior(), np.array([0.0, 30.0, 90.0])
+    y = holds(x)
+    Phi = design(BASIS(x))
+    expected = 0.0
+    for seg in model.segments:
+        S = Phi @ model.cov[seg] @ Phi.T + np.kron(np.eye(len(x)), model.noise[seg])
+        expected += multivariate_normal(Phi @ model.mean[seg], S).logpdf(y[seg].ravel())
+    assert hold_log_likelihood(model, x, y) == pytest.approx(expected, rel=1e-10)
+
+
+def test_hold_log_likelihood_finds_the_noise_level():
+    """Holds drawn with noise 25 x the model's: over a grid of noise scales the likelihood peaks near 25."""
+    rng = np.random.default_rng(3)
+    model = prior(noise=1e-6)
+    x = np.array([0.0, 15.0, 30.0, 60.0, 90.0, 110.0])
+    Phi = design(BASIS(x))
+    draws = []
+    for _ in range(200):
+        y = {}
+        for seg in model.segments:
+            w = rng.multivariate_normal(model.mean[seg], model.cov[seg])
+            e = rng.multivariate_normal(np.zeros(N_COMPONENTS), 25.0 * model.noise[seg], size=len(x))
+            y[seg] = (Phi @ w).reshape(len(x), N_COMPONENTS) + e
+        draws.append(y)
+    grid = 10.0 ** np.arange(0.0, 3.01, 0.25)
+    loglik = [sum(hold_log_likelihood(model.scaled(1.0, s), x, y) for y in draws) for s in grid]
+    assert grid[int(np.argmax(loglik))] == pytest.approx(10.0**1.5, rel=0.01)  # the grid point nearest 25

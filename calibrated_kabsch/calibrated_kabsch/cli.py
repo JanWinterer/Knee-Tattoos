@@ -318,6 +318,13 @@ def consistency_results(folders: list[str] | None, out: str | None, holds: list[
         for row, hit in rows.items():
             where = 'never' if hit is None else f'consistency {hit["consistency"]}, K = {hit["holds"]}'
             print(f'First clear win, {family}, {generator}, row {row}: {where}')
+    for d in record['datasets']:
+        for f in d['folds']:
+            a, b = f['tuning']['A'], f['tuning']['B'].get(family)
+            line = f'{d["name"]} fold {f["fold"]}: tau A {a["tau"]:g} (noise scale {a["noise_scale"]:g})'
+            if b is not None:
+                line += f', tau B {family} {b["tau"]:g} (noise scale {b["noise_scale"]:g})'
+            print(line)
     print(f'Wrote {written}')
     return written
 

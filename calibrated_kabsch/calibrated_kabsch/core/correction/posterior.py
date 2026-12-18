@@ -62,6 +62,25 @@ def fine_tune(
     return CorrectionModel(model.basis, mean, cov, dict(model.noise), label, band)
 
 
+def hold_log_likelihood(
+    model: CorrectionModel, flexion_deg, y: dict[str, np.ndarray], meas_cov: dict[str, np.ndarray] | None = None
+) -> float:
+    """log p(holds | model), summed over the segments: per segment the K holds' twists (6K,) are
+    N(Phi mean, S) with S as in fine_tune. Used to fit the noise level next to the prior strength."""
+    x = np.atleast_1d(np.asarray(flexion_deg, dtype=float))
+    Phi = design(model.basis(x))  # as fine_tune: the holds' own flexions
+    total = 0.0
+    for seg in model.segments:
+        r = np.asarray(y[seg], dtype=float).reshape(len(x) * N_COMPONENTS) - Phi @ model.mean[seg]
+        R_hold = model.noise[seg] + (meas_cov[seg] if meas_cov is not None else 0.0)
+        S = Phi @ model.cov[seg] @ Phi.T + np.kron(np.eye(len(x)), R_hold)
+        sign, logdet = np.linalg.slogdet(S)
+        if sign <= 0:
+            raise ValueError(f'{seg}: the holds covariance is not positive definite')
+        total += -0.5 * (r @ np.linalg.solve(S, r) + logdet + len(r) * np.log(2.0 * np.pi))
+    return float(total)
+
+
 def flat_prior(model: CorrectionModel, label: str = 'flat prior (holds only)') -> CorrectionModel:
     """Mean 0 and FLAT_VARIANCE I per segment, same basis and noise, no band: fine_tune on it is the holds-only
     fit."""

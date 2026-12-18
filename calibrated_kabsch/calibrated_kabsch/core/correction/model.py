@@ -65,6 +65,16 @@ class CorrectionModel:
         cov = np.einsum('na,iajb,nb->nij', phi, blocks, phi)
         return mean, cov
 
+    def scaled(self, tau: float, noise_scale: float = 1.0, label: str | None = None) -> CorrectionModel:
+        """The same model with its covariance times tau (prior strength, MASTER_PLAN 5.5) and its noise times
+        noise_scale, every segment; mean and band unchanged."""
+        if not (np.isfinite(tau) and tau > 0 and np.isfinite(noise_scale) and noise_scale > 0):
+            raise ValueError(f'tau {tau} and noise_scale {noise_scale} must be finite and positive')
+        cov = {seg: tau * c for seg, c in self.cov.items()}
+        noise = {seg: noise_scale * n for seg, n in self.noise.items()}
+        label = label if label is not None else f'{self.label}; tau {tau:g}, noise scale {noise_scale:g}'
+        return CorrectionModel(self.basis, dict(self.mean), cov, noise, label, self.band)
+
     def correct(self, K: dict[str, np.ndarray], flexion_deg) -> dict[str, np.ndarray]:
         """Corrected bone poses K @ se3_exp(predicted mean) per segment; K (P, 4, 4), flexion (P,) deg."""
         return {seg: K[seg] @ se3_exp(self.predict(seg, flexion_deg)[0]) for seg in K}

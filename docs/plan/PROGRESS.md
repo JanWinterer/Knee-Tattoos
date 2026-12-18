@@ -233,6 +233,13 @@ User decision on the prior strength (2026-12-18), recorded here and in MASTER_PL
 - Inner split: `fold_split` (4 folds, seed 0, stratified by mix) on the fold's training bodies of that row: row A all its train bodies, row B the test family's train bodies. Every training body is validated once; the medians pool all inner-validation bodies, their motions and every frame (flagged included, as the verdicts).
 - Also added for the STA-off check, decided now: prior + K against plain Kabsch, the same three conditions, pooled over every family (a section of `table.md` and `kabsch_verdicts.csv`).
 
+Prior strength, code (done, 2026-12-18):
+- `core/correction/model.py`: `CorrectionModel.scaled(tau, noise_scale)` (covariance x tau, noise x s, mean and band kept). `core/correction/posterior.py`: `hold_log_likelihood` (the Gaussian marginal of the holds, the S of `fine_tune`, summed over segments).
+- `learning/prior_strength.py`: `tune_prior` (inner folds given by the caller; per inner fold a population fit on the other training bodies; per tau the noise scale of the largest hold likelihood; the objective; the record with the whole grid). Fewer than 2 bodies left in an inner fold: untuned (tau = s = 1), logged and recorded as `tuned: false`; this happens only in the tiny test (row B with 2 bodies), never on the step 6 datasets (row B has 6 or 12).
+- `learning/consistency.py`: rows `A-untuned`, `A`, `B`; targets computed once per body; per fold row A tuned on its train bodies, row B per test family on that family's train bodies, each with `fold_split` (4 folds, seed 0) of those bodies as the inner split. New outputs `tau.csv`, `kabsch_verdicts.csv` (prior + K against plain Kabsch, every family pooled), `table.md` sections for both; the verdict columns `holds_only_*` are now `reference_*`. The CLI prints tau per fold (row A, row B of `linear_rigid`).
+- Tests: `test_posterior.py` +4 (scaled; the posterior mean depends on tau and s only through the ratio; the likelihood equals scipy's multivariate normal; over a noise-scale grid the likelihood peaks at the grid point nearest the true 25 on 200 simulated bodies). `test_consistency.py` +2 and updated (three rows; tau tuned per fold, on the grid, the objective the grid minimum, row B untuned with 2 bodies; `tune_prior` never receives a test body of its fold, by a spy; the Kabsch verdicts pool 6 bodies; the CLI prints tau).
+- `make check-fast`: exit 0. ruff: all checks passed. calibrated_kabsch 1082 passed, 3 deselected (39.71 s); marker_tracking 154 (0.28 s); viz 112 passed, 1 deselected (13.53 s). `make regression`: 4 passed. Goldens: 5 passed.
+
 ### M8b Learning slice (2026-12-17)
 
 Plan:

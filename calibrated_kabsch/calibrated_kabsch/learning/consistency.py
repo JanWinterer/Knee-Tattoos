@@ -8,11 +8,16 @@ Split (user, 2026-12-18): 4-fold by body, stratified by mix (per mix a permutati
 mod 4), so every body is tested once. Per fold the priors are fitted once per row: row A on the fold's train
 bodies of every mix (the main, realistic row), row B on its train bodies of the test body's family (an upper
 bound). Every test body goes through preview.preview_body with its fold's priors; holds only comes from the
-row A call (piecewise linear between its holds, no prior; preview.holds_only). The test
+row A-untuned call (piecewise linear between its holds, no prior; preview.holds_only). The test
 families are the skin families of the mixes: MAIN_FAMILY gets the reading, the others are secondary.
 
-Methods: kabsch, prior_holds (the prior after the reference hold and K extra holds), holds_only; row 'A' or 'B'
-for prior_holds, '' else.
+Prior strength (user, 2026-12-18; prior_strength.py): rows A and B use the prior with its covariance times tau
+and its noise times s, chosen per fold and row by inner cross-validation over that row's training bodies only
+(inner split: fold_split of those bodies). Row A-untuned is the row A prior as fitted (tau = s = 1), kept for
+transparency.
+
+Methods: kabsch, prior_holds (the prior after the reference hold and K extra holds), holds_only; row 'A-untuned',
+'A' or 'B' for prior_holds, '' else.
 
 Clear margin (user, 2026-12-18): a row beats holds only at a dataset, family, consistency and K when, for
 flexion and for varus, (a) its median |error| is at most 0.8 x holds only, (b) its p95 |error| is not larger,
@@ -27,10 +32,14 @@ Files in <out>/ (errors in deg):
     table.csv         dataset, generator, consistency, family, method, row, holds, dof, median_abs, p95_abs,
                       n_frames, median_abs_in_band, p95_abs_in_band, n_in_band, n_flagged
     verdicts.csv      dataset, generator, consistency, family, row, holds, dof, median_abs,
-                      holds_only_median_abs, ratio, p95_abs, holds_only_p95_abs, wins, n_bodies, median_ok,
-                      p95_ok, wins_ok, clear, clear_both (flexion and varus)
-    table.md          the tables and verdicts in Markdown (main family, then the secondary ones), with the labels
-    consistency.json  labels, command settings, datasets (folds, fits), sanity, first clear wins, git commit
+                      reference_median_abs, ratio, p95_abs, reference_p95_abs, wins, n_bodies, median_ok,
+                      p95_ok, wins_ok, clear, clear_both (flexion and varus); the reference is holds only
+    kabsch_verdicts.csv  the same against plain Kabsch, every family pooled (family 'all')
+    tau.csv           dataset, generator, consistency, fold, row, family, tuned, tau, noise_scale, objective,
+                      objective_untuned, at_grid_edge, n_bodies
+    table.md          the tables and verdicts in Markdown (main family, then the secondary ones, the tau per fold,
+                      against plain Kabsch), with the labels
+    consistency.json  labels, command settings, datasets (folds, fits, tuning grids), sanity, first clear wins
 
 Synthetic data, ASSUMED artefact amplitudes and population consistency, oracle calibration and simulator holds:
 TRACKING-ONLY.
@@ -57,6 +66,7 @@ from calibrated_kabsch.learning.preview import (
     preview_body,
     training_rows,
 )
+from calibrated_kabsch.learning.prior_strength import NOISE_GRID, TAU_GRID, TUNE_HOLDS, tune_prior, tuning_body
 from calibrated_kabsch.paths import CONSISTENCY_JSON, DATASETS
 
 MAIN_FAMILY = 'linear_rigid'  # the test family of the reading (MILESTONES M8c step 6)
@@ -64,7 +74,11 @@ HOLDS = (0, 1, 2, 3, 5)  # extra holds besides the reference hold
 DOFS = ('flexion_deg', 'varus_deg')
 N_FOLDS, SPLIT_SEED = 4, 0
 MARGIN, WIN_SHARE = 0.8, 0.75  # clear margin (user, 2026-12-18)
-ROWS = {'A': 'prior, all families', 'B': 'prior, same family (upper bound)'}
+ROWS = {
+    'A-untuned': 'prior, all families, untuned (tau = 1)',
+    'A': 'prior, all families, tau tuned',
+    'B': 'prior, same family, tau tuned (upper bound)',
+}
 DATASET_NAMES = tuple(f'{base}_{c}' for base in ('skel_pop32', 'standin_pop64') for c in ('c00', 'c05', 'c09'))
 DEFAULT_DATASETS = tuple(DATASETS / name for name in DATASET_NAMES)
 LABEL = (
@@ -72,7 +86,17 @@ LABEL = (
     f'measured; {SLICE_LABEL}'
 )
 KEYS = ['dataset', 'generator', 'consistency']
-FILES = ('errors.csv', 'per_body.csv', 'table.csv', 'verdicts.csv', 'table.md', CONSISTENCY_JSON)
+FILES = (
+    'errors.csv',
+    'per_body.csv',
+    'table.csv',
+    'verdicts.csv',
+    'kabsch_verdicts.csv',
+    'tau.csv',
+    'table.md',
+    CONSISTENCY_JSON,
+)
+TAU_COLUMNS = ['tuned', 'tau', 'noise_scale', 'objective', 'objective_untuned', 'at_grid_edge', 'n_bodies']
 
 logger = logging.getLogger(__name__)
 
@@ -117,37 +141,61 @@ def renamed(errors: pd.DataFrame, row: str) -> pd.DataFrame:
     return out[['motion', 'method', 'row', 'holds', 'frame', 'flags', 'first_pass_flexion_deg', *DOFS]]
 
 
+def tuned_prior(raw, bodies: list[str], rows: pd.DataFrame, train_rows: dict, data: dict, basis, n_folds: int):
+    """raw scaled by the tau and noise scale of an inner cross-validation over these training bodies, and the
+    tuning record (prior_strength.tune_prior)."""
+    inner = fold_split(rows[rows['body_id'].isin(bodies)], n_folds)
+    record = tune_prior(bodies, inner, train_rows, data, basis, RIDGE)
+    label = f'{raw.label}; tau {record["tau"]:g}, noise scale {record["noise_scale"]:g}'
+    return raw.scaled(record['tau'], record['noise_scale'], label=label), record
+
+
 def dataset_errors(folder: Path, ks: tuple[int, ...], n_folds: int = N_FOLDS) -> tuple[pd.DataFrame, dict]:
-    """Per-frame errors of every body of one dataset, each tested in its fold, and its record (folds, fits)."""
+    """Per-frame errors of every body of one dataset, each tested in its fold, and its record (folds, fits,
+    tuning)."""
     manifest = dataset.read_manifest(folder)
     rows = manifest.shards
     fold_of = fold_split(rows, n_folds)
     family_of = {b: skin_family(m) for b, m in rows.drop_duplicates('body_id').set_index('body_id')['family'].items()}
     bodies = sorted(fold_of)
     logger.info('%s: targets of %d bodies', manifest.name, len(bodies))
-    train_rows = {b: training_rows(b, body_targets(body_trials(folder, rows, b))) for b in bodies}
+    trials = {b: body_trials(folder, rows, b) for b in bodies}
+    targets = {b: body_targets(trials[b]) for b in bodies}
+    train_rows = {b: training_rows(b, targets[b]) for b in bodies}
+    data = {b: tuning_body(b, trials[b], targets[b]) for b in bodies}
     basis = FlexionBasis()
     parts, folds = [], []
     for fold in sorted(set(fold_of.values())):
         test = [b for b in bodies if fold_of[b] == fold]
         train = [b for b in bodies if fold_of[b] != fold]
         tag = f'{manifest.name}, fold {fold}'
-        prior_a, fit_a = fit_population([train_rows[b] for b in train], basis, RIDGE, label=f'{ROWS["A"]}: {tag}')
-        priors_b, fits_b = {}, {}
+        raw_a, fit_a = fit_population([train_rows[b] for b in train], basis, RIDGE, label=f'{ROWS["A"]}: {tag}')
+        priors = {'A-untuned': raw_a.scaled(1.0, 1.0, label=f'{ROWS["A-untuned"]}: {tag}')}
+        priors['A'], tuning_a = tuned_prior(raw_a, train, rows, train_rows, data, basis, n_folds)
+        priors_b, fits_b, tuning_b = {}, {}, {}
         for family in sorted({family_of[b] for b in test}):
             mine = [b for b in train if family_of[b] == family]
-            priors_b[family], fits_b[family] = fit_population(
+            raw_b, fits_b[family] = fit_population(
                 [train_rows[b] for b in mine], basis, RIDGE, label=f'{ROWS["B"]} {family}: {tag}'
             )
             fits_b[family]['train_bodies'] = mine
+            priors_b[family], tuning_b[family] = tuned_prior(raw_b, mine, rows, train_rows, data, basis, n_folds)
         for body in test:
-            trials = body_trials(folder, rows, body)
-            targets = body_targets(trials)
-            a = renamed(preview_body(prior_a, trials, ks, targets=targets)['errors'], 'A')
-            b = renamed(preview_body(priors_b[family_of[body]], trials, ks, targets=targets)['errors'], 'B')
             meta = {'family': family_of[body], 'fold': fold, 'body_id': body}
-            parts += [a.assign(**meta), b[b['row'] == 'B'].assign(**meta)]
-        folds.append({'fold': fold, 'test_bodies': test, 'fits': {'A': {**fit_a, 'train_bodies': train}, 'B': fits_b}})
+            run = {
+                row: renamed(preview_body(prior, trials[body], ks, targets=targets[body])['errors'], row)
+                for row, prior in (*priors.items(), ('B', priors_b[family_of[body]]))
+            }
+            parts.append(run['A-untuned'].assign(**meta))  # kabsch and holds only come from this call
+            parts += [run[row][run[row]['row'] == row].assign(**meta) for row in ('A', 'B')]
+        folds.append(
+            {
+                'fold': fold,
+                'test_bodies': test,
+                'fits': {'A': {**fit_a, 'train_bodies': train}, 'B': fits_b},
+                'tuning': {'A': tuning_a, 'B': tuning_b},
+            }
+        )
     consistency = dataset_consistency(manifest.config['params'])
     errors = pd.concat(parts, ignore_index=True).assign(
         dataset=manifest.name, generator=manifest.config['generator'], consistency=consistency
@@ -163,6 +211,20 @@ def dataset_errors(folder: Path, ks: tuple[int, ...], n_folds: int = N_FOLDS) ->
     }
     columns = ['motion', 'method', 'row', 'holds', 'frame', 'flags', 'first_pass_flexion_deg', *DOFS]
     return errors[[*KEYS, 'family', 'fold', 'body_id', *columns]], record
+
+
+def tau_rows(records: list[dict]) -> pd.DataFrame:
+    """tau.csv: the chosen tau and noise scale per dataset, fold, row and (row B) family."""
+    out = []
+    for r in records:
+        base = {'dataset': r['name'], 'generator': r['generator'], 'consistency': r['consistency']}
+        for f in r['folds']:
+            tunings = [('A', '', f['tuning']['A']), *(('B', fam, t) for fam, t in f['tuning']['B'].items())]
+            for row, family, t in tunings:
+                out.append(
+                    {**base, 'fold': f['fold'], 'row': row, 'family': family, **{c: t.get(c) for c in TAU_COLUMNS}}
+                )
+    return pd.DataFrame(out)
 
 
 GROUP = [*KEYS, 'family', 'method', 'row', 'holds']
@@ -201,16 +263,20 @@ def per_body_rows(errors: pd.DataFrame) -> pd.DataFrame:
     return long.groupby([*GROUP, 'body_id', 'dof'], sort=False)['error'].median().rename('median_abs').reset_index()
 
 
-def verdict_rows(table: pd.DataFrame, per_body: pd.DataFrame) -> pd.DataFrame:
-    """Each prior row with K extra holds against holds only with K extra holds, per dataset, family and DOF:
-    conditions (a) to (c) of the clear margin, and clear_both (flexion and varus)."""
+def verdict_rows(table: pd.DataFrame, per_body: pd.DataFrame, reference: str = 'holds_only') -> pd.DataFrame:
+    """Each prior row with K extra holds against the reference, per dataset, family and DOF: conditions (a) to
+    (c) of the clear margin, and clear_both (flexion and varus). reference: 'holds_only' (with the same K) or
+    'kabsch' (no correction)."""
+    if reference not in ('holds_only', 'kabsch'):
+        raise ValueError(f'reference {reference!r}, expected holds_only or kabsch')
     tab = table.set_index([*GROUP, 'dof']).sort_index()
     body = per_body.set_index([*GROUP, 'dof', 'body_id'])['median_abs'].sort_index()
     out = []
     candidates = table[table['method'] == 'prior_holds'][[*GROUP, 'dof']].drop_duplicates()
     for c in candidates.itertuples(index=False):
         key = (c.dataset, c.generator, c.consistency, c.family, 'prior_holds', c.row, c.holds, c.dof)
-        ref = (c.dataset, c.generator, c.consistency, c.family, 'holds_only', '', c.holds, c.dof)
+        ref_k = c.holds if reference == 'holds_only' else 0
+        ref = (c.dataset, c.generator, c.consistency, c.family, reference, '', ref_k, c.dof)
         mine, theirs = body.loc[key], body.loc[ref]
         wins, n = int((mine < theirs.reindex(mine.index)).sum()), len(mine)
         median, ref_median = tab.loc[key, 'median_abs'], tab.loc[ref, 'median_abs']
@@ -218,10 +284,10 @@ def verdict_rows(table: pd.DataFrame, per_body: pd.DataFrame) -> pd.DataFrame:
         row = {
             **{k: getattr(c, k) for k in (*KEYS, 'family', 'row', 'holds', 'dof')},
             'median_abs': median,
-            'holds_only_median_abs': ref_median,
+            'reference_median_abs': ref_median,
             'ratio': median / ref_median,
             'p95_abs': p95,
-            'holds_only_p95_abs': ref_p95,
+            'reference_p95_abs': ref_p95,
             'wins': wins,
             'n_bodies': n,
             'median_ok': bool(median <= MARGIN * ref_median),
@@ -322,11 +388,17 @@ def family_section(table: pd.DataFrame, verdicts: pd.DataFrame, family: str, nam
                     cells.append(cell)
                 lines.append(f'| {method_name(m.method, m.row, m.holds)} | ' + ' | '.join(cells) + ' |')
             lines.append('')
-    lines += [
-        f'### {family}: clear margin, prior + K extra holds against holds only with K extra holds',
+    title = f'### {family}: clear margin, prior + K extra holds against holds only with K extra holds'
+    return [*lines, *verdict_table(verdicts, names, title, 'holds only'), '']
+
+
+def verdict_table(verdicts: pd.DataFrame, names: list[str], title: str, against: str) -> list[str]:
+    """Markdown of the clear-margin verdicts of one family, datasets in the order of names."""
+    lines = [
+        title,
         '',
-        '| dataset | row | K | flexion ratio | flexion p95 (prior / holds only) | flexion wins | varus ratio '
-        '| varus p95 (prior / holds only) | varus wins | clear |',
+        f'| dataset | row | K | flexion ratio | flexion p95 (prior / {against}) | flexion wins | varus ratio '
+        f'| varus p95 (prior / {against}) | varus wins | clear |',
         '|---|---|---|---|---|---|---|---|---|---|',
     ]
     wide = verdicts.set_index(['dataset', 'row', 'holds', 'dof'])
@@ -337,16 +409,51 @@ def family_section(table: pd.DataFrame, verdicts: pd.DataFrame, family: str, nam
                     continue
                 f, v = wide.loc[(name, row, k, DOFS[0])], wide.loc[(name, row, k, DOFS[1])]
                 lines.append(
-                    f'| {name} | {row} | {k} | {f["ratio"]:.2f} | {f["p95_abs"]:.2f} / {f["holds_only_p95_abs"]:.2f} '
+                    f'| {name} | {row} | {k} | {f["ratio"]:.2f} | {f["p95_abs"]:.2f} / {f["reference_p95_abs"]:.2f} '
                     f'| {f["wins"]} of {f["n_bodies"]} bodies | {v["ratio"]:.2f} '
-                    f'| {v["p95_abs"]:.2f} / {v["holds_only_p95_abs"]:.2f} | {v["wins"]} of {v["n_bodies"]} bodies '
+                    f'| {v["p95_abs"]:.2f} / {v["reference_p95_abs"]:.2f} | {v["wins"]} of {v["n_bodies"]} bodies '
                     f'| {"yes" if f["clear_both"] else "no"} |'
                 )
+    return lines
+
+
+def tau_section(taus: pd.DataFrame, names: list[str]) -> list[str]:
+    """Markdown: the chosen tau (noise scale) per dataset and fold, row A and row B per family."""
+    families = sorted(taus.loc[taus['row'] == 'B', 'family'].unique())
+    lines = [
+        '## Prior strength: chosen tau (noise scale) per fold',
+        '',
+        f'Inner cross-validation over each row\'s training bodies only; tau grid {TAU_GRID[0]:g} to {TAU_GRID[-1]:g} '
+        f'({len(TAU_GRID)} values), noise scale grid {NOISE_GRID[0]:g} to {NOISE_GRID[-1]:g} ({len(NOISE_GRID)}); '
+        f'objective: median |flexion| + median |varus| error of prior + K holds, mean over K = '
+        f'{", ".join(map(str, TUNE_HOLDS))}. * at a grid edge; "untuned": too few bodies for an inner split.',
+        '',
+        '| dataset | fold | row A | ' + ' | '.join(f'row B {f}' for f in families) + ' |',
+        '|---|---|---|' + '---|' * len(families),
+    ]
+
+    def cell(t) -> str:
+        if t is None:
+            return ''
+        if not t['tuned']:
+            return 'untuned'
+        return f'{t["tau"]:g} ({t["noise_scale"]:g})' + ('*' if t['at_grid_edge'] else '')
+
+    for name in names:
+        part = taus[taus['dataset'] == name]
+        for fold in sorted(part['fold'].unique()):
+            here = part[part['fold'] == fold]
+            pick = {(r.row, r.family): r._asdict() for r in here.itertuples(index=False)}
+            cells = [cell(pick.get(('A', ''))), *(cell(pick.get(('B', f))) for f in families)]
+            lines.append(f'| {name} | {fold} | ' + ' | '.join(cells) + ' |')
     return [*lines, '']
 
 
-def markdown(table: pd.DataFrame, verdicts: pd.DataFrame, record: dict) -> str:
-    """table.md: the main family with the sanity row and first clear wins, then the secondary families."""
+def markdown(
+    table: pd.DataFrame, verdicts: pd.DataFrame, record: dict, taus: pd.DataFrame, kabsch: pd.DataFrame
+) -> str:
+    """table.md: the main family with the sanity row and first clear wins, the secondary families, the tau per
+    fold, and prior + K against plain Kabsch."""
     datasets = table[KEYS].drop_duplicates().sort_values(['generator', 'consistency'])
     names = list(datasets['dataset'])
     main, secondary = record['family'], [f for f in record['families'] if f != record['family']]
@@ -358,7 +465,9 @@ def markdown(table: pd.DataFrame, verdicts: pd.DataFrame, record: dict) -> str:
         f'Holds: every method gets the reference hold (0 deg) for free; K counts the extra holds, added in the '
         f'order {", ".join(f"{a:g}" for a in EXTRA_HOLD_ORDER_DEG)} deg; K = 0 is the reference hold only.',
         f'Split: {N_FOLDS}-fold by body, stratified by mix (seed {SPLIT_SEED}), every body tested once; the priors '
-        'are fitted once per fold and row. Row B is an upper bound: its prior is trained on the test family only.',
+        'are fitted once per fold and row. Row B is an upper bound: its prior is trained on the test family only. '
+        'Rows A and B: covariance times tau and noise times the noise scale, chosen per fold by inner '
+        'cross-validation over their training bodies; row A-untuned: tau = 1.',
         f'Clear when, for flexion and varus: median at most {MARGIN} x holds only, p95 not larger, and the prior '
         f'wins in at least {WIN_SHARE:.0%} of the test bodies pooled over the folds (per-body median over its '
         'motions). All frames.',
@@ -384,6 +493,9 @@ def markdown(table: pd.DataFrame, verdicts: pd.DataFrame, record: dict) -> str:
         lines += ['', f'## Secondary table: {", ".join(secondary)} (same format, no reading)', '']
         for family in secondary:
             lines += family_section(table, verdicts, family, names)
+    lines += ['', *tau_section(taus, names)]
+    title = '## Prior + K extra holds against plain Kabsch, every family pooled'
+    lines += [*verdict_table(kabsch, names, title, 'Kabsch'), '']
     return '\n'.join(lines) + '\n'
 
 
@@ -411,6 +523,9 @@ def run_consistency(
         raise ValueError(f'no body of the family {family!r}; the datasets have {families}')
     table, per_body = table_rows(errors), per_body_rows(errors)
     verdicts = verdict_rows(table, per_body)
+    pooled = errors.assign(family='all')
+    kabsch = verdict_rows(table_rows(pooled), per_body_rows(pooled), reference='kabsch')
+    taus = tau_rows(records)
     record = {
         'label': LABEL,
         'family': family,
@@ -419,6 +534,12 @@ def run_consistency(
         'extra_hold_order_deg': list(EXTRA_HOLD_ORDER_DEG),
         'rows': ROWS,
         'rule': {'median_ratio_at_most': MARGIN, 'p95': 'not larger than holds only', 'win_share_at_least': WIN_SHARE},
+        'prior_strength': {
+            'tau_grid': list(TAU_GRID),
+            'noise_grid': list(NOISE_GRID),
+            'holds_k': list(TUNE_HOLDS),
+            'objective': 'mean over K of median |flexion error| + median |varus error|, deg, pooled',
+        },
         'split': {'folds': N_FOLDS, 'seed': SPLIT_SEED, 'stratified_by': 'mix', 'every_body_tested_once': True},
         'command': command,
         'git_commit': git_commit,
@@ -433,6 +554,8 @@ def run_consistency(
     per_body.to_csv(out / 'per_body.csv', index=False)
     table.to_csv(out / 'table.csv', index=False)
     verdicts.to_csv(out / 'verdicts.csv', index=False)
-    (out / 'table.md').write_text(markdown(table, verdicts, record))
+    kabsch.to_csv(out / 'kabsch_verdicts.csv', index=False)
+    taus.to_csv(out / 'tau.csv', index=False)
+    (out / 'table.md').write_text(markdown(table, verdicts, record, taus, kabsch))
     (out / CONSISTENCY_JSON).write_text(json.dumps(record, indent=2, default=_plain) + '\n')
     return out

@@ -13,6 +13,7 @@ import pytest
 from calibrated_kabsch import cli, paths
 from calibrated_kabsch.data import dataset
 from calibrated_kabsch.learning import consistency as con
+from calibrated_kabsch.learning.prior_strength import NOISE_GRID, TAU_GRID
 from calibrated_kabsch.sim import generate as gen
 from calibrated_kabsch.sim.dataset_config import config_from_dict
 
@@ -114,7 +115,7 @@ def test_first_clear_and_sanity():
     clear = errors_for({'p': 0.5, 'q': 0.5, 'r': 0.5, 's': 0.5}, consistency=0.9)
     none = errors_for({'p': 1.0, 'q': 1.0, 'r': 1.0, 's': 1.0}, consistency=0.0)
     v = verdicts_of(pd.concat([none, clear], ignore_index=True))
-    assert con.first_clear(v) == {'standin': {'A': {'consistency': 0.9, 'holds': 1}, 'B': None}}
+    assert con.first_clear(v) == {'standin': {'A-untuned': None, 'A': {'consistency': 0.9, 'holds': 1}, 'B': None}}
     assert con.sanity(v) == {
         'ok': True,
         'family': con.MAIN_FAMILY,
@@ -173,14 +174,48 @@ def test_writes_every_file_with_labels_and_both_rows(tiny):
     methods = set(zip(table['method'], table['row'], table['holds'], strict=True))
     assert methods == {
         ('kabsch', '', 0),
-        *{('prior_holds', r, k) for r in 'AB' for k in (0, 1, 2)},
+        *{('prior_holds', r, k) for r in con.ROWS for k in (0, 1, 2)},
         *{('holds_only', '', k) for k in (0, 1, 2)},
     }
     assert (table['n_frames'] == table['n_in_band'] + table['n_flagged']).all()
     verdicts = pd.read_csv(out / 'verdicts.csv')
-    assert len(verdicts) == 2 * 2 * 3 * 2 and set(verdicts['n_bodies']) == {3}  # families x rows x K x DOF
+    assert len(verdicts) == 2 * 3 * 3 * 2 and set(verdicts['n_bodies']) == {3}  # families x rows x K x DOF
+    kabsch = pd.read_csv(out / 'kabsch_verdicts.csv')
+    assert set(kabsch['family']) == {'all'} and set(kabsch['n_bodies']) == {6} and len(kabsch) == 3 * 3 * 2
     text = (out / 'table.md').read_text()
     assert '## Main table: linear_rigid' in text and '## Secondary table: hip_driven' in text
+    assert '## Prior strength: chosen tau' in text and 'against plain Kabsch, every family pooled' in text
+
+
+def test_tau_is_tuned_per_fold_and_recorded(tiny):
+    _, out = tiny
+    record = json.loads((out / paths.CONSISTENCY_JSON).read_text())
+    taus = pd.read_csv(out / 'tau.csv').fillna({'family': ''})
+    assert len(taus) == 3 * 3  # folds x (row A, row B of two families)
+    for f in record['datasets'][0]['folds']:
+        a = f['tuning']['A']  # 4 train bodies, 2 per mix: 2 inner folds of 2 training bodies
+        assert a['tuned'] and a['inner_folds'] == 2 and a['n_bodies'] == 4
+        assert a['tau'] in TAU_GRID and a['noise_scale'] in NOISE_GRID and len(a['grid']) == len(TAU_GRID)
+        assert a['objective'] == min(g['objective'] for g in a['grid']) and a['objective_untuned'] > 0
+        assert all(not t['tuned'] and t['tau'] == 1.0 for t in f['tuning']['B'].values())  # 2 bodies: too few
+    assert set(taus['row']) == {'A', 'B'} and (taus.loc[taus['row'] == 'A', 'tuned']).all()
+
+
+def test_tau_never_sees_the_test_bodies(tiny, monkeypatch):
+    folder, _ = tiny
+    seen = []
+    real = con.tune_prior
+
+    def spy(bodies, inner_fold, rows, data, *args, **kwargs):
+        seen.append(set(bodies))
+        return real(bodies, inner_fold, rows, {b: data[b] for b in bodies}, *args, **kwargs)
+
+    monkeypatch.setattr(con, 'tune_prior', spy)
+    _, record = con.dataset_errors(folder, (1,))
+    calls = iter(seen)
+    for f in record['folds']:
+        for _ in range(1 + len(f['tuning']['B'])):  # row A, then row B per test family
+            assert not next(calls) & set(f['test_bodies'])
 
 
 def test_cli_prints_the_sanity_row(tiny, tmp_path, capsys):
@@ -188,6 +223,6 @@ def test_cli_prints_the_sanity_row(tiny, tmp_path, capsys):
     cli.main(['consistency', '--dataset', str(folder), '--out', str(tmp_path), '--holds', '1'])
     printed = capsys.readouterr().out
     assert 'TRACKING-ONLY' in printed and 'Sanity (linear_rigid, consistency 0, no clear win): passed' in printed
-    assert 'First clear win, linear_rigid, standin, row A' in printed
+    assert 'First clear win, linear_rigid, standin, row A' in printed and 'fold 0: tau A ' in printed
     record = json.loads((tmp_path / paths.CONSISTENCY_JSON).read_text())
     assert record['command'].startswith('python -m calibrated_kabsch consistency --dataset')
