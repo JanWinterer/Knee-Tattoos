@@ -19,7 +19,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M7 Generate command | DONE | see `git log --grep '^M7'` | 2026-12-17 |
 | M8 SE(3) and targets | DONE | see `git log --grep '^M8:'` | 2026-12-17 |
 | M8b Learning slice | DONE | see `git log --grep '^M8b:'` | 2026-12-18 |
-| M8c Population consistency, SKEL default | IN PROGRESS (step 6: prior strength tau decided; next its code, the STA-off check, the sanity row again) | | |
+| M8c Population consistency, SKEL default | IN PROGRESS (step 6: tau code and STA-off check done; next the sanity row with the tuned prior) | | |
 | M9 Features and basis | TODO | | |
 | M10 Correction model and population fit | TODO | | |
 | M11 Holds, fine-tuning, estimator integration | TODO | | |
@@ -239,6 +239,21 @@ Prior strength, code (done, 2026-12-18):
 - `learning/consistency.py`: rows `A-untuned`, `A`, `B`; targets computed once per body; per fold row A tuned on its train bodies, row B per test family on that family's train bodies, each with `fold_split` (4 folds, seed 0) of those bodies as the inner split. New outputs `tau.csv`, `kabsch_verdicts.csv` (prior + K against plain Kabsch, every family pooled), `table.md` sections for both; the verdict columns `holds_only_*` are now `reference_*`. The CLI prints tau per fold (row A, row B of `linear_rigid`).
 - Tests: `test_posterior.py` +4 (scaled; the posterior mean depends on tau and s only through the ratio; the likelihood equals scipy's multivariate normal; over a noise-scale grid the likelihood peaks at the grid point nearest the true 25 on 200 simulated bodies). `test_consistency.py` +2 and updated (three rows; tau tuned per fold, on the grid, the objective the grid minimum, row B untuned with 2 bodies; `tune_prior` never receives a test body of its fold, by a spy; the Kabsch verdicts pool 6 bodies; the CLI prints tau).
 - `make check-fast`: exit 0. ruff: all checks passed. calibrated_kabsch 1082 passed, 3 deselected (39.71 s); marker_tracking 154 (0.28 s); viz 112 passed, 1 deselected (13.53 s). `make regression`: 4 passed. Goldens: 5 passed.
+
+STA-off check (done, 2026-12-18; decision 3 of the K = 1 sanity cell, not blocking):
+- Dataset `configs/datasets/skel_pop32_sta_off.json`: `skel_pop32_c00` (same bodies, motions, mixes, six holds, seeds) with `artefact_configs` `configs/artefacts_sta_off/`, where every amplitude is 0 (slides, hysteresis, nonuniform field, press depth, depth noise, dropout rate). Test `test_dataset_config.py::test_sta_off_variant_zeroes_every_amplitude_and_nothing_else`. `make data-sta-off` at `7c602e0` (clean): 128 shards of 32 bodies, 10.0 MB, 131.6 s with 2 workers.
+- Command: `OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 .venv/bin/python -m calibrated_kabsch consistency --dataset output/calibrated_kabsch/datasets/skel_pop32_sta_off --out output/calibrated_kabsch/consistency_sta_off` at `7c602e0` (clean), 31.7 s wall. The prior is trained on STA-off bodies too, so the only Kabsch error it can learn is SKEL skinning.
+- The question, `prior_0` (reference hold only) against plain Kabsch, every family pooled (32 bodies; `kabsch_verdicts.csv`). Median |error| (deg), ratio to Kabsch, p95 prior / Kabsch, wins. Synthetic, TRACKING-ONLY:
+
+  | row | flexion median (Kabsch 0.80) | ratio | p95 | wins | varus median (Kabsch 0.62) | ratio | p95 | wins | clear |
+  |---|---|---|---|---|---|---|---|---|---|
+  | A-untuned | 0.38 | 0.47 | 1.91 / 4.27 | 29 of 32 | 0.63 | 1.01 | 8.56 / 7.83 | 18 of 32 | no |
+  | A (tuned) | 0.43 | 0.53 | 2.58 / 4.27 | 26 of 32 | 0.97 | 1.56 | 7.53 / 7.83 | 10 of 32 | no |
+  | B (tuned) | 0.46 | 0.57 | 2.83 / 4.27 | 24 of 32 | 0.54 | 0.88 | 7.00 / 7.83 | 19 of 32 | no |
+
+  Reading: yes in flexion, no in varus. SKEL skinning alone gives a shared flexion pattern that the prior learns without patient holds (about half the Kabsch flexion error, most bodies), at every consistency, since it does not come from the STA families. In varus `prior_0` is no better than Kabsch (row A worse). With holds both rows beat Kabsch clearly (K = 1: row A ratio 0.12 / 0.22, 32 of 32 bodies in both).
+- Side results from the same run (`table.md`), not asked for: against holds only (`linear_rigid` bodies, 8), tuned row A wins clearly at K = 0 (ratio 0.33 / 0.59, 7 and 6 of 8 bodies), is about even at K = 1 (0.95 / 0.85), and is clearly worse from K = 2 on (1.43 / 2.15 at K = 2, 1.80 / 1.69 at K = 5, 0 of 8 bodies). Without STA the holds are nearly exact, and piecewise-linear holds only follows them more closely than the 7-coefficient B-spline posterior. The command prints "Sanity ... FAILED" for this run because the dataset records no consistency (read as 0); it is not the step 6 sanity row, which uses the `_c00` datasets.
+- tau chosen per fold (`tau.csv`): row A 3.16 in all four folds (noise scale 0.032); row B `linear_rigid` 1000 (at the grid edge, noise scale 0.001), 10, 10, 31.6. Row B of the other families: 10 to 1000, four of the twelve at the upper edge (`hysteresis` in folds 1 to 3, `hip_driven` in fold 2). The objective (deg) fell from about 0.35 to 0.39 untuned to 0.19 to 0.21 for row A.
 
 ### M8b Learning slice (2026-12-17)
 
