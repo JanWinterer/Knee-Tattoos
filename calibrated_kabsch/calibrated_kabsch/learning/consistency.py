@@ -122,10 +122,24 @@ ROWS = {
 TABLE_ROWS = ('A', 'B', 'A-spline')  # table.md, the sanity row and the first clear wins; A-untuned: CSV only
 DATASET_NAMES = tuple(f'{base}_{c}' for base in ('skel_pop32', 'standin_pop64') for c in ('c00', 'c05', 'c09'))
 DEFAULT_DATASETS = tuple(DATASETS / name for name in DATASET_NAMES)
-LABEL = (
-    'synthetic: SKEL and stand-in bodies; ASSUMED artefact amplitudes and ASSUMED population consistency, not '
-    f'measured; {SLICE_LABEL}'
-)
+BODIES = {'skel': 'SKEL bodies', 'standin': 'stand-in bodies (CI and no-licence fallback)'}
+
+
+def run_label(datasets: list[dict]) -> str:
+    """The run's label, naming the body kinds and the datasets used (dataset records with 'name' and
+    'generator'), SKEL first."""
+    order = [g for g in BODIES if any(d['generator'] == g for d in datasets)]
+    order += sorted({d['generator'] for d in datasets} - set(order))
+    parts = [
+        f'{BODIES.get(g, f"{g} bodies")} ({", ".join(d["name"] for d in datasets if d["generator"] == g)})'
+        for g in order
+    ]
+    return (
+        f'synthetic: {" and ".join(parts)}; ASSUMED artefact amplitudes and ASSUMED population consistency, not '
+        f'measured; {SLICE_LABEL}'
+    )
+
+
 KEYS = ['dataset', 'generator', 'consistency']
 FILES = (
     'errors.csv',
@@ -802,7 +816,7 @@ def run_consistency(
     taus = tau_rows(records)
     saved = holds_saved_rows(table)
     record = {
-        'label': LABEL,
+        'label': run_label(records),
         'family': family,
         'families': [family, *(f for f in families if f != family)],
         'holds_k_asked': list(ks),

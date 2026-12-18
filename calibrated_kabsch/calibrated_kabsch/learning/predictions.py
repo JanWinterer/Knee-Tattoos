@@ -42,7 +42,7 @@ from calibrated_kabsch.core.rigid_transforms import inv_T
 from calibrated_kabsch.core.segments import SEGMENTS
 from calibrated_kabsch.data.dataset import HOLDS_MOTION
 from calibrated_kabsch.data.trial import Trial
-from calibrated_kabsch.learning.consistency import LABEL, N_FOLDS, FoldData, load_fold_data, row_a_prior
+from calibrated_kabsch.learning.consistency import N_FOLDS, FoldData, load_fold_data, row_a_prior, run_label
 from calibrated_kabsch.learning.preview import EXTRA_HOLD_ORDER_DEG, holds_only, knee_errors, prior_plus_holds
 
 HOLDS = (0, 1, 2, 3)  # the viewer's K selector (user, 2026-12-18)
@@ -54,6 +54,11 @@ ERRORS = {'flexion_err_deg': 'flexion_deg', 'varus_err_deg': 'varus_deg'}
 FORMAT_VERSION = 1
 
 logger = logging.getLogger(__name__)
+
+
+def dataset_label(d: FoldData) -> str:
+    """The run label of consistency, naming this one dataset and its body kind."""
+    return run_label([{'name': d.manifest.name, 'generator': d.manifest.config['generator']}])
 
 
 def method_name(method: str, k: int | None = None) -> str:
@@ -121,7 +126,7 @@ def body_predictions(d: FoldData, body: str, prior, ks: tuple[int, ...]) -> tupl
         'body_id': body,
         'dataset': d.manifest.name,
         'config_hash': d.manifest.config_hash,
-        'label': f'{LABEL}; {d.manifest.config["label"]}',
+        'label': f'{dataset_label(d)}; {d.manifest.config["label"]}',
         'fold': int(d.fold_of[body]),
         'family': d.family_of[body],
         'mix': str(d.rows.loc[d.rows['body_id'] == body, 'family'].iloc[0]),
@@ -219,7 +224,7 @@ def write_predictions(
     ranking.to_csv(out / RANKING_CSV, index=False)
     index = {
         'format_version': FORMAT_VERSION,
-        'label': f'{LABEL}; {d.manifest.config["label"]}',
+        'label': f'{dataset_label(d)}; {d.manifest.config["label"]}',
         'dataset': d.manifest.name,
         'dataset_folder': str(folder),
         'config_hash': d.manifest.config_hash,

@@ -42,6 +42,8 @@ def test_every_body_gets_held_out_predictions_of_every_method(written):
     assert index['bodies'] == bodies and index['config_hash'] == manifest.config_hash
     for word in ('synthetic', 'ASSUMED', 'TRACKING-ONLY'):
         assert word in index['label']
+    assert 'stand-in bodies (CI and no-licence fallback) (tiny_learning)' in index['label']
+    assert 'SKEL and stand-in' not in index['label']
     names = ['kabsch', *(f'{m}_{k}' for k in range(4) for m in ('holds_only', 'prior_A'))]
     for body in bodies:
         record = json.loads((out / f'{body}.json').read_text())

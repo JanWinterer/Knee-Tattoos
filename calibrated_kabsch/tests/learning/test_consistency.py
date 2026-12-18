@@ -111,6 +111,19 @@ def test_clear_both_needs_flexion_and_varus():
     assert v.loc[('A', 'flexion_deg'), 'clear'] and not v.loc[('A', 'flexion_deg'), 'clear_both']
 
 
+def test_run_label_names_the_body_kinds_and_datasets_used():
+    skel = [{'name': f'skel_pop32_{c}', 'generator': 'skel'} for c in ('c00', 'c05', 'c09')]
+    standin = [{'name': 'standin_pop64_c00', 'generator': 'standin'}]
+    only_skel = con.run_label(skel)
+    assert only_skel.startswith('synthetic: SKEL bodies (skel_pop32_c00, skel_pop32_c05, skel_pop32_c09); ASSUMED')
+    assert 'stand-in' not in only_skel and 'TRACKING-ONLY' in only_skel
+    both = con.run_label(standin + skel)  # SKEL first, whatever the order of the datasets
+    assert both.startswith(
+        'synthetic: SKEL bodies (skel_pop32_c00, skel_pop32_c05, skel_pop32_c09) and stand-in bodies '
+        '(CI and no-licence fallback) (standin_pop64_c00); '
+    )
+
+
 def test_first_clear_and_sanity():
     clear = errors_for({'p': 0.5, 'q': 0.5, 'r': 0.5, 's': 0.5}, consistency=0.9)
     none = errors_for({'p': 1.0, 'q': 1.0, 'r': 1.0, 's': 1.0}, consistency=0.0)
@@ -169,6 +182,8 @@ def test_writes_every_file_with_labels_and_both_rows(tiny):
         assert word in record['label'] and word in (out / 'table.md').read_text()
     (d,) = record['datasets']
     assert d['consistency'] == 0.5 and d['generator'] == 'standin' and record['git_commit'] == 'abc'
+    assert f'stand-in bodies (CI and no-licence fallback) ({d["name"]})' in record['label']
+    assert 'SKEL' not in record['label'] and f'Label: {record["label"]}.' in (out / 'table.md').read_text()
     rows = dataset.read_manifest(folder).shards
     # 3 bodies per mix and 4 folds: folds 0 to 2 test one body of each mix, every body once
     assert [f['fold'] for f in d['folds']] == [0, 1, 2]
