@@ -64,6 +64,22 @@ def test_page_builds_with_all_four_methods_and_the_labels(built, capsys):
             for name in ('kabsch', f'holds_only_{k}', f'prior_A_{k}'):
                 assert set(body['poses'][name]) == {'x1', 'x10'} and len(body['errors'][name]['flexion']) == body['n']
         assert body['skin']['nv'] > 0 and body['markers']['n'] == 8 and body['mesh_check_max_abs_m'] <= 1e-6
+    assert payload['rank_holds'] == 2 and 'bodies ranked at K = ${D.rank_holds}' in text and 'at K = 2' in printed
+    with pytest.raises(SystemExit, match='ranked at K = 2'):
+        cli.main(
+            [
+                'learning',
+                '--dataset',
+                str(folder),
+                '--files',
+                str(files),
+                '--out',
+                str(page),
+                '--saved',
+                '--rank-k',
+                '1',
+            ]
+        )
     for key in ('--truth', '--kabsch', '--holds', '--prior', 'Error magnifier', 'K extra holds', 'Worst body'):
         assert key in text
 

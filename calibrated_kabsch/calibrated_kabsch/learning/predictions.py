@@ -46,7 +46,7 @@ from calibrated_kabsch.learning.consistency import LABEL, N_FOLDS, FoldData, loa
 from calibrated_kabsch.learning.preview import EXTRA_HOLD_ORDER_DEG, holds_only, knee_errors, prior_plus_holds
 
 HOLDS = (0, 1, 2, 3)  # the viewer's K selector (user, 2026-12-18)
-RANK_HOLDS = 2  # the median and worst body: row A against holds only at this K (user, 2026-12-18)
+RANK_HOLDS = 2  # default K of the ranking: row A against holds only (user, 2026-12-18; --rank-k)
 METHODS = ('kabsch', 'holds_only', 'prior_A')
 INDEX_JSON = 'predictions.json'
 RANKING_CSV = 'ranking.csv'
@@ -191,11 +191,17 @@ def chosen_bodies(ranking: pd.DataFrame) -> dict:
     return {'median': pick((n + 1) // 2), 'worst': pick(n)}
 
 
-def write_predictions(folder: str | Path, out: str | Path, ks: tuple[int, ...] = HOLDS, n_folds: int = N_FOLDS) -> dict:
-    """Write <out>/<body>.npz and .json for every body (each in its fold), ranking.csv and predictions.json;
-    returns the predictions.json record."""
-    if RANK_HOLDS not in ks:
-        raise ValueError(f'the ranking needs K = {RANK_HOLDS}; holds {ks}')
+def write_predictions(
+    folder: str | Path,
+    out: str | Path,
+    ks: tuple[int, ...] = HOLDS,
+    n_folds: int = N_FOLDS,
+    rank_holds: int = RANK_HOLDS,
+) -> dict:
+    """Write <out>/<body>.npz and .json for every body (each in its fold), ranking.csv (at rank_holds) and
+    predictions.json; returns the predictions.json record."""
+    if rank_holds not in ks:
+        raise ValueError(f'the ranking needs K = {rank_holds} among the holds computed, {ks}')
     d = load_fold_data(Path(folder), n_folds)
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -209,7 +215,7 @@ def write_predictions(folder: str | Path, out: str | Path, ks: tuple[int, ...] =
             (out / f'{body}.json').write_text(json.dumps(record, indent=1))
             records[body] = (arrays, record)
         logger.info('%s fold %d: predictions written', d.manifest.name, fold)
-    ranking = body_ranking(records)
+    ranking = body_ranking(records, rank_holds)
     ranking.to_csv(out / RANKING_CSV, index=False)
     index = {
         'format_version': FORMAT_VERSION,
@@ -219,7 +225,7 @@ def write_predictions(folder: str | Path, out: str | Path, ks: tuple[int, ...] =
         'config_hash': d.manifest.config_hash,
         'generator': d.manifest.config['generator'],
         'holds': [int(k) for k in ks],
-        'rank_holds': RANK_HOLDS,
+        'rank_holds': int(rank_holds),
         'ranking': 'improvement of row A over holds only, median |flexion error| per body over its motions (deg)',
         'bodies': sorted(records),
         **chosen_bodies(ranking),

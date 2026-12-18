@@ -92,17 +92,21 @@ def learning_viewer(a: argparse.Namespace) -> Path:
     files = Path(a.files or paths.LEARNING / Path(a.dataset).name)
     if not a.saved:
         command = [sys.executable, '-m', 'calibrated_kabsch', 'learning', '--dataset', a.dataset, '--out', str(files)]
-        command += ['--motion', a.motion]
+        command += ['--motion', a.motion, '--rank-k', str(a.rank_k)]
         if subprocess.run(command).returncode != 0:
             raise SystemExit('python -m calibrated_kabsch learning failed')
     try:
         payload = learning_payload(files)
+        if payload['rank_holds'] != a.rank_k:
+            raise ValueError(
+                f'{files}: ranked at K = {payload["rank_holds"]}, --rank-k {a.rank_k}; run without --saved'
+            )
         out = write_learning_viewer(files, a.out)
     except ValueError as error:
         raise SystemExit(str(error)) from error
     for which in ('median', 'worst'):
         c = payload['bodies'][which]['which']
-        print(f'{which} body: {c["body_id"]}, rank {c["rank"]} of {c["of"]} ({c["family"]})')
+        print(f'{which} body: {c["body_id"]}, rank {c["rank"]} of {c["of"]} at K = {a.rank_k} ({c["family"]})')
     print(f'Wrote {out.resolve()}')
     print(f'Open it: open "{out.resolve()}"')
     return out
@@ -134,6 +138,7 @@ def main(argv=None) -> None:
     lv.add_argument('--out', required=True, help='the HTML page to write')
     lv.add_argument('--files', help=f'folder of the learning files (default {paths.LEARNING}/<dataset>)')
     lv.add_argument('--motion', default='exam', help='motion shown (default %(default)s)')
+    lv.add_argument('--rank-k', type=int, default=2, help='K of the body ranking, printed on the page (default 2)')
     lv.add_argument('--saved', action='store_true', help='build the page from the saved files, compute nothing')
     a = ap.parse_args(argv)
 

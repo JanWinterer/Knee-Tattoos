@@ -189,6 +189,7 @@ def test_writes_every_file_with_labels_and_both_rows(tiny):
     methods = set(zip(table['method'], table['row'], table['holds'], strict=True))
     assert methods == {
         ('kabsch', '', 0),
+        ('oracle_floor', '', 0),
         *{('prior_holds', r, k) for r in con.ROWS for k in (0, 1, 2)},
         *{('holds_only', '', k) for k in (0, 1, 2)},
     }
@@ -320,3 +321,42 @@ def test_the_committed_step_6_configs_match_their_datasets():
         pytest.skip('no step 6 dataset in output/')
     for folder in present:
         assert cli.check_config_hash(folder) is not None
+
+
+def test_oracle_floor_row_is_labelled_never_flagged_and_never_a_verdict(tiny):
+    _, out = tiny
+    errors = pd.read_csv(out / 'errors.csv')
+    oracle = errors[errors['method'] == 'oracle_floor']
+    tested = errors.loc[errors['method'] == 'kabsch', ['body_id', 'motion', 'frame']]
+    assert len(oracle) == len(tested) and set(oracle['body_id']) == set(tested['body_id'])
+    assert oracle['flags'].isna().all() and (oracle['holds'] == 0).all()
+    table = pd.read_csv(out / 'table.csv')
+    floor = table[(table['method'] == 'oracle_floor') & (table['dof'] == 'flexion_deg')].set_index('family')
+    kabsch = table[(table['method'] == 'kabsch') & (table['dof'] == 'flexion_deg')].set_index('family')
+    assert (floor['median_abs'] < kabsch['median_abs']).all() and (floor['n_flagged'] == 0).all()
+    assert 'oracle_floor' not in set(pd.read_csv(out / 'verdicts.csv').get('method', []))
+    text = (out / 'table.md').read_text()
+    assert 'oracle floor (CALIB_ORACLE, never a result)' in text and '## Holds saved' in text
+
+
+def test_holds_saved_is_the_smallest_k_at_which_holds_only_reaches_the_row():
+    def row(method, r, k, median):
+        return {
+            'dataset': 'd',
+            'generator': 'g',
+            'consistency': 0.9,
+            'family': 'f',
+            'method': method,
+            'row': r,
+            'holds': k,
+            'dof': 'flexion_deg',
+            'median_abs': median,
+        }
+
+    holds_only = [row('holds_only', '', k, v) for k, v in ((0, 1.0), (1, 0.5), (2, 0.3), (3, 0.2), (5, 0.15))]
+    priors = [row('prior_holds', 'A', 0, 0.4), row('prior_holds', 'A', 1, 0.1), row('prior_holds', 'B', 0, 0.3)]
+    saved = con.holds_saved_rows(pd.DataFrame(holds_only + priors)).set_index(['row', 'holds'])
+    assert saved.loc[('A', 0), 'holds_only_needs'] == 2 and saved.loc[('A', 0), 'holds_saved'] == 2
+    assert np.isnan(saved.loc[('A', 1), 'holds_only_needs']) and saved.loc[('A', 1), 'holds_only_needs_text'] == '> 5'
+    assert saved.loc[('B', 0), 'holds_only_needs'] == 2  # reaching means at most the row's median
+    assert len(saved) == 3  # rows or K not in the table are left out

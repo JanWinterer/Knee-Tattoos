@@ -22,8 +22,12 @@ A-spline one pair for every K, tuned on TUNE_HOLDS.
 Sanity row (user, 2026-12-18): only datasets with an explicit consistency of 0, the key population_consistency in
 their config file configs/datasets/<name>.json (dataset.json leaves it out at 0, so its bytes stay).
 
-Methods: kabsch, prior_holds (the prior after the reference hold and K extra holds), holds_only; for prior_holds
-the row (ROWS), '' else.
+Methods: kabsch, prior_holds (the prior after the reference hold and K extra holds), holds_only, and oracle_floor
+(learning/oracle_floor.py: the body's own best flexion curve on its test motions, label CALIB_ORACLE, never a result,
+never in a verdict; K 0 like kabsch, it does not depend on K); for prior_holds the row (ROWS), '' else.
+
+Holds saved (user, 2026-12-18): for rows A and B at K = 0 and 1, per dataset and family, the smallest K of the run
+at which holds only's median |flexion error| (all frames) is at most the row's; '> <largest K>' if none.
 
 Clear margin (user, 2026-12-18): a row beats holds only at a dataset, family, consistency and K when, for
 flexion and for varus, (a) its median |error| is at most 0.8 x holds only, (b) its p95 |error| is not larger,
@@ -41,6 +45,8 @@ Files in <out>/ (errors in deg):
                       reference_median_abs, ratio, p95_abs, reference_p95_abs, wins, n_bodies, median_ok,
                       p95_ok, wins_ok, clear, clear_both (flexion and varus); the reference is holds only
     kabsch_verdicts.csv  the same against plain Kabsch, every family pooled (family 'all')
+    holds_saved.csv   dataset, generator, consistency, family, row, holds, median_abs (flexion, deg),
+                      holds_only_needs (K, NaN if none), holds_only_needs_text, holds_saved (that K minus holds)
     tau.csv           dataset, generator, consistency, fold, row, family, holds (the K of a per-K tau; empty for
                       A-spline), tuned, tau, noise_scale, objective, objective_untuned, tau_at_edge,
                       noise_at_edge, at_grid_edge, n_bodies
@@ -63,8 +69,12 @@ import numpy as np
 import pandas as pd
 
 from calibrated_kabsch.core.correction.basis import FlexionBasis
+from calibrated_kabsch.core.rigid_transforms import inv_T
 from calibrated_kabsch.data import dataset
+from calibrated_kabsch.data.dataset import HOLDS_MOTION
 from calibrated_kabsch.learning.fit_population import RIDGE, fit_population
+from calibrated_kabsch.learning.oracle_floor import CALIB_ORACLE, oracle_floor
+from calibrated_kabsch.learning.oracle_floor import METHOD as ORACLE
 from calibrated_kabsch.learning.preview import (
     CURVE_HOLDS,
     EXTRA_HOLD_ORDER_DEG,
@@ -72,6 +82,7 @@ from calibrated_kabsch.learning.preview import (
     abs_stats,
     body_targets,
     body_trials,
+    knee_errors,
     preview_body,
     training_rows,
 )
@@ -111,6 +122,7 @@ FILES = (
     'table.csv',
     'verdicts.csv',
     'kabsch_verdicts.csv',
+    'holds_saved.csv',
     'tau.csv',
     'table.md',
     CONSISTENCY_JSON,
@@ -287,6 +299,7 @@ def dataset_errors(folder: Path, ks: tuple[int, ...], n_folds: int = N_FOLDS) ->
                 for row, prior in (*priors.items(), ('B', priors_b[family_of[body]]))
             }
             parts.append(run['A-untuned'].assign(**meta))  # kabsch and holds only come from this call
+            parts.append(oracle_rows(targets[body]).assign(**meta))
             parts += [run[row][run[row]['row'] == row].assign(**meta) for row in ('A', 'B', 'A-spline')]
         folds.append(
             {
@@ -319,6 +332,71 @@ def dataset_errors(folder: Path, ks: tuple[int, ...], n_folds: int = N_FOLDS) ->
     }
     columns = ['motion', 'method', 'row', 'holds', 'frame', 'flags', 'first_pass_flexion_deg', *DOFS]
     return errors[[*KEYS, 'family', 'fold', 'body_id', *columns]], record
+
+
+def oracle_rows(targets: dict) -> pd.DataFrame:
+    """Per-frame errors of one body's oracle floor (CALIB_ORACLE), in the columns of renamed()."""
+    model = oracle_floor(targets)
+    parts = []
+    for motion, t in targets.items():
+        if motion == HOLDS_MOTION:
+            continue
+        B = model.correct(t.K, t.flexion_deg)
+        errors = knee_errors(inv_T(B['FEMUR']) @ B['TIBIA'], t)
+        columns = {'motion': motion, 'method': ORACLE, 'row': '', 'holds': 0, 'frame': t.frames, 'flags': ''}
+        parts.append(pd.DataFrame({**columns, 'first_pass_flexion_deg': t.flexion_deg, **{d: errors[d] for d in DOFS}}))
+    return pd.concat(parts, ignore_index=True)
+
+
+def holds_saved_rows(table: pd.DataFrame, rows: tuple[str, ...] = ('A', 'B'), ks: tuple[int, ...] = (0, 1)):
+    """holds_saved.csv (module docstring), from table_rows."""
+    flex = table[table['dof'] == 'flexion_deg']
+    out = []
+    for key, part in flex.groupby([*KEYS, 'family'], sort=False):
+        holds_only = part[part['method'] == 'holds_only'].set_index('holds')['median_abs'].sort_index()
+        largest = int(holds_only.index.max())
+        for row in rows:
+            for k in ks:
+                mine = part[(part['method'] == 'prior_holds') & (part['row'] == row) & (part['holds'] == k)]
+                if mine.empty:
+                    continue
+                median = float(mine['median_abs'].iloc[0])
+                reach = [int(h) for h, v in holds_only.items() if v <= median]
+                need = min(reach) if reach else None
+                out.append(
+                    {
+                        **dict(zip([*KEYS, 'family'], key, strict=True)),
+                        'row': row,
+                        'holds': k,
+                        'median_abs': median,
+                        'holds_only_needs': np.nan if need is None else need,
+                        'holds_only_needs_text': f'> {largest}' if need is None else str(need),
+                        'holds_saved': np.nan if need is None else need - k,
+                    }
+                )
+    return pd.DataFrame(out)
+
+
+def holds_saved_section(saved: pd.DataFrame, names: list[str], families: list[str]) -> list[str]:
+    """Markdown of holds_saved.csv, the main family first."""
+    lines = [
+        '## Holds saved (flexion, all frames)',
+        '',
+        'For rows A and B at K = 0 and 1: the smallest K of this run at which holds only reaches the same median '
+        '|flexion error|, and the holds saved (that K minus the row\'s K; "> 5": never within the run).',
+        '',
+        '| dataset | family | row | K | median (deg) | holds only needs K | holds saved |',
+        '|---|---|---|---|---|---|---|',
+    ]
+    for family in families:
+        for name in names:
+            for r in saved[(saved['dataset'] == name) & (saved['family'] == family)].itertuples(index=False):
+                gain = '' if np.isnan(r.holds_saved) else f'{int(r.holds_saved)}'
+                lines.append(
+                    f'| {name} | {family} | {r.row} | {r.holds} | {r.median_abs:.2f} | {r.holds_only_needs_text} '
+                    f'| {gain if gain else r.holds_only_needs_text} |'
+                )
+    return [*lines, '']
 
 
 def tau_rows(records: list[dict]) -> pd.DataFrame:
@@ -469,20 +547,21 @@ def method_name(method: str, row: str, holds: int) -> str:
         'kabsch': 'plain Kabsch',
         'prior_holds': f'{ROWS.get(row, "")}, {extra}',
         'holds_only': f'holds only, {extra}',
+        ORACLE: f'oracle floor ({CALIB_ORACLE}, never a result)',
     }[method]
 
 
 def family_section(table: pd.DataFrame, verdicts: pd.DataFrame, family: str, names: list[str]) -> list[str]:
     """Markdown of one test family: per DOF and frame set, median / p95 |error| (deg), datasets side by side;
     then the verdicts."""
-    order = {'kabsch': 0, 'holds_only': 1, 'prior_holds': 2}
+    order = {'kabsch': 0, 'holds_only': 1, 'prior_holds': 2, ORACLE: 3}
     table = table[(table['family'] == family) & (table['row'].isin(TABLE_ROWS) | (table['row'] == ''))]
     verdicts = verdicts[verdicts['family'] == family]
     methods = (
         table[['method', 'row', 'holds']]
         .drop_duplicates()
-        .assign(o=lambda d: d['method'].map(order))
-        .sort_values(['holds', 'o', 'row'])
+        .assign(o=lambda d: d['method'].map(order), h=lambda d: np.where(d['method'] == ORACLE, 99, d['holds']))
+        .sort_values(['h', 'o', 'row'])
     )
     cells_of = table.set_index(['dataset', 'method', 'row', 'holds', 'dof'])
     lines = []
@@ -592,7 +671,12 @@ def edge_lines(taus: pd.DataFrame) -> list[str]:
 
 
 def markdown(
-    table: pd.DataFrame, verdicts: pd.DataFrame, record: dict, taus: pd.DataFrame, kabsch: pd.DataFrame
+    table: pd.DataFrame,
+    verdicts: pd.DataFrame,
+    record: dict,
+    taus: pd.DataFrame,
+    kabsch: pd.DataFrame,
+    saved: pd.DataFrame,
 ) -> str:
     """table.md: the main family with the sanity row and first clear wins, the secondary families, the tau per
     fold, and prior + K against plain Kabsch."""
@@ -641,6 +725,7 @@ def markdown(
         lines += ['', f'## Secondary table: {", ".join(secondary)} (same format, no reading)', '']
         for family in secondary:
             lines += family_section(table, verdicts, family, names)
+    lines += ['', *holds_saved_section(saved, names, [main, *secondary])]
     lines += ['', *tau_section(taus, names, main)]
     title = '## Prior + K extra holds against plain Kabsch, every family pooled'
     lines += [*verdict_table(kabsch, names, title, 'Kabsch'), '']
@@ -674,6 +759,7 @@ def run_consistency(
     pooled = errors.assign(family='all')
     kabsch = verdict_rows(table_rows(pooled), per_body_rows(pooled), reference='kabsch')
     taus = tau_rows(records)
+    saved = holds_saved_rows(table)
     record = {
         'label': LABEL,
         'family': family,
@@ -706,6 +792,7 @@ def run_consistency(
     verdicts.to_csv(out / 'verdicts.csv', index=False)
     kabsch.to_csv(out / 'kabsch_verdicts.csv', index=False)
     taus.to_csv(out / 'tau.csv', index=False)
-    (out / 'table.md').write_text(markdown(table, verdicts, record, taus, kabsch))
+    saved.to_csv(out / 'holds_saved.csv', index=False)
+    (out / 'table.md').write_text(markdown(table, verdicts, record, taus, kabsch, saved))
     (out / CONSISTENCY_JSON).write_text(json.dumps(record, indent=2, default=_plain) + '\n')
     return out

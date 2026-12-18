@@ -5,7 +5,7 @@
     python -m calibrated_kabsch generate --config configs/datasets/<name>.json [--out DIR] [--workers N] [--overwrite]
     python -m calibrated_kabsch preview [--dataset <dataset folder>] --body <test body> [--body ...] [--holds 0 1 3 5]
     python -m calibrated_kabsch consistency [--dataset <dataset folder> ...] [--out DIR] [--holds 0 1 2 3 5]
-    python -m calibrated_kabsch learning --dataset <dataset folder> [--out DIR] [--motion exam] [--holds 0 1 2 3]
+    python -m calibrated_kabsch learning --dataset <folder> [--out DIR] [--motion exam] [--holds 0 1 2 3] [--rank-k 2]
     python -m calibrated_kabsch run --trial <name or folder> [--fitter kabsch] [--clean-points seen|all] [--name <run>]
 
 Robust per-segment fit (core/robust/, docs/ROBUST_FIT.md), every part off unless asked for:
@@ -322,7 +322,7 @@ def check_config_hash(folder: str | Path) -> str | None:
     return resolved
 
 
-def learning_files(folder: str, out: str | None, motion: str, holds: list[int]) -> Path:
+def learning_files(folder: str, out: str | None, motion: str, holds: list[int], rank_k: int) -> Path:
     """The learning command: predictions of every body, then the meshes of the median and the worst body."""
     folder_path = Path(folder)
     out_path = Path(out) if out else paths.LEARNING / folder_path.name
@@ -332,7 +332,7 @@ def learning_files(folder: str, out: str | None, motion: str, holds: list[int]) 
                 f'{folder_path}: no config file {paths.DATASET_CONFIGS / folder_path.name}.json; the mesh needs it'
             )
         config = load_dataset_config(paths.DATASET_CONFIGS / f'{folder_path.name}.json')
-        index = predictions.write_predictions(folder_path, out_path / 'predictions', tuple(holds))
+        index = predictions.write_predictions(folder_path, out_path / 'predictions', tuple(holds), rank_holds=rank_k)
         for which in ('median', 'worst'):
             body = index[which]['body_id']
             write_body_view(config, folder_path, body, motion, out_path / 'mesh')
@@ -477,12 +477,15 @@ def main(argv=None) -> None:
         type=int,
         nargs='+',
         default=list(predictions.HOLDS),
-        help='K extra holds besides the reference hold (default %(default)s; must include 2)',
+        help='K extra holds besides the reference hold (default %(default)s; must include --rank-k)',
+    )
+    lrn.add_argument(
+        '--rank-k', type=int, default=predictions.RANK_HOLDS, help='K of the body ranking (default %(default)s)'
     )
     a = ap.parse_args(argv)
 
     if a.cmd == 'learning':
-        learning_files(a.dataset, a.out, a.motion, a.holds)
+        learning_files(a.dataset, a.out, a.motion, a.holds, a.rank_k)
         return
 
     if a.cmd == 'consistency':

@@ -99,3 +99,14 @@ def test_chosen_bodies_median_is_the_lower_middle_rank():
 def test_the_ranking_k_is_required(tmp_path):
     with pytest.raises(ValueError, match='K = 2'):
         pred.write_predictions(tmp_path, tmp_path / 'out', ks=(0, 1))
+
+
+def test_rank_k_sets_the_ranking(written, tmp_path):
+    folder, out, _ = written
+    with pytest.raises(ValueError, match='K = 5'):
+        pred.write_predictions(folder, tmp_path / 'x', ks=(0, 1, 2, 3), rank_holds=5)
+    records = {}
+    for body in json.loads((out / pred.INDEX_JSON).read_text())['bodies']:
+        records[body] = (dict(np.load(out / f'{body}.npz')), json.loads((out / f'{body}.json').read_text()))
+    at_1 = pred.body_ranking(records, 1)
+    assert at_1['improvement_deg'].is_monotonic_decreasing and list(at_1['rank']) == list(range(1, 7))

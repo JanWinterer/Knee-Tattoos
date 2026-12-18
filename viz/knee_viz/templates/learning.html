@@ -62,6 +62,7 @@ footer p{max-width:110ch;margin:0 0 6px}
 <section class="band"><div class="wrap">
   <div class="controls">
     <div class="group" id="bodyBtns"><span>Body</span></div>
+    <div class="group"><span id="rankK"></span></div>
     <div class="group" id="kBtns"><span>K extra holds</span></div>
     <div class="group" id="magBtns"><span>Error magnifier</span></div>
   </div>
@@ -106,6 +107,7 @@ let R, S, C, ctl, G = {};
 $('banner').textContent = D.banner;
 $('lede').textContent = `Dataset ${D.dataset}. Every body is held out: its fold's prior never saw it. ${D.label}.`;
 $('nearDeg').textContent = D.hold_near_deg;
+$('rankK').textContent = `bodies ranked at K = ${D.rank_holds} (row A against holds only, median |flexion error|)`;
 $('foot').innerHTML = `<p>${D.banner}.</p><p>Body choice: ${D.ranking}, at K = ${D.rank_holds}; rank 1 is the largest improvement. The median body sits at the middle rank, the worst at the last.</p><p>Error magnifier: each estimated bone pose E = inv(B_true) B_est is drawn as B_true exp(m log E); m = 1 shows the estimate as it is. The error panels and the table are never magnified. Config hash ${D.config_hash.slice(0, 12)}.</p>`;
 
 function button(parent, text, onClick) { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.onclick = onClick; $(parent).appendChild(b); return b; }
