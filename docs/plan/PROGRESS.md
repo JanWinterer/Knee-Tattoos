@@ -255,6 +255,8 @@ STA-off check (done, 2026-12-18; decision 3 of the K = 1 sanity cell, not blocki
 - Side results from the same run (`table.md`), not asked for: against holds only (`linear_rigid` bodies, 8), tuned row A wins clearly at K = 0 (ratio 0.33 / 0.59, 7 and 6 of 8 bodies), is about even at K = 1 (0.95 / 0.85), and is clearly worse from K = 2 on (1.43 / 2.15 at K = 2, 1.80 / 1.69 at K = 5, 0 of 8 bodies). Without STA the holds are nearly exact, and piecewise-linear holds only follows them more closely than the 7-coefficient B-spline posterior. The command prints "Sanity ... FAILED" for this run because the dataset records no consistency (read as 0); it is not the step 6 sanity row, which uses the `_c00` datasets.
 - tau chosen per fold (`tau.csv`): row A 3.16 in all four folds (noise scale 0.032); row B `linear_rigid` 1000 (at the grid edge, noise scale 0.001), 10, 10, 31.6. Row B of the other families: 10 to 1000, four of the twelve at the upper edge (`hysteresis` in folds 1 to 3, `hip_driven` in fold 2). The objective (deg) fell from about 0.35 to 0.39 untuned to 0.19 to 0.21 for row A.
 
+Stopped here: the context passed half. Next, in this order: (1) the consistency 0 sanity row with the tuned prior (`--dataset .../skel_pop32_c00 --dataset .../standin_pop64_c00 --out output/calibrated_kabsch/consistency_sanity`, with `OMP_NUM_THREADS=1`; stop and report if it fails); (2) step 6 on all six datasets (defaults); (3) `python -m knee_viz consistency`, the error-vs-K figure (not written yet); (4) the 5-line reading with the STA-off result and the tau values; then steps 7 and 8.
+
 ### M8b Learning slice (2026-12-17)
 
 Plan:
