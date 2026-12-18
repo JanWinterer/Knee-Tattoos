@@ -55,7 +55,7 @@ Plan (8 steps in `MILESTONES.md`, one commit each):
 1. SKEL default where code exists today (previews, the step 6 results command); the M12 results configs and the M15 demos follow it (recorded in their milestones: `compare`, `dashboard` and `configs/experiments/` do not exist yet). Stand-in dataset labels say "CI and no-licence fallback".
 2. `population_consistency` on the skin families: a shared population pattern from a fixed population stream, blended with the body's own draw; 0 skips the shared draw entirely, so today's bytes stay.
 3. Holds config: a list of hold angles (default today's 0, 30, 60, 90), 6 holds for the variants; only holds shards regenerate.
-4. to 8. as listed; the council blueprint is not in the repo, so `OUT_OF_FLEX_BAND` follows the user's description (edge value held, frame flagged).
+4. to 8. as listed. The council blueprint is not in the repo. The user gave its flag table and the exact `OUT_OF_FLEX_BAND` rule on 2026-12-18. They are now in MASTER_PLAN 4.7 and in the step 5 text of `MILESTONES.md`: the band per method; flagged when the first-pass flexion is outside it, no margin; the edge value held; the flag per frame in the results; the step 6 table counts the flagged frames and reports errors with them included and excluded.
 
 Step 1, SKEL as main dataset (done, 2026-12-18):
 - `paths.MAIN_DATASET` = `output/calibrated_kabsch/datasets/skel_pop32`. `python -m knee_viz preview [<dataset>] --body <id>` and `python -m calibrated_kabsch preview [--dataset <folder>] --body <id>` default to it.

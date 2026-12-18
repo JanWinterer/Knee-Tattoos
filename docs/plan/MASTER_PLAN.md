@@ -267,6 +267,27 @@ Experiment config (JSON):
 
 ---
 
+### 4.7 Frame flags (reference)
+
+From the council blueprint (`06_IMPLEMENTATION_BLUEPRINT.md`, not in the repo), given by the user on 2026-12-18. A frame can carry several flags. M8c implements only `OUT_OF_FLEX_BAND`; the others come in later milestones.
+
+| Flag | Meaning |
+|---|---|
+| `OUT_OF_FLEX_BAND` | flexion outside the calibrated band |
+| `OUT_OF_HIP_BAND` | hip angle outside the calibrated band |
+| `SUBSET_CHANGE` | visible tattoos differ from the calibration subset beyond a set share |
+| `DEFORM_OOD` | patch deformation far from the stored descriptor at this flexion |
+| `HIGH_RESIDUAL` | fit residual above the noise gate |
+| `STAGE_DRIFT` | fiducial re-check differs beyond the calibration error |
+| `CALIB_ORACLE` | calibration from truth, simulation only |
+
+`OUT_OF_FLEX_BAND`, exact rule (user, 2026-12-18). The band is the flexion range the correction was fitted on, per method:
+- prior only: the training data's flexion range;
+- holds only: the range of that body's holds used;
+- prior plus holds: the union of both.
+
+A frame is flagged when its first-pass flexion lies outside the band, with no margin. The correction there holds the edge value. The flag is written per frame into the results. The M8c step 6 table counts the flagged frames and reports the errors twice, with flagged frames included and excluded.
+
 ## 5. Data formats
 
 ### 5.1 Dataset shard
