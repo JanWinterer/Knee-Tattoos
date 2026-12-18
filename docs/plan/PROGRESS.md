@@ -19,7 +19,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M7 Generate command | DONE | see `git log --grep '^M7'` | 2026-12-17 |
 | M8 SE(3) and targets | DONE | see `git log --grep '^M8:'` | 2026-12-17 |
 | M8b Learning slice | DONE | see `git log --grep '^M8b:'` | 2026-12-18 |
-| M8c Population consistency, SKEL default | IN PROGRESS (tau per DOF, RMSE, hold fraction, SKEL rerun and reading done; step 8: flake fixed, CI time next) | | |
+| M8c Population consistency, SKEL default | DONE (verdict: no clear win, `docs/plan/M8C_RESULT.md`) | see `git log --grep '^M8c'`, tag `m8c-done` | 2026-12-18 |
 | M9 Features and basis | MOVED to January, merged with M18 (user, 2026-12-18) | | |
 | M10 Correction model and population fit | TODO | | |
 | M11 Holds, fine-tuning, estimator integration | TODO | | |
@@ -520,6 +520,12 @@ Step 2 of the close, run header names the datasets (done, 2026-12-18):
 
 Step 3 of the close, `docs/plan/M8C_RESULT.md` (done, 2026-12-18): one page with the verdict, the K = 0 fraction table (rows A and B), the gap table of holds only to the oracle (flexion RMSE at K = 1 and 3, varus RMSE and p95 at K = 3), and the caveats (SYNTHETIC, ASSUMED amplitudes, TRACKING-ONLY, SKEL skinning pattern at c00). Every number was read from `output/calibrated_kabsch/consistency_dof/table.csv` and `holds_saved.csv` (pandas, in the session). Rechecked: row A's varus median at K = 0 is above holds only in 5 of 12 pairs.
 - Correction to the step 3 reading, line 4: at K = 3 the varus p95 gap of holds only to the oracle is 0.47 to 1.92 deg, not 0.64 to 1.92 (the smallest is hysteresis c05, 4.63 against 4.16), and the varus RMSE gap is 0.10 to 0.34. MASTER_PLAN 5.5 now says 0.47.
+
+M8c close (2026-12-18):
+- `make check` at `eb12d3f`: exit 0. ruff: all checks passed. calibrated_kabsch 1176 passed (89.69 s); marker_tracking 154; viz 127 passed (22.16 s); nothing skipped, the SKEL models are present. Log: `outputs/logs/m8c_close_check.log`. Earlier at `c3e1aea`: `make regression` 4 passed, goldens 5 passed.
+- Acceptance: the step tests pass; `make regression` and the viewer goldens unchanged; consistency 0 reproduces the earlier dataset bytes (step 2); the step 6 table and figure exist with their labels (now naming the datasets used). Status DONE, tag `m8c-done` on this commit.
+- Open issues: varus at K = 0 carries QUALIFY. The flexion correction leaks into varus through the angle decomposition. The room left is the varus tail and hip_driven, which go to January (M9 merged into M18).
+- Next: M10, save and load of the fitted correction (compressed path, MASTER_PLAN section 9).
 
 ### M8b Learning slice (2026-12-17)
 
