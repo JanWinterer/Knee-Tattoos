@@ -149,14 +149,17 @@ All results synthetic, ASSUMED amplitudes, TRACKING-ONLY, labelled on every figu
 Acceptance: the step tests pass; `make regression` and the viewer goldens unchanged; consistency 0 reproduces today's dataset bytes; the step 6 table and figure exist with their labels.
 
 ### M9 Features and basis
+MOVED to January and merged with M18 (user, 2026-12-18, after M8c; see M18). Skipped in the sprint: the next milestone after M8c is M10.
 Steps: `ck/learning/features.py` builds observable features: first-pass flexion, femur cluster rotation change (hip proxy), body anthropometrics. An oracle variant with true hip angles. `ck/core/correction/basis.py`: cubic B-spline in flexion, optional linear hip terms.
 Acceptance: basis partition-of-unity test, feature shapes, the hip proxy matches true hip change on a stand-in trial with still pelvis (tolerance stated in the test).
 
 ### M10 Correction model and population fit
+Compressed path (user, 2026-12-18, after M8c): the M8b/M8c code already fits the prior (`learning/fit_population.py`, `core/correction/`). What M10 still needs is saving and loading the fitted correction: row A, tau per DOF and per K, and the band.
 Steps: `ck/core/correction/model.py` (`CorrectionModel.predict`, `save`, `load`). `ck/learning/fit_population.py`: per-body ridge, mean, Ledoit-Wolf covariance, residual noise.
 Acceptance: recovery test on synthetic linear-Gaussian bodies. Save and load round trip.
 
 ### M11 Holds, fine-tuning, estimator integration
+Compressed path (user, 2026-12-18, after M8c): the core of M11 is `CorrectionCalibration` in the estimator, with row A and tau per DOF and per K. Steps already done in M8b/M8c count as done.
 Steps:
 1. `ck/data/holds.py`: `Hold` dataclass, `holds_from_shard` (simulator source).
 2. `ck/core/correction/posterior.py`: Gaussian posterior.
@@ -171,6 +174,7 @@ Acceptance: posterior equals prior with zero holds, equals least squares with a 
 ## Phase 4: comparison bench
 
 ### M12 Methods, experiments, runner
+Compressed path (user, 2026-12-18, after M8c): M12 and M13 do only their leftovers, coverage and matched-flexion change errors, next to what `learning/consistency.py` already does.
 Steps: `ck/experiments/` with `methods.py` (registry from master plan 4.6), `config.py` (JSON schema as dataclasses, config hash), `splits.py` (leave-bodies-out, leave-family-out), `runner.py`, `results.py`. CLI: `train`, `evaluate`, `compare`.
 Acceptance: `make exp-smoke` runs every method on the smoke dataset and writes `results.csv` with the columns of master plan 5.4.
 
@@ -183,6 +187,7 @@ Steps: `ck/evaluation/policy.py` (council per-DOF policy), `uncertainty.py` (cov
 Acceptance: unit tests per metric on hand-made inputs.
 
 ### M14 Comparison figures and dashboard
+Compressed path (user, 2026-12-18, after M8c): the dashboard includes the learning viewer (M8c step 7) and the consistency figure (`knee_viz consistency`).
 Steps: `viz/knee_viz/plots/compare.py` (error vs K holds per DOF and method, box plots per family, coverage plot), `viz/knee_viz/viewers/correction.py` (learned correction vs flexion with bands, per body), `viz/knee_viz/dashboard.py` (one offline HTML page from `results.csv`). `python -m knee_viz dashboard <experiment_dir>`.
 Acceptance: dashboard builds from the smoke experiment, opens offline, every figure states the synthetic label.
 
@@ -208,6 +213,8 @@ Touch file contract (`touches.csv`: time, divot id, tip position, pointer id), d
 
 ### M18 Alternative methods
 Hip-centre factor and bone-fixed printed targets as methods in the registry.
+Merged with M9 (user, 2026-12-18, after M8c): the M9 steps (observable features, hip proxy, basis) belong to M18 now. Test: row A with the hip proxy must pass the clear-win rule (MASTER_PLAN 5.5) on hip_driven at K >= 1.
+January experiments E7 (generator hold-out), E8 (layout shift) and E9 (real data, blocked on data access) are recorded in MASTER_PLAN section 9.
 
 ### M19 Physical test tooling
 Scripts and reports for council week-1 tests W1-a to W1-f, divot repeatability first.

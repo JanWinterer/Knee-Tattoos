@@ -348,6 +348,8 @@ output/experiments/<experiment>/<config_hash>/
 - Oracle comparison (user decision 2026-12-18): the oracle floor stays a least-squares fit; every results table gets an RMSE column, and the comparison against the oracle is on RMSE and p95, not the median.
 - Holds saved at K = 0 (user decision 2026-12-18): next to the integer count, the fraction of the first hold's gain, (holds only K0 - row) / (holds only K0 - holds only K1).
 - Split of the M8c step 6 table (user decision 2026-12-18): 4-fold by body, stratified by family, so every body is tested once. Per row (A: all families, B: the test family), the prior is fitted once per fold. The 75 % win rule of the clear margin counts all test bodies pooled over the folds.
+- M8c verdict (user, 2026-12-18; numbers from `output/calibrated_kabsch/consistency_dof/` at `3f71173`, synthetic, ASSUMED amplitudes and consistency, TRACKING-ONLY; one page in `docs/plan/M8C_RESULT.md`). On SKEL, the population prior (row A, tau per DOF and per K) at K = 0 recovers 18 to 73 % of the first extra hold's flexion gain in 10 of 12 family and consistency pairs. It does worse than holds only in nonlinear_flexion at c00 and c05 (-48 %, -14 %). From K = 1 on it is within 0.05 deg of holds only. No clear win. Holds only is close to the oracle floor in flexion RMSE: 0.06 to 0.33 deg above it at K = 1 and 0.04 to 0.11 deg from K = 3 on. So a flexion-only correction has no room left once one or two extra holds are taken. The room left is the varus tail (varus p95 0.64 to 1.92 deg above the oracle at K = 3) and hip_driven.
+- Varus at K = 0 (user, 2026-12-18): carries QUALIFY. Row A's varus median is above holds only in 5 of 12 dataset and family pairs. The flexion correction leaks into varus through the joint-angle decomposition, so tau per DOF cannot separate the two.
 
 ---
 
@@ -406,8 +408,8 @@ Each milestone fits one Claude Code session. The full acceptance criteria live i
 | M6 | 2 | Artefact family registry and the new families | M4 | Sat 19 |
 | M7 | 2 | `generate` command, dataset configs, parallel generation, smoke dataset | M5, M6 | Sun 20 |
 | M8 | 3 Correction | SE(3) log and exp with property tests, training targets | M7 | Sun 20 |
-| M9 | 3 | Observable features, hip proxy, basis | M8 | Mon 21 |
-| M10 | 3 | CorrectionModel, population fit, save and load | M9 | Mon 21 |
+| M9 | Jan | Observable features, hip proxy, basis. Moved to January and merged with M18 (user, 2026-12-18, after M8c) | M8 | Jan wk 2 |
+| M10 | 3 | CorrectionModel, population fit, save and load (after M8c: save and load of the fitted correction) | M8c | Mon 21 |
 | M11 | 3 | Holds, posterior fine-tuning, CorrectionCalibration, estimator context, DOF uncertainty | M10 | Tue 22 |
 | M12 | 4 Bench | Method registry, experiment config, splits, runner, results table | M11 | Tue 22 |
 | M13 | 4 | Metrics: council policy, coverage, matched-flexion change errors, summary | M12 | Tue 22 |
@@ -420,7 +422,7 @@ Each milestone fits one Claude Code session. The full acceptance criteria live i
 | M20 | Jan | Paper figure pipeline, results freeze | M18, M19 | Jan wk 3 |
 | M21 | Jan | X-ray hold source interface (stub and contract only) | M16 | Jan wk 3 |
 
-Critical path: M0, M1, M4, M5 and M6, M7, M8 to M13, M14, M15. The viz split (M2, M3) runs off the critical path and is the first candidate for a cloud session.
+Critical path: M0, M1, M4, M5 and M6, M7, M8 to M13, M14, M15. After M8c (user, 2026-12-18): M8c, M10, M11, M12 and M13 leftovers, M14, M15; M9 moved to January (section 9). The viz split (M2, M3) runs off the critical path and is the first candidate for a cloud session.
 
 ---
 
@@ -439,6 +441,13 @@ Critical path: M0, M1, M4, M5 and M6, M7, M8 to M13, M14, M15. The viz split (M2
 | Tue 22 | M11, M12, M13 | Review first E1 results |
 | Wed 23 | M14, M15 | Dry run of the demo, tag the release |
 
+Compressed path to the Wed 23 demo (user decision 2026-12-18, after M8c). M9 moves to January.
+1. M10: save and load of the fitted correction.
+2. M11: `CorrectionCalibration` in the estimator, with row A and tau per DOF and per K.
+3. M12 and M13: only what is left, coverage and change errors.
+4. M14: the dashboard, with the learning viewer and the consistency figure.
+5. M15: `make demo`, `make demo-skel`, README, tag `v0.2-xmas`.
+
 Rule of thumb for quota: after M1, note how much of the 5-hour window and the weekly cap one milestone used (`/usage`). If the weekly cap will not cover M15 by Wed 23, apply the reduced scope in section 11 at once, not on the last day.
 
 ### January
@@ -449,6 +458,16 @@ Rule of thumb for quota: after M1, note how much of the 5-hour window and the we
 | 11 to 15 Jan | M18, M19. Physical recordings: holds plus motion. First real comparison table. |
 | 18 to 22 Jan | M20, M21. Results freeze. Paper figures. |
 | 25 to 31 Jan | Paper writing, presentation, demo rehearsal. |
+
+M9 and M18 merged (user decision 2026-12-18, after M8c): M18 now includes the hip proxy features from M9. Test: row A with the hip proxy must pass the clear-win rule (5.5) on hip_driven at K >= 1.
+
+January experiments (user decision 2026-12-18). These are recorded only and have not been run.
+
+| ID | Question | Design | Status |
+|---|---|---|---|
+| E7 | Does the prior hold up when the generator changes? | Generator hold-out: leave one artefact family out; fit on the stand-in and test on SKEL, then the other way round; shift the STA amplitudes between fit and test. | planned |
+| E8 | Does the prior hold up when the tattoo layout changes? | Fit on the default layout. Test on fewer tattoos, a shifted band and an anterior band. First step: make the band limits and the camera position dataset settings. | planned |
+| E9 | Does it work on real knees? | CAMS-Knee: use a subset of the skin markers as tattoos and the fluoroscopy as truth. Public fallback: Knee Grand Challenge on SimTK. External data never goes inside the repo. E9 reads its data path from a config setting. | BLOCKED: data access requested |
 
 ---
 

@@ -20,7 +20,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M8 SE(3) and targets | DONE | see `git log --grep '^M8:'` | 2026-12-17 |
 | M8b Learning slice | DONE | see `git log --grep '^M8b:'` | 2026-12-18 |
 | M8c Population consistency, SKEL default | IN PROGRESS (tau per DOF, RMSE, hold fraction, SKEL rerun and reading done; step 8: flake fixed, CI time next) | | |
-| M9 Features and basis | TODO | | |
+| M9 Features and basis | MOVED to January, merged with M18 (user, 2026-12-18) | | |
 | M10 Correction model and population fit | TODO | | |
 | M11 Holds, fine-tuning, estimator integration | TODO | | |
 | M12 Methods, experiments, runner | TODO | | |
@@ -479,6 +479,27 @@ Step 3 reading (5 lines; SKEL c00, c05, c09; median / p95 / RMSE of |error| in d
 Step 8, part 1, the `test_preview.py` flake (done, 2026-12-18): `test_out_of_band_frames_are_flagged_and_summarised_both_ways` reads `errors.csv` with `float_precision='round_trip'` (test only). Cause confirmed: with pandas 3.0.6 the default CSV float parser misreads 14,961 of 100,000 uniform floats in [-10, 130] by one ulp, `round_trip` none (one-off check, `rng(0)`), so the frame at the one-point band of `holds_only_0` could flip. The same flake failed CI on `4cb0d64` (run 50351235112). `pytest -q calibrated_kabsch/tests/learning/test_preview.py`: passed.
 
 Stopped here: the context passed half. Next: the rest of step 8, the fast suites under 60 s in CI. CI run 50351235112 (`4cb0d64`, before tau per DOF): calibrated_kabsch fast 1123 passed, 1 failed (the flake) in 162.94 s, viz 37.6 s before. Largest: `test_consistency.py` fixture setup 25.12 s, `test_cli_prints_the_sanity_row` 12.57 s and `test_tau_never_sees_the_test_bodies` 12.31 s (each its own run), `test_predictions.py` setup 20.07 s; the rest under 5 s each. Candidates: a smaller tau and noise grid in those two re-running tests (they check the CLI print and the spy, not the grid), slow marks for what stays above budget, and a separate CI step for `-m slow` so the pipeline keeps CI coverage (a decision for the user: today CI never runs slow tests). Also open: the M8c close (`make check`, `make regression`, goldens, status DONE).
+
+M8c close-out decisions (user, 2026-12-18), recorded here, in MASTER_PLAN (5.5, 8, 9) and in MILESTONES (M9 to M14, M18) before step 8 goes on:
+a. Verdict. Synthetic SKEL data, ASSUMED amplitudes, TRACKING-ONLY; source `output/calibrated_kabsch/consistency_dof/` at `3f71173`.
+   - At K = 0, the population prior (row A, tau per DOF and per K) recovers 18 to 73 % of the first extra hold's flexion gain in 10 of 12 family and consistency pairs.
+   - It is worse than holds only in nonlinear_flexion at c00 and c05 (-48 %, -14 %).
+   - From K = 1 on it is within 0.05 deg of holds only. No clear win.
+   - Holds only is 0.04 to 0.11 deg flexion RMSE above the oracle floor from K = 3 on, so a flexion-only correction has no room left. The room left is the varus tail and hip_driven.
+   - Correction to the wording given: the 0.04 to 0.11 deg range holds from K = 3 on, not from K = 1. Gap of holds only to the oracle in flexion RMSE, per K over the 12 family and consistency pairs: K = 1 0.06 to 0.33 (largest nonlinear_flexion c00), K = 2 0.04 to 0.13, K = 3 0.04 to 0.11, K = 4 0.04 to 0.11, K = 5 0.03 to 0.11. Computed from `table.csv`: holds_only `rmse_abs` minus oracle_floor `rmse_abs`, flexion, grouped by K (one-off pandas snippet, in the session).
+b. Varus at K = 0 carries QUALIFY. Row A's varus median is above holds only in 5 of 12 dataset and family pairs (step 3 reading, line 2). The flexion correction leaks into varus through the joint-angle decomposition, so tau per DOF cannot separate the two.
+c. M9 (hip proxy) moves to January and merges with M18. Test: row A with the hip proxy must pass the clear-win rule on hip_driven at K >= 1.
+d. Compressed path to the Wed 23 demo:
+   - M10: save and load of the fitted correction.
+   - M11: `CorrectionCalibration` in the estimator (row A, tau per DOF and per K).
+   - M12 and M13: only the leftovers, coverage and change errors.
+   - M14: the dashboard, with the learning viewer and the consistency figure.
+   - M15: `make demo`, `make demo-skel`, README, tag `v0.2-xmas`.
+e. January experiments, recorded in MASTER_PLAN section 9 only, none run:
+   - E7, generator hold-out: leave one family out; stand-in to SKEL and back; amplitude shift.
+   - E8, layout shift: fit on the default layout; test on fewer tattoos, a shifted band and an anterior band. First make the band limits and the camera position dataset settings.
+   - E9, real data: CAMS-Knee, with a subset of the skin markers as tattoos and fluoroscopy as truth. Public fallback: Knee Grand Challenge on SimTK. BLOCKED on data access (requested). External data stays outside the repo, and E9 reads its path from a config setting.
+Remaining steps (user): (1) step 8, a separate CI job for slow tests on every push, parallel to the fast job; slow marks on the consistency, predictions and learning-viewer tests; the fast job under 60 s in CI; both CI times from the next run. (2) The header of the SKEL-only run's figure and `table.md` names the datasets used. (3) `docs/plan/M8C_RESULT.md`. (4) Tag `m8c-done`. A commit after each step.
 
 ### M8b Learning slice (2026-12-17)
 
