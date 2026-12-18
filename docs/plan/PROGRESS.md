@@ -19,7 +19,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M7 Generate command | DONE | see `git log --grep '^M7'` | 2026-12-17 |
 | M8 SE(3) and targets | DONE | see `git log --grep '^M8:'` | 2026-12-17 |
 | M8b Learning slice | DONE | see `git log --grep '^M8b:'` | 2026-12-18 |
-| M8c Population consistency, SKEL default | IN PROGRESS (step 7 viewer, oracle floor, holds saved, --rank-k, K = 4, step 6 on six datasets, error-vs-K figure done; next the reading) | | |
+| M8c Population consistency, SKEL default | IN PROGRESS (step 7 viewer, oracle floor, holds saved, --rank-k, K = 4, step 6 on six datasets, error-vs-K figure, reading done; next step 8, CI time) | | |
 | M9 Features and basis | TODO | | |
 | M10 Correction model and population fit | TODO | | |
 | M11 Holds, fine-tuning, estimator integration | TODO | | |
@@ -416,6 +416,18 @@ Step 6 figure, `python -m knee_viz consistency` (done, 2026-12-18):
 - Command: `.venv/bin/python -m knee_viz consistency` at `f3e9523` + this step's code, 1.4 s; wrote the four PNGs into `output/calibrated_kabsch/consistency/`. Checked by eye (linear_rigid): labels readable, no overlaps; the flat holds-only and row A lines from K = 1 on and the K = 0 spread by consistency are visible.
 - Tests: `viz/tests/plots/test_consistency.py` (5: one PNG per family with the labels; the oracle one dashed line per level from the first to the last K at its table value in its level's colour, nine lines per panel, the solid lines row A only; colour by value; refused without results, without oracle rows, an unknown family; the CLI draws the saved results).
 - ruff check and format: passed. `pytest -q -m "not slow" viz/tests` (one thread): 125 passed, 1 deselected (20.26 s).
+
+Step 6 reading (5 lines; linear_rigid, flexion and varus median |error| in deg, all frames, from `output/calibrated_kabsch/consistency/table.md` and `holds_saved.csv` of the full run above; synthetic, ASSUMED amplitudes and consistency, TRACKING-ONLY):
+1. SKEL skinning gives every body a shared flexion pattern at every consistency, 0 included: without STA, row A prior only had 0.44 against Kabsch 0.80 (STA-off check above), and at c00 the spline prior alone (A-spline, K = 0) has 0.89 against holds only 1.09 (the stand-in has some shared pattern too: 0.78 against 0.87).
+2. K = 0 with tau per K: row A prior only lowers flexion as consistency rises (SKEL 1.06, 0.82, 0.50 against holds only 1.09, 1.11, 0.89 at c00, c05, c09; stand-in 0.87, 0.73, 0.51 against 0.87, 0.76, 0.87), but not varus (SKEL c09 1.30 against 1.19, stand-in c09 0.87 against 0.71), so row A never wins by the clear margin; row B (same family, upper bound) first does at SKEL c05, K = 0 (flexion 0.80 / 6.75 against 1.11 / 7.80, median / p95).
+3. The gain sits at K = 0 only: from one extra hold (90 deg) on, row A is within 0.03 deg of holds only in flexion and 0.02 deg in varus at every consistency, for SKEL and stand-in bodies alike (SKEL c09, K = 1: 0.27 against 0.27); body type does not change the answer.
+4. In the median, holds only from K = 1 on already reaches the oracle floor (SKEL c09 K = 2: 0.24 against 0.27; stand-in c09: 0.22 against 0.20); the room left is in the tail (p95 flexion SKEL c00 1.59 for holds only at K = 5 against 1.25, c09 1.15 against 1.06; varus SKEL c09 4.14 against 2.76), as the oracle is a least-squares fit, a floor for the squared pose error, not for the median.
+5. Holds saved: row A prior only saves at most one hold (holds only needs K = 1 at all six datasets; at SKEL c09 prior only gives (0.89 - 0.50) / (0.89 - 0.27) = 63 % of the first hold's gain, rounded table values); at K = 1 the count (0 to 2, or "> 5") turns on 0.01 to 0.03 deg along a flat holds-only curve, so the prior saves no hold once one extra hold is taken.
+
+Stopped here: the context passed half, so step 8 did not start. Next: step 8 (CI time), then the M8c close (`make check`, `make regression`, goldens, status DONE). Prepared for step 8:
+- One thread is already set for the test targets in the `Makefile` (`TEST_ENV`) and in `.github/workflows/ci.yml` (env); a plain `pytest` call does not get it (candidate: the root `conftest.py`, before numpy loads).
+- CI now prints per-test durations (`bc89f7d`: `--durations=40` for calibrated_kabsch, `--durations=20` for viz). Run 50336371481 (push, `bc89f7d`, ubuntu-latest, one thread): calibrated_kabsch fast 1123 passed, 10 skipped, 3 deselected in 94.27 s; marker_tracking 154 in 0.43 s; viz 118 passed, 1 deselected in 37.63 s. Largest: `learning/test_consistency.py` 25.8 s (fixture setup 13.37 s, `test_cli_prints_the_sanity_row` 6.25 s and `test_tau_never_sees_the_test_bodies` 6.14 s, each its own run), `learning/test_predictions.py` setup 10.25 s, viz `viewers/test_learning.py` setup 10.91 s, `sim/test_skel6dof_scripts.py` 7.6 s, viz `test_report.py` 7.0 s. With K = 4 added the consistency fixtures will take longer unless they pass their own `ks`.
+- A flaky CI failure (run 50300873115, pull_request, and run 50294021128): `learning/test_preview.py::test_out_of_band_frames_are_flagged_and_summarised_both_ways`, `holds_only_0`, frame 0. The band at K = 0 is one point ([reference, reference]) and the test re-checks the flags on `errors.csv` read with pandas' default float parser, which is not round-trip exact; a 1-ulp change at the reference frame flips the flag. Candidate fix (test only): `read_csv(..., float_precision='round_trip')`. Not yet tried.
 
 ### M8b Learning slice (2026-12-17)
 
