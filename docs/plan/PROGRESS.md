@@ -19,7 +19,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M7 Generate command | DONE | see `git log --grep '^M7'` | 2026-12-17 |
 | M8 SE(3) and targets | DONE | see `git log --grep '^M8:'` | 2026-12-17 |
 | M8b Learning slice | DONE | see `git log --grep '^M8b:'` | 2026-12-18 |
-| M8c Population consistency, SKEL default | IN PROGRESS (step 6 rerun stopped at the sanity row again: stand-in row A K = 1; user decision needed) | | |
+| M8c Population consistency, SKEL default | IN PROGRESS (step 6: holds only piecewise linear, user 2026-12-18) | | |
 | M9 Features and basis | TODO | | |
 | M10 Correction model and population fit | TODO | | |
 | M11 Holds, fine-tuning, estimator integration | TODO | | |
@@ -196,6 +196,12 @@ Step 6 rerun, STOPPED again at the sanity row (2026-12-18):
 - For the user to decide before step 6 continues:
   1. Holds only as a fair non-learned baseline: piecewise-linear interpolation through its holds (edge value outside), or a flat prior with a smoothness penalty, instead of the flat prior on the B-spline coefficients. Either needs no population.
   2. Or keep holds only as it is and change the sanity row (for example, ignore K = 1, where holds only has only two points).
+
+User decisions on the K = 1 sanity cell (2026-12-18), recorded here and in MASTER_PLAN 5.5 before any new number:
+1. Holds only becomes piecewise linear between its holds (the reference hold included) in se(3) log coordinates, per component, holding the edge value outside its holds. No flat-prior spline any more. Cross-check: on one test body, compare it with the existing `multi_pose` interp mode on the same holds and report the largest difference in flexion and varus.
+2. The sanity row stays unchanged, K = 1 included.
+3. Diagnostic, not blocking: on `skel_pop32` with every artefact amplitude set to 0 (STA off, a small extra dataset), check whether `prior_0` (rows A and B) beats plain Kabsch. If yes, SKEL's own skinning gives a shared pattern at every consistency. Record the result and state it in the reading.
+Then the consistency 0 sanity row again. If it passes: step 6 for 0.5 and 0.9, the error-vs-K figure, the 5-line reading, then steps 7 and 8. If it fails: stop and report.
 
 ### M8b Learning slice (2026-12-17)
 
