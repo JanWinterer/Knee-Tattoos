@@ -11,9 +11,9 @@ was made) for free; K counts the extra holds, added in the fixed order EXTRA_HOL
 each by its true flexion (the nominal angles are in the dataset config, which learning does not read).
 
 Methods, applied offline (the estimator does not change): kabsch (plain), prior_<K> (posterior after the
-reference hold and K extra holds; prior_0 is the prior with the reference hold only), holds_only_<K> (flat
-prior, the same holds; its residual noise comes from the population fit and barely matters next to the flat
-prior).
+reference hold and K extra holds; prior_0 is the prior with the reference hold only), holds_only_<K> (the
+same holds, piecewise linear between them in se(3) log coordinates, edge value outside: no population;
+core/correction/piecewise.py, user 2026-12-18).
 
 Flexion band (core/correction/band.py, MASTER_PLAN 4.7): each fitted method holds its edge value outside the
 flexion range it was fitted on (prior: the train rows; holds only: the holds used, the reference hold among
@@ -49,7 +49,8 @@ from calibrated_kabsch.core import knee_angles
 from calibrated_kabsch.core.correction.band import flags
 from calibrated_kabsch.core.correction.basis import FlexionBasis
 from calibrated_kabsch.core.correction.model import CorrectionModel
-from calibrated_kabsch.core.correction.posterior import fine_tune, flat_prior
+from calibrated_kabsch.core.correction.piecewise import PiecewiseLinearCorrection
+from calibrated_kabsch.core.correction.posterior import fine_tune
 from calibrated_kabsch.core.rigid_transforms import inv_T
 from calibrated_kabsch.core.segments import SEGMENTS
 from calibrated_kabsch.data import dataset
@@ -168,6 +169,12 @@ def tuned(model: CorrectionModel, holds: list[HoldObservation], label: str) -> C
     return fine_tune(model, flexion, y, label=label)
 
 
+def holds_only(holds: list[HoldObservation], label: str) -> PiecewiseLinearCorrection:
+    """Piecewise linear between these holds (user, 2026-12-18)."""
+    y = {seg: np.array([h.y[seg] for h in holds]).reshape(len(holds), 6) for seg in SEGMENTS}
+    return PiecewiseLinearCorrection.from_holds([h.flexion_deg for h in holds], y, label)
+
+
 def knee_errors(T_FT: np.ndarray, targets: Targets) -> dict[str, np.ndarray]:
     """Estimated minus true value of each DOF (deg, mm) per frame."""
     T_true = inv_T(targets.B_true['FEMUR']) @ targets.B_true['TIBIA']
@@ -175,7 +182,7 @@ def knee_errors(T_FT: np.ndarray, targets: Targets) -> dict[str, np.ndarray]:
     return {dof: np.asarray(est[dof]) - np.asarray(true[dof]) for dof in knee_angles.DOF}
 
 
-def corrected_knee(model: CorrectionModel, targets: Targets) -> np.ndarray:
+def corrected_knee(model: CorrectionModel | PiecewiseLinearCorrection, targets: Targets) -> np.ndarray:
     """(P, 4, 4) knee pose from the corrected bone poses K @ se3_exp(prediction at the first-pass flexion)."""
     B = model.correct(targets.K, targets.flexion_deg)
     return inv_T(B['FEMUR']) @ B['TIBIA']
@@ -187,7 +194,7 @@ def twist_frame(segment: str, y: np.ndarray, **columns) -> pd.DataFrame:
     return pd.concat([frame, pd.DataFrame(np.asarray(y).reshape(-1, 6), columns=list(COLUMNS))], axis=1)
 
 
-def curve_rows(models: dict[str, CorrectionModel]) -> pd.DataFrame:
+def curve_rows(models: dict[str, CorrectionModel | PiecewiseLinearCorrection]) -> pd.DataFrame:
     """curves.csv: the mean (and the between-body SD where it is a Gaussian) of each model on the grid."""
     parts = []
     for seg in SEGMENTS:
@@ -255,7 +262,7 @@ def preview_body(
     fitted = {  # K -> (prior + K, holds only), on the reference hold and K extra holds; curve_k fitted anyway
         k: (
             tuned(prior, order[: k + 1], f'{prior.label}; fine-tuned on the reference hold and {k} extra holds'),
-            tuned(flat_prior(prior), order[: k + 1], f'holds only: the reference hold and {k} extra holds'),
+            holds_only(order[: k + 1], f'holds only, piecewise linear: the reference hold and {k} extra holds'),
         )
         for k in sorted({*ks, curve_k})
     }

@@ -8,7 +8,7 @@ Split (user, 2026-12-18): 4-fold by body, stratified by mix (per mix a permutati
 mod 4), so every body is tested once. Per fold the priors are fitted once per row: row A on the fold's train
 bodies of every mix (the main, realistic row), row B on its train bodies of the test body's family (an upper
 bound). Every test body goes through preview.preview_body with its fold's priors; holds only comes from the
-row A call (it uses that prior's residual noise, which barely matters next to the flat prior). The test
+row A call (piecewise linear between its holds, no prior; preview.holds_only). The test
 families are the skin families of the mixes: MAIN_FAMILY gets the reading, the others are secondary.
 
 Methods: kabsch, prior_holds (the prior after the reference hold and K extra holds), holds_only; row 'A' or 'B'

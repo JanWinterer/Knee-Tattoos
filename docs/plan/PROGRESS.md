@@ -203,6 +203,12 @@ User decisions on the K = 1 sanity cell (2026-12-18), recorded here and in MASTE
 3. Diagnostic, not blocking: on `skel_pop32` with every artefact amplitude set to 0 (STA off, a small extra dataset), check whether `prior_0` (rows A and B) beats plain Kabsch. If yes, SKEL's own skinning gives a shared pattern at every consistency. Record the result and state it in the reading.
 Then the consistency 0 sanity row again. If it passes: step 6 for 0.5 and 0.9, the error-vs-K figure, the 5-line reading, then steps 7 and 8. If it fails: stop and report.
 
+Holds only, piecewise linear (done, 2026-12-18):
+- `core/correction/piecewise.py`: `PiecewiseLinearCorrection.from_holds(flexion, y, label)`: per segment and component `np.interp` over the holds' first-pass flexions (sorted; equal flexions averaged), so the edge value holds outside; a zero covariance; band = the holds' range. It predicts and corrects like `CorrectionModel`. `learning/preview.holds_only` builds it from the reference hold and K extra holds; `holds_only_<K>` no longer uses `flat_prior` (which stays in `posterior.py`, M8b).
+- Cross-check against the `multi_pose` interp mode (one-off `<scratchpad>/diag/interp_check.py skel_pop32_c00 skel_008`: `pipeline.run` with `multi_pose_oracle`, mode `interp`, the holds shard's `calib_poses` cut to the same holds, against holds only on the same holds; every motion shard of the body, 281 frames). Largest |difference|, flexion / varus (deg): K = 0 0.047 / 0.136, K = 1 0.058 / 0.170, K = 2 0.058 / 0.168, K = 3 0.058 / 0.168, K = 5 0.059 / 0.169. K = 0 (one pose, no interpolation) already shows most of it, so the gap comes from the two reference calibrations (interp: the median snapshot of each hold and the true bone frame at its first frame; holds only: the targets' calibration on the reference hold and the mean twist over the hold's frames), not from the interpolation (Slerp of B0 against linear in the twist).
+- Tests: `tests/core/correction/test_piecewise.py` (3: linear between holds, edge value outside, NaN stays NaN, zero covariance, band; one hold is a constant; equal flexions averaged; refusals; `correct` = K @ exp(curve)). The preview and consistency tests pass unchanged.
+- `make check-fast`: exit 0. ruff: all checks passed. calibrated_kabsch 1073 passed, 3 deselected (36.99 s); marker_tracking 154 (0.29 s); viz 112 passed, 1 deselected (13.60 s). `make regression`: 4 passed. Goldens: 5 passed.
+
 ### M8b Learning slice (2026-12-17)
 
 Plan:
