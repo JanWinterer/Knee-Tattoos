@@ -82,6 +82,15 @@ def test_stable_near_the_identity(angle):
     np.testing.assert_allclose(se3_log(T), xi, atol=1e-15)
 
 
+@pytest.mark.parametrize('angle', [1.0001 * SMALL_RAD, 1.3 * SMALL_RAD, 3 * SMALL_RAD, 1e-2])
+def test_log_round_trips_a_metre_just_above_the_series_switch(angle):
+    """The closed forms must not cancel there: (1 - cos) / th^2 and 1 - A / (2B) once cost ~3e-9 m at 1 m
+    (hypothesis found angle 1.3e-4 rad, axis (0, 1, 1), rho (0, 0, 1) m)."""
+    xi = np.r_[angle * np.array([0.0, 1.0, 1.0]) / np.sqrt(2.0), 0.0, 0.0, 1.0]
+    np.testing.assert_allclose(se3_log(se3_exp(xi)), xi, atol=1e-14)
+    np.testing.assert_allclose(se3_log(inv_T(se3_exp(xi))), -xi, atol=1e-14)
+
+
 @pytest.mark.parametrize('gap', [0.0, 1e-12, 1e-8, 1e-4])
 def test_stable_near_a_half_turn(gap):
     axis = np.array([0.0, 0.6, 0.8])

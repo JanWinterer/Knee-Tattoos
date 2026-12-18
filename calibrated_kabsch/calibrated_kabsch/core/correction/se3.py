@@ -34,7 +34,8 @@ def _coefficients(theta: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray
     th = np.where(small, 1.0, theta)  # no division by ~0 in the branch that is not used
     th2 = theta * theta
     a = np.where(small, 1.0 - th2 / 6.0 + th2 * th2 / 120.0, np.sin(th) / th)
-    b = np.where(small, 0.5 - th2 / 24.0 + th2 * th2 / 720.0, (1.0 - np.cos(th)) / (th * th))
+    # 2 sin^2(th / 2) is 1 - cos(th) without the cancellation, which would cost ~1e-8 of B just above SMALL_RAD
+    b = np.where(small, 0.5 - th2 / 24.0 + th2 * th2 / 720.0, 2.0 * np.sin(th / 2.0) ** 2 / (th * th))
     c = np.where(small, 1.0 / 6.0 - th2 / 120.0 + th2 * th2 / 5040.0, (th - np.sin(th)) / (th * th * th))
     return a, b, c
 
@@ -67,11 +68,13 @@ def se3_log(T: np.ndarray) -> np.ndarray:
     if ok.any():
         omega = Rotation.from_matrix(flat[ok, :3, :3]).as_rotvec()
         theta = np.linalg.norm(omega, axis=-1)
-        a, b, _ = _coefficients(theta)
         small = theta < SMALL_RAD
-        th2 = np.where(small, 1.0, theta * theta)
-        # inv(V) = I - W / 2 + D W^2, D = (1 - A / (2 B)) / th^2
-        d = np.where(small, 1.0 / 12.0 + theta**2 / 720.0 + theta**4 / 30240.0, (1.0 - a / (2.0 * b)) / th2)
+        th = np.where(small, 1.0, theta)  # no division by ~0 in the branch that is not used
+        th2 = th * th
+        # inv(V) = I - W / 2 + D W^2, D = (1 - A / (2 B)) / th^2 = (1 - (th / 2) cot(th / 2)) / th^2: the cot form
+        # avoids dividing two rounded coefficients whose ratio differs from 1 by only th^2 / 12
+        half = th / 2.0
+        d = np.where(small, 1.0 / 12.0 + theta**2 / 720.0 + theta**4 / 30240.0, (1.0 - half / np.tan(half)) / th2)
         W = hat(omega)
         V_inv = np.eye(3) - 0.5 * W + d[:, None, None] * (W @ W)
         out[ok, :3] = omega
