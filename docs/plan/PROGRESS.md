@@ -117,6 +117,13 @@ Step 5, extrapolation and `OUT_OF_FLEX_BAND` (done, 2026-12-18):
 
 Next: step 6, the results table (with the sanity row at consistency 0).
 
+Notes for step 6 (from reading the code; nothing decided by the user yet):
+- The family-stratified split is not in the manifest. The M7 `body:test` tags come from a plain random split over all bodies (`generate.body_split`). Step 6 needs its own split: per family, `round(0.25 n)` test bodies from a seeded permutation. That gives `linear_rigid` 2 test bodies of 8 on `skel_pop32_*` and 4 of 16 on `standin_pop64_*`; the indices, and so the bodies, are the same in all three consistency variants. `run_preview` takes its train bodies from the tags and refuses tagged train bodies, so it needs a `train` argument.
+- Training set: "stratified" means the prior trains on all other bodies of all four families (as in M8b). Each slide family has its own shared pattern, so that prior averages four patterns, which may hide the consistency effect for `linear_rigid`. Run the spec first; if the prior never wins, a same-family prior is the one-line follow-up, to be reported as an extra row and not as the spec.
+- K = 1, 2, 3, 5 with six holds, `hold_order`: 60, then 30 and 90, then 15, then 110 deg, and the reference hold (0) last. So K = 5 is every non-reference hold.
+- "Clear margin" is not defined yet. Proposal: prior + K median |error| at most 0.8 times holds only K, flexion and varus both, pooled over the test bodies and motions. State it with the table.
+- Report every error twice, with flagged frames included and excluded (`summary.csv` columns from step 5), plus the flagged-frame count per method.
+
 ### M8b Learning slice (2026-12-17)
 
 Plan:
