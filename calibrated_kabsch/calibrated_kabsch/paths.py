@@ -3,7 +3,8 @@
 Trials are saved in output/calibrated_kabsch/trials/<trial>/, run results in
 output/calibrated_kabsch/runs/<trial>/<run>/, the artefact family figure data (and figures) in
 output/calibrated_kabsch/artefacts/, datasets in output/calibrated_kabsch/datasets/<name>/, and the learning
-slice previews (M8b) in output/calibrated_kabsch/preview/<dataset>/<body>/. All are git-ignored.
+slice previews (M8b) in output/calibrated_kabsch/preview/<dataset>/<body>/, the population consistency results
+(M8c) in output/calibrated_kabsch/consistency/. All are git-ignored.
 """
 
 from pathlib import Path
@@ -19,6 +20,8 @@ DATASETS = OUTPUT / 'datasets'
 MAIN_DATASET = DATASETS / 'skel_pop32'  # default of every result and preview (M8c); stand-in: tests, CI
 PREVIEW = OUTPUT / 'preview'
 PREVIEW_JSON = 'preview.json'  # learning slice preview of one test body (learning/preview.py)
+CONSISTENCY = OUTPUT / 'consistency'
+CONSISTENCY_JSON = 'consistency.json'  # population consistency results (learning/consistency.py, M8c)
 
 
 def run_dir(trial_name: str, run_name: str) -> Path:

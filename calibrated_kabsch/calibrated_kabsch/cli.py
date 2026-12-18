@@ -4,6 +4,7 @@
     python -m calibrated_kabsch artefacts <family config or folder> [--out DIR] [--bodies 3] [--seed 0]
     python -m calibrated_kabsch generate --config configs/datasets/<name>.json [--out DIR] [--workers N] [--overwrite]
     python -m calibrated_kabsch preview [--dataset <dataset folder>] --body <test body> [--body ...] [--holds 1 3 5]
+    python -m calibrated_kabsch consistency [--dataset <dataset folder> ...] [--out DIR] [--holds 1 2 3 5]
     python -m calibrated_kabsch run --trial <name or folder> [--fitter kabsch] [--clean-points seen|all] [--name <run>]
 
 Robust per-segment fit (core/robust/, docs/ROBUST_FIT.md), every part off unless asked for:
@@ -41,6 +42,11 @@ fine-tuned on K holds of each test body and applied offline to its motions (the 
 writes the numbers to output/calibrated_kabsch/preview/<dataset>/<body>/; python -m knee_viz preview draws them.
 The default dataset is skel_pop32 (SKEL bodies, the main dataset); stand-in datasets are the CI and no-licence
 fallback.
+
+consistency is the M8c results table (learning/consistency.py): prior (all families, row A; same family, row B),
+prior + K holds and holds only on the linear_rigid test bodies of the consistency variants of skel_pop32 and
+standin_pop64 (default: all six), with the clear-margin verdicts. It writes output/calibrated_kabsch/consistency/;
+python -m knee_viz consistency draws error against K.
 """
 
 from __future__ import annotations
@@ -49,6 +55,7 @@ import argparse
 import dataclasses
 import hashlib
 import json
+import sys
 from pathlib import Path
 
 from calibrated_kabsch import paths, pipeline
@@ -61,6 +68,7 @@ from calibrated_kabsch.core.robust.presets import get_preset
 from calibrated_kabsch.core.segment_fit import FITTERS
 from calibrated_kabsch.data import trial as trial_io
 from calibrated_kabsch.data.trial import Trial
+from calibrated_kabsch.learning import consistency
 from calibrated_kabsch.learning.preview import HOLDS, run_preview
 from calibrated_kabsch.sim.artefacts.curves import write_curves
 from calibrated_kabsch.sim.dataset_config import load_dataset_config
@@ -288,6 +296,31 @@ def preview_bodies(dataset_folder: str, bodies: list[str], out: str | None, hold
     return written
 
 
+def consistency_results(folders: list[str] | None, out: str | None, holds: list[int], command: str) -> Path:
+    """The consistency command: write the M8c results table and print the sanity row and the first clear wins."""
+    folders = folders or [str(f) for f in consistency.DEFAULT_DATASETS]
+    try:
+        written = consistency.run_consistency(
+            folders,
+            out or paths.CONSISTENCY,
+            tuple(holds),
+            command=command,
+            git_commit=pipeline.git_commit(),
+            git_dirty=pipeline.git_dirty(),
+        )
+    except (ValueError, FileNotFoundError) as error:
+        raise SystemExit(f'consistency: {error}') from error
+    record = json.loads((written / paths.CONSISTENCY_JSON).read_text())
+    print(record['label'])
+    print(f'Sanity (consistency 0, no clear win): {"passed" if record["sanity"]["ok"] else "FAILED"}')
+    for generator, rows in record['first_clear'].items():
+        for row, hit in rows.items():
+            where = 'never' if hit is None else f'consistency {hit["consistency"]}, K = {hit["holds"]}'
+            print(f'First clear win, {generator}, row {row}: {where}')
+    print(f'Wrote {written}')
+    return written
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(
         prog='python -m calibrated_kabsch', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -346,7 +379,18 @@ def main(argv=None) -> None:
     pre.add_argument('--body', action='append', required=True, help='test body id (body:test); repeat for more')
     pre.add_argument('--out', help=f'output folder (default {paths.PREVIEW}/<dataset>)')
     pre.add_argument('--holds', type=int, nargs='+', default=list(HOLDS), help='K holds (default %(default)s)')
+    con = sub.add_parser('consistency', help='M8c results: prior against holds only (synthetic, TRACKING-ONLY)')
+    con.add_argument('--dataset', action='append', help='dataset folder; repeat (default: the six M8c variants)')
+    con.add_argument('--out', help=f'output folder (default {paths.CONSISTENCY})')
+    con.add_argument(
+        '--holds', type=int, nargs='+', default=list(consistency.HOLDS), help='K holds (default %(default)s)'
+    )
     a = ap.parse_args(argv)
+
+    if a.cmd == 'consistency':
+        command = 'python -m calibrated_kabsch ' + ' '.join(argv if argv is not None else sys.argv[1:])
+        consistency_results(a.dataset, a.out, a.holds, command)
+        return
 
     if a.cmd == 'preview':
         preview_bodies(a.dataset, a.body, a.out, a.holds)

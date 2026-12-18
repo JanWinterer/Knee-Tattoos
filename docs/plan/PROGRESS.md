@@ -124,6 +124,18 @@ Notes for step 6 (from reading the code; nothing decided by the user yet):
 - "Clear margin" is not defined yet. Proposal: prior + K median |error| at most 0.8 times holds only K, flexion and varus both, pooled over the test bodies and motions. State it with the table.
 - Report every error twice, with flagged frames included and excluded (`summary.csv` columns from step 5), plus the flagged-frame count per method.
 
+User decisions (2026-12-18, before step 6):
+1. Training set: both prior rows are always reported, decided now and not depending on the results. Row A "prior, all families" (the main, realistic row): trained on the train bodies of all four families. Row B "prior, same family" (an upper bound, labelled so): trained on the `linear_rigid` train bodies only. The same two rows for prior plus K holds.
+2. Clear margin: the prior (row A or B) beats holds only at a given consistency and K only when all three hold, for flexion and for varus: (a) median |error| at most 0.8 x holds only; (b) 95th percentile |error| not larger than holds only; (c) paired per-body comparison: the prior wins in at least 75 % of the test bodies, reported as "w of n bodies".
+3. The sanity row stays: at consistency 0 the prior adds nothing over holds only; if it does, stop and report.
+4. The 5-line reading states the first consistency and K where row A clearly wins, the same for row B, and whether SKEL and stand-in agree.
+
+Step 6 plan:
+1. `learning/consistency.py`: the family-stratified split (per mix, `round(0.25 n)` test bodies from a permutation with seed 0); priors A and B fitted once per dataset; each `linear_rigid` test body through `preview_body` with each prior (holds only from the row A call, whose residual noise it uses); flexion and varus error per frame with its flag.
+2. Tables: median and p95 |error| pooled over the test bodies and motions, flagged frames included and excluded, the flagged count; per-body medians; a verdict per dataset, consistency, row and K with conditions (a) to (c). The verdict uses all frames (flagged included): flagged frames are still output, and holds only with one hold flags almost every frame.
+3. `python -m calibrated_kabsch consistency` writes `output/calibrated_kabsch/consistency/` (CSV, Markdown, JSON); `python -m knee_viz consistency` draws error vs K, one line per consistency level.
+4. Sanity: at consistency 0, no row and no K may clearly win, on either dataset; otherwise stop and report.
+
 ### M8b Learning slice (2026-12-17)
 
 Plan:
