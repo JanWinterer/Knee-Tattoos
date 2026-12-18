@@ -87,6 +87,25 @@ Next: step 4, generate the consistency variants (0, 0.5, 0.9) of `skel_pop32` an
 
 User (2026-12-18, after step 3): the four choices of steps 2 and 3 are approved: one fixed shared pattern for every dataset, one amount per body for all families, the saturation angle and time constant per body, full regeneration instead of a holds-only tool. Step 6 gets a sanity row (consistency 0: the prior adds nothing over holds only, as in M8b; otherwise stop and report) and the reading names the first consistency and K at which the prior beats holds only by a clear margin, with numbers (MILESTONES step 6).
 
+Step 4, consistency variants (done, 2026-12-18):
+- Configs `configs/datasets/{skel_pop32,standin_pop64}_{c00,c05,c09}.json`: each its base dataset (same bodies, motions, mixes, seeds, split) with `hold_flexions_deg` [0, 15, 30, 60, 90, 110] and `population_consistency` 0, 0.5 or 0.9. Labels say "six calibration holds"; above 0 `config_from_dict` adds "ASSUMED population consistency c" to the dataset label once (so `dataset.json`, which the preview reads, says it too); c00 says "population consistency 0 (each body its own slide direction)" by hand. `make data-consistency` generates all six. Test: `test_dataset_config.py::test_consistency_variants` (6).
+- Generated with `make data-consistency` at `515c795` (17 min 37 s for the six, `time`). From each `generate.json`:
+
+  | dataset | shards (bodies) | shard bytes | on disk | wall time | workers | git_dirty |
+  |---|---|---|---|---|---|---|
+  | standin_pop64_c00 | 256 (64) | 22,872,288 | 22,876 KB | 33.2 s | 8 | false |
+  | skel_pop32_c00 | 128 (32) | 11,640,977 | 11,684 KB | 361.0 s | 2 | false |
+  | standin_pop64_c05 | 256 (64) | 22,864,969 | 22,864 KB | 71.3 s | 8 | true |
+  | skel_pop32_c05 | 128 (32) | 11,639,264 | 11,684 KB | 311.8 s | 2 | true |
+  | standin_pop64_c09 | 256 (64) | 22,862,789 | 22,868 KB | 42.3 s | 8 | true |
+  | skel_pop32_c09 | 128 (32) | 11,636,419 | 11,680 KB | 230.7 s | 2 | true |
+
+  The wall times are not clean: I ran the step 5 tests at the same time for all but the last one or two datasets. `skel_pop32_c09` (230.7 s) ran on an almost idle machine; M7 measured 128 s for `skel_pop32` with 4 holds (85 frames, now 135). `git_dirty` true: the step 5 files (`core/correction`, `learning`, viz) were uncommitted in the tree; generation uses none of them. The shards are about 12% larger than M7's (22.9 vs 20.4 MB, 11.6 vs 10.4 MB): the longer holds shard.
+- Check (one-off, in the session): every dataset has 6 holds per holds shard (135 frames). The record of a `linear_rigid` shard has no `population_consistency` key at c00, and 0.5 or 0.9 above. Mean pairwise cosine of the femur and tibia rotation coefficients across the `linear_rigid` bodies (exam shards): skel 0.02 (c00), 0.59 (c05), 0.91 (c09); stand-in 0.00 (c00), 0.89 (c09). So the bodies share the slide direction as designed.
+- `make check-fast` before generating (the commit above): exit 0; calibrated_kabsch 1042 passed, 3 deselected (53.25 s, the machine was busy); marker_tracking 154; viz 109 passed, 1 deselected.
+
+Next: step 5, extrapolation and `OUT_OF_FLEX_BAND`.
+
 ### M8b Learning slice (2026-12-17)
 
 Plan:
