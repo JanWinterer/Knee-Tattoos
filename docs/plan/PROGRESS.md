@@ -19,7 +19,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M7 Generate command | DONE | see `git log --grep '^M7'` | 2026-12-17 |
 | M8 SE(3) and targets | DONE | see `git log --grep '^M8:'` | 2026-12-17 |
 | M8b Learning slice | DONE | see `git log --grep '^M8b:'` | 2026-12-18 |
-| M8c Population consistency, SKEL default | IN PROGRESS (step 7 viewer, oracle floor, holds saved, --rank-k done; K = 4 added; next step 6 on all six datasets) | | |
+| M8c Population consistency, SKEL default | IN PROGRESS (step 7 viewer, oracle floor, holds saved, --rank-k, K = 4, step 6 on six datasets done; next the error-vs-K figure) | | |
 | M9 Features and basis | TODO | | |
 | M10 Correction model and population fit | TODO | | |
 | M11 Holds, fine-tuning, estimator integration | TODO | | |
@@ -385,6 +385,30 @@ Stopped here: the context passed half (it was already past half when the user's 
 User decision (2026-12-18, before the full step 6 run), recorded here and in MASTER_PLAN 5.5 before any new number:
 - Approved: oracle ridge 1.0; the oracle at K 0 in the tables and as one dashed line across all K in the figure; "reaches" = holds only's median at or below the row's.
 - K = 4 added to the K grid (K = 0, 1, 2, 3, 4, 5; extra holds in the fixed order 90, 30, 60, 110, 15 deg, so K = 4 adds 110 deg), so holds saved is one exact number at every K up to 5. Default of `consistency.HOLDS`; the tuned K (rows A and B, tau per K) follow the run's K, so K = 4 gets its own tau.
+- Code: `consistency.HOLDS = (0, 1, 2, 3, 4, 5)` (`8ecc830`). `make check-fast` exit 0 (calibrated_kabsch 1133 passed, 3 deselected, 216.24 s on this Mac: on battery, another app on one core, so not the suite's time; marker_tracking 154; viz 118 passed, 1 deselected).
+
+Step 6 on all six datasets (done, 2026-12-18). Synthetic, ASSUMED amplitudes, ASSUMED population consistency, TRACKING-ONLY; the oracle floor is CALIB_ORACLE, never a result.
+- Commands at `8ecc830` (clean), each with `OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1`, run side by side: the sanity pair `.venv/bin/python -m calibrated_kabsch consistency --dataset output/calibrated_kabsch/datasets/skel_pop32_c00 --dataset output/calibrated_kabsch/datasets/standin_pop64_c00 --out output/calibrated_kabsch/consistency_sanity` (28.6 min wall, log `outputs/logs/step6_sanity.log`) and the full run `.venv/bin/python -m calibrated_kabsch consistency` (defaults, six datasets, K = 0 to 5, into `output/calibrated_kabsch/consistency/`; 46.2 min wall, log `outputs/logs/step6_full.log`). The Mac was on battery with another app on one core: about 4x the 20 min expected.
+- Sanity row (linear_rigid, explicit consistency 0, no clear win): passed in both runs. The c00 numbers of the two runs agree (SKEL c00 holds only K = 1 flexion 0.28 / 1.67, oracle 0.33 / 1.25).
+- First clear win (linear_rigid, every K, flexion and varus): row A never (SKEL and stand-in); row B (same family, upper bound) SKEL consistency 0.5, K = 0; stand-in never; A-spline never.
+- Main table, linear_rigid, flexion median |error| (deg), all frames, from `table.md`:
+
+  | method | skel c00 | skel c05 | skel c09 | standin c00 | standin c05 | standin c09 |
+  |---|---|---|---|---|---|---|
+  | plain Kabsch | 1.10 | 1.14 | 0.90 | 0.87 | 0.76 | 0.87 |
+  | holds only, K = 0 | 1.09 | 1.11 | 0.89 | 0.87 | 0.76 | 0.87 |
+  | row A, K = 0 | 1.06 | 0.82 | 0.50 | 0.87 | 0.73 | 0.51 |
+  | A-spline, K = 0 | 0.89 | 0.66 | 0.45 | 0.78 | 0.66 | 0.38 |
+  | holds only, K = 1 | 0.28 | 0.28 | 0.27 | 0.27 | 0.25 | 0.23 |
+  | row A, K = 1 | 0.27 | 0.28 | 0.27 | 0.25 | 0.24 | 0.22 |
+  | holds only, K = 5 | 0.26 | 0.26 | 0.24 | 0.28 | 0.23 | 0.21 |
+  | row A, K = 5 | 0.25 | 0.25 | 0.23 | 0.27 | 0.23 | 0.21 |
+  | oracle floor (CALIB_ORACLE) | 0.33 | 0.29 | 0.27 | 0.29 | 0.23 | 0.20 |
+
+  Varus at K = 0, row A against holds only: 0.90 / 0.83, 1.03 / 1.20, 1.30 / 1.19 (SKEL c00, c05, c09), 1.27 / 1.26, 1.02 / 0.94, 0.87 / 0.71 (stand-in); from K = 1 on row A is within 0.02 deg of holds only in varus.
+- Oracle floor: below holds only in p95 everywhere (flexion, SKEL c00 1.25 against 1.59 for holds only at K = 5; varus 2.91 against 4.37), but not in the median: SKEL c00 0.33 against 0.26 (flexion), 0.53 against 0.33 (varus). It is a least-squares fit in se(3) log coordinates, so it is a floor for the squared pose error, not for the median |angle error|. Recorded, no change (the definition is the user's).
+- Holds saved (`holds_saved.csv`, linear_rigid, flexion): row A at K = 0 saves 1 hold at all six datasets, row B too: prior only lies between holds only at K = 0 and at K = 1, so 1 is a ceiling, not a whole hold. At K = 1: row A 1, 0, 1 (SKEL c00, c05, c09), "> 5", 2, 2 (stand-in); row B "> 5" at five datasets, 1 at SKEL c09. From K = 1 on holds only is flat (0.26 to 0.28 deg, SKEL c00), so these counts turn on 0.01 to 0.03 deg. All families: row A K = 0 needs 0 / 1 in 4 / 20 of 24 dataset-family pairs; row A K = 1 needs 1 / 2 / 3 / "> 5" in 7 / 5 / 5 / 7.
+- Grid edges (every fold and K): row A tau 9, noise scale 21 of 144; row B tau 109, noise 39 of 576; A-spline 0 and 1 of 24.
 
 ### M8b Learning slice (2026-12-17)
 
