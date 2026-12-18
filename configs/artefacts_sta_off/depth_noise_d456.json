@@ -1,0 +1,13 @@
+{
+  "family": "depth_noise_d456",
+  "kind": "markers",
+  "label": "STA off: every amplitude 0 (M8c diagnostic); other parameters ASSUMED, as configs/artefacts",
+  "params": {
+    "sigma_mm_at_reference": 0.0,
+    "reference_depth_m": 0.65
+  },
+  "notes": {
+    "sigma_mm_at_reference": "ASSUMED 0 for the STA-off diagnostic (M8c, user 2026-12-18): the only Kabsch error left is SKEL skinning",
+    "reference_depth_m": "ASSUMED: the anchor depth; the layout camera is 0.642 m from the knee"
+  }
+}

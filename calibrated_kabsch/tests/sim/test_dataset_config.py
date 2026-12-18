@@ -178,3 +178,28 @@ def test_consistency_variants(base, suffix, consistency):
         original.n_tattoos_per_segment,
         original.split,
     )
+
+
+STA_OFF_AMPLITUDES = {
+    'linear_rigid': ('rotation_deg_per_rad', 'translation_mm_per_rad'),
+    'nonlinear_flexion': ('rotation_deg_per_rad', 'translation_mm_per_rad'),
+    'hip_driven': ('rotation_deg_per_rad', 'translation_mm_per_rad'),
+    'hysteresis': ('rotation_deg', 'translation_mm'),
+    'nonuniform': ('amplitude_mm_per_rad',),
+    'press': ('depth_mm',),
+    'depth_noise_d456': ('sigma_mm_at_reference',),
+    'dropout': ('rate',),
+}
+
+
+def test_sta_off_variant_zeroes_every_amplitude_and_nothing_else():
+    """M8c STA-off diagnostic: skel_pop32_c00 with every artefact amplitude 0 (configs/artefacts_sta_off)."""
+    config = load_dataset_config(DATASETS / 'skel_pop32_sta_off.json')
+    original = load_dataset_config(DATASETS / 'skel_pop32_c00.json')
+    assert config.name == 'skel_pop32_sta_off' and 'STA off' in config.label and 'synthetic' in config.label
+    assert set(config.params) == set(STA_OFF_AMPLITUDES) == set(original.params)
+    for name, amplitudes in STA_OFF_AMPLITUDES.items():
+        for key, value in vars(config.params[name]).items():
+            assert value == (0.0 if key in amplitudes else getattr(original.params[name], key)), (name, key)
+    for key in ('generator', 'n_bodies', 'population_seed', 'side', 'motions', 'mixes', 'hold_flexions_deg', 'split'):
+        assert getattr(config, key) == getattr(original, key), key
