@@ -19,7 +19,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M7 Generate command | DONE | see `git log --grep '^M7'` | 2026-12-17 |
 | M8 SE(3) and targets | DONE | see `git log --grep '^M8:'` | 2026-12-17 |
 | M8b Learning slice | DONE | see `git log --grep '^M8b:'` | 2026-12-18 |
-| M8c Population consistency, SKEL default | IN PROGRESS (step 6: holds only piecewise linear, user 2026-12-18) | | |
+| M8c Population consistency, SKEL default | IN PROGRESS (step 6: sanity row passed; next the STA-off diagnostic, then c05 and c09) | | |
 | M9 Features and basis | TODO | | |
 | M10 Correction model and population fit | TODO | | |
 | M11 Holds, fine-tuning, estimator integration | TODO | | |
@@ -208,6 +208,22 @@ Holds only, piecewise linear (done, 2026-12-18):
 - Cross-check against the `multi_pose` interp mode (one-off `<scratchpad>/diag/interp_check.py skel_pop32_c00 skel_008`: `pipeline.run` with `multi_pose_oracle`, mode `interp`, the holds shard's `calib_poses` cut to the same holds, against holds only on the same holds; every motion shard of the body, 281 frames). Largest |difference|, flexion / varus (deg): K = 0 0.047 / 0.136, K = 1 0.058 / 0.170, K = 2 0.058 / 0.168, K = 3 0.058 / 0.168, K = 5 0.059 / 0.169. K = 0 (one pose, no interpolation) already shows most of it, so the gap comes from the two reference calibrations (interp: the median snapshot of each hold and the true bone frame at its first frame; holds only: the targets' calibration on the reference hold and the mean twist over the hold's frames), not from the interpolation (Slerp of B0 against linear in the twist).
 - Tests: `tests/core/correction/test_piecewise.py` (3: linear between holds, edge value outside, NaN stays NaN, zero covariance, band; one hold is a constant; equal flexions averaged; refusals; `correct` = K @ exp(curve)). The preview and consistency tests pass unchanged.
 - `make check-fast`: exit 0. ruff: all checks passed. calibrated_kabsch 1073 passed, 3 deselected (36.99 s); marker_tracking 154 (0.29 s); viz 112 passed, 1 deselected (13.60 s). `make regression`: 4 passed. Goldens: 5 passed.
+
+Sanity row with holds only piecewise linear (done, 2026-12-18): PASSED.
+- Command: `.venv/bin/python -m calibrated_kabsch consistency --dataset output/calibrated_kabsch/datasets/skel_pop32_c00 --dataset output/calibrated_kabsch/datasets/standin_pop64_c00 --out output/calibrated_kabsch/consistency_sanity` at `6327ca1` (clean), 36.7 s wall. It prints `Sanity (linear_rigid, consistency 0, no clear win): passed`; first clear win at consistency 0: never, for both rows and both datasets.
+- `linear_rigid`, median ratio prior + K / holds only with K, flexion / varus, all frames (wins, p95 and the flagged-excluded tables in `output/calibrated_kabsch/consistency_sanity/table.md`). Synthetic, ASSUMED amplitudes, TRACKING-ONLY:
+
+  | dataset, row | K = 0 | K = 1 | K = 2 | K = 3 | K = 5 |
+  |---|---|---|---|---|---|
+  | skel c00, A | 0.79 / 1.09 | 1.48 / 1.59 | 1.24 / 1.51 | 1.16 / 1.37 | 1.08 / 1.22 |
+  | skel c00, B | 0.96 / 1.22 | 1.54 / 1.76 | 1.29 / 1.44 | 1.22 / 1.43 | 1.12 / 1.44 |
+  | standin c00, A | 0.95 / 1.03 | 1.13 / 1.34 | 1.03 / 1.25 | 0.99 / 1.18 | 0.91 / 1.07 |
+  | standin c00, B | 1.06 / 1.17 | 1.21 / 1.46 | 0.94 / 1.11 | 0.90 / 1.05 | 0.92 / 1.04 |
+
+  K = 0 is unchanged from the run before (holds only with the reference hold alone was already a constant). From K = 1 on, piecewise-linear holds only is as good as the prior or better at consistency 0: the stand-in K = 1 cell went from 0.73 / 0.75 (clear win) to 1.13 / 1.34. On SKEL the prior is worse than holds only at every K >= 1 (varus wins 0 of 8 bodies).
+- Secondary (not deciding): `skel_pop32_c00` `hysteresis` row B, K = 0 is still a clear win.
+
+Stopped here: the context passed half. Next, in this order: (1) the STA-off diagnostic (decision 3: a `skel_pop32` variant with every artefact amplitude 0, then `prior_0` rows A and B against plain Kabsch); (2) step 6 on all six datasets (`python -m calibrated_kabsch consistency` with its defaults, K = 0, 1, 2, 3, 5); (3) `python -m knee_viz consistency`, the error-vs-K figure (not written yet); (4) the 5-line reading, with the diagnostic's result; then steps 7 and 8.
 
 ### M8b Learning slice (2026-12-17)
 
