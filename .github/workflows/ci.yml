@@ -23,6 +23,6 @@ jobs:
       - run: ruff format --check .
       # GitHub sets CI=true: the regression and robust off-baseline tests then compare float columns with
       # assert_allclose(rtol=1e-9, atol=1e-12) instead of byte for byte.
-      - run: pytest -q -m "not slow" calibrated_kabsch/tests
+      - run: pytest -q -m "not slow" --durations=40 calibrated_kabsch/tests
       - run: cd marker_tracking && pytest -q
-      - run: if [ -d viz/tests ]; then pytest -q -m "not slow" viz/tests; fi
+      - run: if [ -d viz/tests ]; then pytest -q -m "not slow" --durations=20 viz/tests; fi
