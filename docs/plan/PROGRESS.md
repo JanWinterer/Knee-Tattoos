@@ -19,7 +19,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M7 Generate command | DONE | see `git log --grep '^M7'` | 2026-12-17 |
 | M8 SE(3) and targets | DONE | see `git log --grep '^M8:'` | 2026-12-17 |
 | M8b Learning slice | DONE | see `git log --grep '^M8b:'` | 2026-12-18 |
-| M8c Population consistency, SKEL default | IN PROGRESS (step 6: sanity row passed; next the STA-off diagnostic, then c05 and c09) | | |
+| M8c Population consistency, SKEL default | IN PROGRESS (step 6: prior strength tau decided; next its code, the STA-off check, the sanity row again) | | |
 | M9 Features and basis | TODO | | |
 | M10 Correction model and population fit | TODO | | |
 | M11 Holds, fine-tuning, estimator integration | TODO | | |
@@ -224,6 +224,14 @@ Sanity row with holds only piecewise linear (done, 2026-12-18): PASSED.
 - Secondary (not deciding): `skel_pop32_c00` `hysteresis` row B, K = 0 is still a clear win.
 
 Stopped here: the context passed half. Next, in this order: (1) the STA-off diagnostic (decision 3: a `skel_pop32` variant with every artefact amplitude 0, then `prior_0` rows A and B against plain Kabsch); (2) step 6 on all six datasets (`python -m calibrated_kabsch consistency` with its defaults, K = 0, 1, 2, 3, 5); (3) `python -m knee_viz consistency`, the error-vs-K figure (not written yet); (4) the 5-line reading, with the diagnostic's result; then steps 7 and 8.
+
+User decision on the prior strength (2026-12-18), recorded here and in MASTER_PLAN 5.5 before any new number:
+- Reason (user): the prior is overconfident. At consistency 0 on SKEL, prior + K holds is up to 1.5 x worse than holds only (row A K = 1: 1.48 / 1.59 above), while a well-calibrated prior should fall back to about holds only when bodies share no pattern.
+- One prior-strength scale tau multiplies the population covariance (every segment), and the residual noise level is fitted alongside. tau is chosen per fold by inner cross-validation over the fold's training bodies only: leave-bodies-out inside the training fold; objective the median |flexion error| plus the median |varus error| of prior + K holds, averaged over K = 1, 2, 3. Test bodies never influence tau.
+- Rows: "A-untuned" (today's row A prior, tau = 1, kept for transparency), A and B use the tuned prior. The chosen tau per fold is reported.
+- How the noise level is fitted (my choice inside the decision, open to correction): the posterior mean depends on tau x covariance and the noise only through their ratio (`fine_tune`: S = Phi tau C Phi^T + s R), so the error objective cannot choose both. One noise scale s multiplies the pooled residual noise of `fit_population` (every segment). For each tau on the grid, s is the maximum of the marginal likelihood of the inner-validation bodies' holds (all their usable holds) under N(Phi m, tau Phi C Phi^T + s R); tau is then the grid value with the lowest objective, and its s goes with it. Grids, fixed before any result: tau 10^-2 to 10^3 in half decades (11 values, 1 included), s 10^-3 to 10^3 in quarter decades (25 values); a choice at a grid edge is logged and recorded.
+- Inner split: `fold_split` (4 folds, seed 0, stratified by mix) on the fold's training bodies of that row: row A all its train bodies, row B the test family's train bodies. Every training body is validated once; the medians pool all inner-validation bodies, their motions and every frame (flagged included, as the verdicts).
+- Also added for the STA-off check, decided now: prior + K against plain Kabsch, the same three conditions, pooled over every family (a section of `table.md` and `kabsch_verdicts.csv`).
 
 ### M8b Learning slice (2026-12-17)
 
