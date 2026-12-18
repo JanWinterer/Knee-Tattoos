@@ -19,7 +19,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M7 Generate command | DONE | see `git log --grep '^M7'` | 2026-12-17 |
 | M8 SE(3) and targets | DONE | see `git log --grep '^M8:'` | 2026-12-17 |
 | M8b Learning slice | DONE | see `git log --grep '^M8b:'` | 2026-12-18 |
-| M8c Population consistency, SKEL default | IN PROGRESS (step 6 rerun with the reference hold free and a 4-fold split, user 2026-12-18) | | |
+| M8c Population consistency, SKEL default | IN PROGRESS (step 6 rerun stopped at the sanity row again: stand-in row A K = 1; user decision needed) | | |
 | M9 Features and basis | TODO | | |
 | M10 Correction model and population fit | TODO | | |
 | M11 Holds, fine-tuning, estimator integration | TODO | | |
@@ -171,6 +171,31 @@ Step 6 rerun plan:
 1. `learning/preview.py`: `hold_order` puts the reference hold first (rank 0), then the extra holds in the fixed order 90, 30, 60, 110, 15 deg, each found by its true flexion (learning sees truth; the nominal angles live in the dataset config, which `learning` may not import from `sim`). Every fit uses the reference hold plus K extra holds; the no-hold prior method goes, `prior_0` is the prior plus the reference hold. knee_viz preview follows (K = extra holds).
 2. `learning/consistency.py`: 4-fold split per mix (seed 0, a permutation per mix, fold = position mod 4); per fold, row A on the train bodies of every mix, row B per test family on that family's train bodies; every body of every family tested once. Verdicts per test family; `linear_rigid` main, the other three secondary.
 3. Run the consistency 0 datasets first (sanity), then all six; then `python -m knee_viz consistency` for the figure, then the reading.
+
+Step 6 rerun, code (done, `02bb130`):
+- `learning/preview.py`: `EXTRA_HOLD_ORDER_DEG` = (90, 30, 60, 110, 15). `hold_order` returns the reference hold (rank 0), then the extra holds in that order, each matched by its true flexion within 2.5 deg (`HoldObservation.true_flexion_deg`); a hold at no named angle is left out with a warning; no reference hold, or two holds near one angle, is refused. `prior_K` and `holds_only_K` fit the reference hold plus K extra holds; `prior_0` replaces the no-hold `prior` method (curves.csv keeps `prior_mean`/`prior_sd`, the population prior itself). `holds.csv` and `preview.json` carry rank and true flexion; `preview.json` the order. Default K (preview CLI) 0, 1, 3, 5.
+- `learning/consistency.py`: `fold_split` (per mix a permutation with seed 0, fold = position mod 4; a mix needs 2 bodies). Per fold: row A on the train bodies of every mix, row B per test family on its train bodies; every body of every family is tested once. Tables, verdicts and sanity per family; the sanity row and the first clear wins are for `linear_rigid`, clear wins of the other families at consistency 0 are listed, not deciding. `table.md`: main table, then the secondary table (same format). Default K 0, 1, 2, 3, 5.
+- knee_viz preview: K is the extra holds; folders written before this step are refused with a message.
+- Tests: `test_preview.py` (hold order: six and four holds, input order, an unnamed hold, refusals; ranks and true flexions of the tiny run; bands: `holds_only_0` a point, `holds_only_1` reference to 90 deg, `prior_0` the training range joined with the reference), `test_consistency.py` (folds: every body once, a quarter of each mix per fold, seeded and order-free, fewer bodies than folds; consistency from the family params; sanity per family; tiny run: 3 folds, fits per fold, every body tested, 24 verdict rows of 3 bodies), viz `test_preview.py` (+1: old folders refused).
+- `make check-fast`: exit 0. ruff: all checks passed. calibrated_kabsch 1067 passed, 3 deselected (36.00 s); marker_tracking 154 (0.28 s); viz 112 passed, 1 deselected (13.21 s). `make regression`: 4 passed. Goldens: 5 passed.
+
+Step 6 rerun, STOPPED again at the sanity row (2026-12-18):
+- Command: `.venv/bin/python -m calibrated_kabsch consistency --dataset output/calibrated_kabsch/datasets/skel_pop32_c00 --dataset output/calibrated_kabsch/datasets/standin_pop64_c00 --out output/calibrated_kabsch/consistency_sanity` at `02bb130` (clean), 35.7 s wall. It prints `Sanity (linear_rigid, consistency 0, no clear win): FAILED`. The c05 and c09 variants were not run; no figure, no reading; steps 7 and 8 not started.
+- One cell fails: stand-in, row A, K = 1 (the reference and the 90 deg hold). Flexion: median ratio 0.73, p95 1.64 vs 2.19 deg, 13 of 16 bodies. Varus: ratio 0.75, p95 1.89 vs 2.88 deg, 13 of 16 bodies. Every other `linear_rigid` cell at consistency 0 is not clear, on both datasets:
+
+  | dataset, row | K = 0 | K = 1 | K = 2 | K = 3 | K = 5 |
+  |---|---|---|---|---|---|
+  | skel c00, A: flexion / varus ratio | 0.79 / 1.09 | 1.01 / 1.00 | 1.08 / 1.34 | 1.09 / 1.21 | 1.06 / 1.15 |
+  | skel c00, B | 0.96 / 1.22 | 1.05 / 1.11 | 1.12 / 1.27 | 1.15 / 1.27 | 1.11 / 1.37 |
+  | standin c00, A | 0.95 / 1.03 | **0.73 / 0.75** | 0.90 / 1.12 | 0.97 / 1.11 | 0.91 / 1.06 |
+  | standin c00, B | 1.06 / 1.17 | 0.79 / 0.82 | 0.82 / 0.99 | 0.88 / 0.99 | 0.92 / 1.03 |
+
+  Ratio = median |error| of prior + K over holds only with K, all frames; wins, p95 and the flagged-excluded tables are in `output/calibrated_kabsch/consistency_sanity/table.md`. Synthetic, ASSUMED amplitudes, TRACKING-ONLY.
+- Secondary (not deciding): `skel_pop32_c00` `hysteresis` row B, K = 0 is a clear win too.
+- Cause (my reading, checked once): with two holds the holds-only fit is not a line. Holds only has a flat prior over 7 B-spline coefficients; two holds pin two values and the rest of the curve stays near 0. One-off `<scratchpad>/diag/two_holds.py` (stand-in c00 body `standin_000`, its fold's row A prior, tibia rx at 0, 15, 30, 45, 60, 75, 90 deg): holds only 0.00, 0.03, 0.27, 0.89, 2.01, 3.47, 4.13 deg; the line through the two holds 0.00, 0.69, 1.38, 2.07, 2.76, 3.45, 4.14; prior A + 1 0.05, 0.47, 0.95, 1.53, 2.23, 2.98, 3.50. So the prior wins at K = 1 by knowing that the curve is smooth between holds, which every body shares at any consistency. With 3 or more holds holds only fills the gaps itself, and the win is gone (K = 2: ratio 0.90 / 1.12).
+- For the user to decide before step 6 continues:
+  1. Holds only as a fair non-learned baseline: piecewise-linear interpolation through its holds (edge value outside), or a flat prior with a smoothness penalty, instead of the flat prior on the B-spline coefficients. Either needs no population.
+  2. Or keep holds only as it is and change the sanity row (for example, ignore K = 1, where holds only has only two points).
 
 ### M8b Learning slice (2026-12-17)
 
