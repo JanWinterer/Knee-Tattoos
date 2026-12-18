@@ -19,7 +19,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M7 Generate command | DONE | see `git log --grep '^M7'` | 2026-12-17 |
 | M8 SE(3) and targets | DONE | see `git log --grep '^M8:'` | 2026-12-17 |
 | M8b Learning slice | DONE | see `git log --grep '^M8b:'` | 2026-12-18 |
-| M8c Population consistency, SKEL default | IN PROGRESS (step 6: residual model code done; next the STA-off check with the new rows) | | |
+| M8c Population consistency, SKEL default | IN PROGRESS (step 6: residual model, STA-off check done; next the consistency 0 sanity row) | | |
 | M9 Features and basis | TODO | | |
 | M10 Correction model and population fit | TODO | | |
 | M11 Holds, fine-tuning, estimator integration | TODO | | |
@@ -280,6 +280,22 @@ Residual on straight lines, code (done, 2026-12-18):
 - `learning/consistency.py`: rows A and B (residual), A-spline (spline, tuned), A-untuned (spline, tau = 1, CSV only). The test-time residual prior is fitted for K = 0 .. 5 (the preview's curve K 3 included), the inner one for K = 0 .. 3. `explicit_consistency` reads the key from `configs/datasets/<name>.json` (`paths.DATASET_CONFIGS`); a config value that disagrees with the dataset's record is refused. The sanity row and the first clear wins use rows A, B, A-spline on the datasets with an explicit 0; `table.md` and `consistency.json` count the fold choices at a grid edge per row; the CLI prints the sanity line only with such a dataset, and the tau of A, A-spline and B.
 - Tests: `tests/core/correction/test_residual.py` (5: tau = 0 is exactly holds only for K = 0, 1, 2, prediction and correction bit for bit and the band, and tau 1e-6 and 1e-12 converge to it; the scaling; the posterior is the line plus the residual conditioned on zeros at the holds, which are 0 by construction; K = 0 with a zero reference hold equals the spline posterior with the same prior; the likelihood per K and its caps). `tests/learning/test_residual_fit.py` (2: residual rows against the line through the first K + 1 holds, edge value held, K capped; one prior per K whose mean is the mean residual, within 1.5e-3 rad, and the K = 3 residual inside the holds below 0.2 x the K = 0 one). `test_consistency.py` updated and +3 (explicit consistency from a config file; the committed configs give the sanity row to `skel_pop32_c00` and `standin_pop64_c00` only; the CLI prints the sanity line only with an explicit 0).
 - `make check-fast`: exit 0. ruff: all checks passed. calibrated_kabsch 1101 passed, 3 deselected (47.53 s); marker_tracking 154 (0.27 s); viz 112 passed, 1 deselected (13.41 s). `make regression`: 4 passed. Goldens: 5 passed. `tests/learning/test_consistency.py` alone takes 13.9 s now (the tiny run is tuned three times per fold); step 8 looks at it.
+
+STA-off check with the new rows (done, 2026-12-18):
+- Command: `OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 .venv/bin/python -m calibrated_kabsch consistency --dataset output/calibrated_kabsch/datasets/skel_pop32_sta_off --out output/calibrated_kabsch/consistency_sta_off` at `bb93f57` (clean), 1 min 32 s wall. No sanity line (the STA-off config has no consistency key). Numbers from `kabsch_verdicts.csv`, `verdicts.csv`, `tau.csv` of that folder. Synthetic, TRACKING-ONLY.
+- `prior_0` (reference hold only) against plain Kabsch, every family pooled (32 bodies). Median |error| (deg), ratio, p95 prior / Kabsch, wins; Kabsch flexion 0.80, varus 0.62:
+
+  | row | flexion median | ratio | p95 | wins | varus median | ratio | p95 | wins | clear |
+  |---|---|---|---|---|---|---|---|---|---|
+  | A (residual) | 0.78 | 0.97 | 4.18 / 4.27 | 31 of 32 | 0.60 | 0.97 | 7.88 / 7.83 | 30 of 32 | no |
+  | B (residual) | 0.76 | 0.95 | 4.14 / 4.27 | 31 of 32 | 0.60 | 0.97 | 7.71 / 7.83 | 24 of 32 | no |
+  | A-spline | 0.43 | 0.53 | 2.58 / 4.27 | 26 of 32 | 0.97 | 1.56 | 7.53 / 7.83 | 10 of 32 | no |
+  | A-untuned (CSV only) | 0.38 | 0.47 | 1.91 / 4.27 | 29 of 32 | 0.63 | 1.01 | 8.56 / 7.83 | 18 of 32 | no |
+
+  With one extra hold every row beats Kabsch clearly (K = 1, ratio flexion / varus: A 0.10 / 0.21, B 0.10 / 0.20, A-spline 0.12 / 0.22, A-untuned 0.23 / 0.37; 31 or 32 of 32 bodies).
+- Against holds only (`linear_rigid`, 8 bodies), median ratio flexion / varus: row A 0.95 / 1.00 (K = 0), 0.98 / 0.99, 0.97 / 1.02, 0.99 / 0.98, 0.97 / 0.98 (K = 1, 2, 3, 5); row B 0.91 / 0.97, 0.98 / 0.99, 0.95 / 1.01, 0.97 / 1.01, 0.98 / 1.02; no clear win, none clearly worse. A-spline as in the run before: 0.33 / 0.59 (K = 0, clear), then 0.95 / 0.85, 1.43 / 2.15, 1.38 / 2.65, 1.80 / 1.69.
+- tau: row A 0.001 in folds 0 to 2 and 0.00316 in fold 3 (noise scale 10), so 3 of 4 at the lower grid edge; row B 0.001 to 0.01 (noise scale 17.8), 11 of 16 fold choices (4 folds x 4 families) at the lower edge; A-spline 3.16 in every fold (noise scale 0.0316, none at an edge, as before).
+- Reading: without STA the residual rows fall back to holds only, as designed (the A-spline loss from K = 2 on is gone). The price is at K = 0: one tau, tuned on K = 1, 2, 3 where nearly exact holds leave nothing for a residual, is also used at K = 0, so `prior_0` of rows A and B is about holds only with the reference hold, about plain Kabsch (flexion ratio 0.97, 0.95). The SKEL skinning flexion pattern is still there and learnable without holds: the spline rows get about half the Kabsch flexion error from the reference hold alone (A-untuned 0.47, A-spline 0.53), as in the first STA-off run, at every consistency since no STA family makes it. In varus no row beats Kabsch at K = 0.
 
 ### M8b Learning slice (2026-12-17)
 
