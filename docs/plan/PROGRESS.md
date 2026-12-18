@@ -66,6 +66,17 @@ Step 1, SKEL as main dataset (done, 2026-12-18):
 
 Stopped after step 1: the context passed half (the M8b work ran in the same context). Next: step 2, population consistency.
 
+Step 2, population consistency (done, 2026-12-18):
+- `sim/artefacts/base.py`: with `population_consistency` c > 0, a slide family gives a body `sqrt(1 - c) * own + sqrt(c) * a * shared`. `own` is today's draw from the body's tissue stream. `shared` is the same family's draw from a fixed population stream (`pattern_rng`), the same in every dataset, so `skel_pop32` and `standin_pop64` variants share one pattern. `a` (`body_amount`) is one per body, log-normal from the tissue stream, E[a^2] = 1, ASSUMED spread 0.3 (about 0.5 to 1.7). The population mean is `sqrt(c) E[a] shared` (0 at c = 0). Over bodies, a coefficient's mean square is `(1 - c) sd^2 + c shared^2`, which equals the configured sd^2 on average over pattern draws. At c = 0 nothing more is drawn.
+- Families with it: `linear_rigid`, `hip_driven` (all draws blend), `nonlinear_flexion`, `hysteresis` (the saturation angle and time constant stay the body's own: they are not slide directions), `nonuniform` (the shared pattern is a whole random field; `blend` joins both feature sets, so the field is `w_own f_own + w_shared f_shared` exactly). `press` draws nothing and has none.
+- Records: `registry.params_record` leaves `population_consistency` out at 0, so shard records and dataset hashes stay as before M8c. Above 0 it is in the record and the hash, and the family label and the shard label get `; ASSUMED population consistency <c>`. The five family configs list it at 0.0 with an ASSUMED note.
+- Dataset configs: the optional key `population_consistency` sets it in every family of the mixes that has one (step 4 uses this for the variants). It is refused if no family has one, or if it is outside [0, 1].
+- Bytes check at c = 0 (one-off, scratch folder): before editing, at `f50b21a`, I generated `configs/datasets/smoke.json` and a 6-body scratch config with every slide family (each mixed with `nonuniform`, plus `press`, `dropout` and `depth_noise_d456`) through `sim.generate.generate(..., git_commit=None)`. After the change I generated both again. `diff -r` (without `generate.json`) found no difference. Config hashes unchanged: smoke `ff7b3e7a…`, scratch `6e4e70e7…`. The sha256 of every family's default coefficients for body seeds 0 to 9 is pinned in the tests.
+- Tests: `tests/sim/artefacts/test_artefact_consistency.py` (40): c = 0 gives today's coefficient hashes and leaves the record without the key; above 0 the key is recorded and labelled; out-of-range values refused; at c = 1 every body's slide directions are `a * shared` (`nonuniform`: its field); the saturation angle and time constant are unchanged; the `nonuniform` blend is the blended field; `body_amount` has E[a^2] = 1; mean and mean square over 2000 bodies at c = 0, 0.5, 0.9, 1; the record carries it into `apply_skin`. `test_dataset_config.py` +4: the key sets every slide family, labels it and changes the hash; explicit 0 equals the config without the key; refusals.
+- `make check-fast`: exit 0. ruff: all checks passed, 255 files formatted. calibrated_kabsch 1031 passed, 3 deselected (33.12 s). marker_tracking 154 (0.29 s). viz 109 passed, 1 deselected (12.91 s). `make regression`: 4 passed. Goldens: 5 passed.
+
+Next: step 3, holds config.
+
 ### M8b Learning slice (2026-12-17)
 
 Plan:

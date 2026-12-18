@@ -6,12 +6,14 @@
     "rotation_deg_per_rad": 3.0,
     "translation_mm_per_rad": 10.0,
     "tibia_share": 0.25,
-    "tissue_link": false
+    "tissue_link": false,
+    "population_consistency": 0.0
   },
   "notes": {
     "rotation_deg_per_rad": "ASSUMED: thigh skin rotation per rad of hip angle change",
     "translation_mm_per_rad": "ASSUMED: thigh skin translation per rad of hip angle change",
     "tibia_share": "ASSUMED: the shank slides much less with the hip than the thigh",
-    "tissue_link": "ASSUMED switch, default off: scale the amplitude by the body tissue thickness over the average SKEL male (ablation only; outputs then say ASSUMED tissue link)"
+    "tissue_link": "ASSUMED switch, default off: scale the amplitude by the body tissue thickness over the average SKEL male (ablation only; outputs then say ASSUMED tissue link)",
+    "population_consistency": "ASSUMED share of one shared population slide pattern (sim/artefacts/base.py): 0 = each body its own random direction (the M6 default), 1 = the shared pattern scaled by a per-body amount, in between a blend; outputs above 0 say ASSUMED population consistency"
   }
 }

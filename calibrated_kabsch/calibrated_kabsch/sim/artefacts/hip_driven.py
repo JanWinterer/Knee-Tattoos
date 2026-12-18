@@ -14,6 +14,7 @@ import numpy as np
 from calibrated_kabsch.sim.artefacts.base import (
     SkinFamily,
     SkinMotion,
+    blend_tree,
     check_range,
     skin_weights,
     slides_from_vectors,
@@ -24,17 +25,20 @@ from calibrated_kabsch.sim.sta_field import SEGMENTS, joint_drivers_rad, slide_d
 @dataclass(frozen=True)
 class Params:
     """rotation_deg_per_rad, translation_mm_per_rad: standard deviation of each thigh coefficient per rad
-    of hip angle change. tibia_share: the shank's coefficients relative to the thigh's. tissue_link: see base."""
+    of hip angle change. tibia_share: the shank's coefficients relative to the thigh's. tissue_link: see base.
+    population_consistency: share of the population pattern (base.py), 0 to 1."""
 
     rotation_deg_per_rad: float = 3.0
     translation_mm_per_rad: float = 10.0
     tibia_share: float = 0.25
     tissue_link: bool = False
+    population_consistency: float = 0.0
 
     def __post_init__(self):
         check_range('rotation_deg_per_rad', self.rotation_deg_per_rad, 0.0)
         check_range('translation_mm_per_rad', self.translation_mm_per_rad, 0.0)
         check_range('tibia_share', self.tibia_share, 0.0, 1.0)
+        check_range('population_consistency', self.population_consistency, 0.0, 1.0)
 
 
 def coefficients(params: Params, rng: np.random.Generator) -> dict:
@@ -58,4 +62,9 @@ def displacement(motion: SkinMotion, params: Params, coefficients: dict, scale: 
     return slide_displacement(motion.npz, slides, skin_weights(motion), motion.side)
 
 
-FAMILY = SkinFamily('hip_driven', Params, coefficients, displacement, drivers=('hip',))
+def blend(own: dict, shared: dict, w_own: float, w_shared: float) -> dict:
+    """w_own * own + w_shared * shared (population consistency, base.py)."""
+    return blend_tree(own, shared, w_own, w_shared)
+
+
+FAMILY = SkinFamily('hip_driven', Params, coefficients, displacement, drivers=('hip',), blend=blend)

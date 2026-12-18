@@ -21,17 +21,20 @@ from calibrated_kabsch.sim.sta_field import SEGMENTS, anatomical_bone_frames, jo
 @dataclass(frozen=True)
 class Params:
     """amplitude_mm_per_rad: RMS per axis of the field per rad of flexion change. length_scale_mm: how far
-    apart two skin points must be to move differently. n_features: cosine waves per segment. tissue_link: see base."""
+    apart two skin points must be to move differently. n_features: cosine waves per segment. tissue_link: see base.
+    population_consistency: share of the population pattern (base.py), 0 to 1."""
 
     amplitude_mm_per_rad: float = 2.0
     length_scale_mm: float = 50.0
     n_features: int = 32
     tissue_link: bool = False
+    population_consistency: float = 0.0
 
     def __post_init__(self):
         check_range('amplitude_mm_per_rad', self.amplitude_mm_per_rad, 0.0)
         check_range('length_scale_mm', self.length_scale_mm, 1.0)
         check_range('n_features', self.n_features, 1)
+        check_range('population_consistency', self.population_consistency, 0.0, 1.0)
 
 
 def coefficients(params: Params, rng: np.random.Generator) -> dict:
@@ -68,4 +71,18 @@ def displacement(motion: SkinMotion, params: Params, coefficients: dict, scale: 
     return out
 
 
-FAMILY = SkinFamily('nonuniform', Params, coefficients, displacement, drivers=('flexion',))
+def blend(own: dict, shared: dict, w_own: float, w_shared: float) -> dict:
+    """The field w_own * f_own + w_shared * f_shared (population consistency, base.py), as one field of
+    both feature sets: field() divides by sqrt(n), so the weights take a factor sqrt(2)."""
+    return {
+        segment: {
+            'frequencies': np.vstack([shared[segment]['frequencies'], own[segment]['frequencies']]),
+            'phases': np.concatenate([shared[segment]['phases'], own[segment]['phases']]),
+            'weights': np.sqrt(2.0)
+            * np.vstack([w_shared * shared[segment]['weights'], w_own * own[segment]['weights']]),
+        }
+        for segment in own
+    }
+
+
+FAMILY = SkinFamily('nonuniform', Params, coefficients, displacement, drivers=('flexion',), blend=blend)

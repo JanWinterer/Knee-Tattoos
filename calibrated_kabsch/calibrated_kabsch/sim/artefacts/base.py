@@ -9,6 +9,15 @@ Kinds (MASTER_PLAN 6):
 
 Each family gets its own child stream of the seed, so one family's draws never depend on which other
 families are on. Every amplitude is ASSUMED: a test setting, not a measured tissue or camera value.
+
+Population consistency (M8c, MASTER_PLAN 6): a slide family with population_consistency c > 0 gives a body
+sqrt(1 - c) * own + sqrt(c) * a * shared. own: its coefficients from the body's tissue stream, as before.
+shared: the same family's draw from a fixed population stream (pattern_rng), the same for every body of
+every dataset. a: the body's amount (body_amount), one positive number per body from its tissue stream,
+E[a^2] = 1, so a coefficient's mean square over bodies is (1 - c) sd^2 + c shared^2: the configured sd^2 on
+average over pattern draws. The population mean is sqrt(c) E[a] shared, about 0 at c = 0. c = 0 draws nothing
+more: the coefficients of before M8c, bit for bit. Draws that are not slide directions (saturation angle,
+time constant) stay the body's own (each family's blend). ASSUMED: the shared pattern and the amount spread.
 """
 
 from __future__ import annotations
@@ -29,6 +38,11 @@ from calibrated_kabsch.sim.tattoo_layout import LAYOUT_FPS
 
 KINDS = ('skin', 'markers', 'holds')
 TISSUE_LINK_LABEL = 'ASSUMED tissue link'
+CONSISTENCY_LABEL = 'ASSUMED population consistency'
+CONSISTENCY = 'population_consistency'  # the Params field of the slide families
+AMOUNT_LOG_SD = 0.3  # ASSUMED: log-normal spread of the body amount a (about 0.5 to 1.7 at +-2 SD)
+PATTERN_ROOT = zlib.crc32(b'population pattern')  # root seed of the shared pattern streams
+AMOUNT_KEY = zlib.crc32(b'population amount')  # child of the body's tissue stream that draws its amount
 # Tissue link reference, metres: the average SKEL male (betas 0), from the M5 anthropometrics table in
 # docs/plan/PROGRESS.md (sim/anthropometrics.measure_export). A body this thick keeps the configured amplitude.
 TISSUE_REFERENCE_M = {'FEMUR': 0.054, 'TIBIA': 0.025}
@@ -65,7 +79,9 @@ class SkinFamily:
     """A skin family. coefficients(params, rng) draws the body's tissue coefficients; displacement(motion,
     params, coefficients, scale) gives (P, V, 3) metres, scale being segment -> tissue-link factor.
     drivers: what the slide follows ('flexion', 'flexion_speed', 'hip', 'hand_press'). The figures plot every
-    skin family against flexion, plus against the hip angle ('hip') or time ('flexion_speed', 'hand_press')."""
+    skin family against flexion, plus against the hip angle ('hip') or time ('flexion_speed', 'hand_press').
+    blend(own, shared, w_own, w_shared): the coefficients w_own * own + w_shared * shared (module docstring);
+    None for a family without population_consistency."""
 
     name: str
     params: type
@@ -73,6 +89,7 @@ class SkinFamily:
     displacement: Callable
     drivers: tuple[str, ...]
     kind: str = 'skin'
+    blend: Callable | None = None
 
 
 @dataclass(frozen=True)
@@ -128,6 +145,45 @@ def tissue_linked(params) -> bool:
 def with_tissue_link(label: str, linked: bool) -> str:
     """label, plus TISSUE_LINK_LABEL when a tissue link is on."""
     return f'{label}; {TISSUE_LINK_LABEL}' if linked else label
+
+
+def consistency_of(params) -> float:
+    """A family's population_consistency; 0 for a family without one."""
+    return float(getattr(params, CONSISTENCY, 0.0))
+
+
+def with_consistency(label: str, values) -> str:
+    """label, plus 'ASSUMED population consistency <c>' for the nonzero values (one or more floats)."""
+    nonzero = sorted({float(c) for c in np.atleast_1d(values) if c > 0.0})
+    return f'{label}; {CONSISTENCY_LABEL} {", ".join(f"{c:g}" for c in nonzero)}' if nonzero else label
+
+
+def pattern_rng(name: str) -> np.random.Generator:
+    """The fixed population stream of a family: the shared pattern every body blends in (module docstring)."""
+    return np.random.default_rng(np.random.SeedSequence(PATTERN_ROOT, spawn_key=(zlib.crc32(name.encode()),)))
+
+
+def body_amount(body_seed: int) -> float:
+    """A body's amount a of the shared pattern: exp(s z - s^2), z standard normal from its tissue stream,
+    s = AMOUNT_LOG_SD, so E[a^2] = 1. One number per body, the same for every family."""
+    z = body_rng(body_seed, 'tissue', AMOUNT_KEY).standard_normal()
+    return float(np.exp(AMOUNT_LOG_SD * z - AMOUNT_LOG_SD**2))
+
+
+def consistency_weights(consistency: float, amount: float) -> tuple[float, float]:
+    """(w_own, w_shared) = (sqrt(1 - c), sqrt(c) * a)."""
+    check_range(CONSISTENCY, consistency, 0.0, 1.0)
+    return float(np.sqrt(1.0 - consistency)), float(np.sqrt(consistency) * amount)
+
+
+def blend_tree(own, shared, w_own: float, w_shared: float, keep: tuple[str, ...] = ()):
+    """w_own * own + w_shared * shared over matching dicts and tuples of arrays; dict keys in keep take own's
+    value (draws that are not slide directions)."""
+    if isinstance(own, dict):
+        return {k: own[k] if k in keep else blend_tree(own[k], shared[k], w_own, w_shared, keep) for k in own}
+    if isinstance(own, tuple):
+        return tuple(blend_tree(o, s, w_own, w_shared, keep) for o, s in zip(own, shared, strict=True))
+    return w_own * np.asarray(own) + w_shared * np.asarray(shared)
 
 
 def tissue_scale(tissue_link: bool, anthropometrics: dict[str, float] | None) -> dict[str, float]:

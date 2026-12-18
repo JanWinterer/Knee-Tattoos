@@ -17,6 +17,9 @@ Keys (all but name, label, generator, n_bodies, motions and mixes have defaults)
                             tissue (tissue seed rule, MASTER_PLAN 5.5). Holds families are refused: they act on
                             measured hold bone frames, which M11 makes.
     artefact_configs        folder of the family configs, relative to the repo; default configs/artefacts
+    population_consistency  optional, 0 to 1, ASSUMED: sets population_consistency of every family of the mixes
+                            that has one (sim/artefacts/base.py), over the family configs; the shard labels
+                            then say it when above 0. Absent: the family configs' values
     recording_seed          root of the shard seeds, which draw only recording noise; default 0
     n_tattoos_per_segment   default 8
     split                   {"test_fraction": 0.25, "seed": 0}: the default body split, tagged in the manifest
@@ -28,13 +31,19 @@ dataset.json, and its hash into every shard, so the hash changes with any settin
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
 
 from calibrated_kabsch.data.dataset import BODY_GENERATORS, HOLDS_MOTION, json_hash
 from calibrated_kabsch.paths import REPO
-from calibrated_kabsch.sim.artefacts.base import tissue_linked, with_tissue_link
-from calibrated_kabsch.sim.artefacts.registry import get_family, load_family_config
+from calibrated_kabsch.sim.artefacts.base import (
+    CONSISTENCY,
+    consistency_of,
+    tissue_linked,
+    with_consistency,
+    with_tissue_link,
+)
+from calibrated_kabsch.sim.artefacts.registry import get_family, load_family_config, params_record
 from calibrated_kabsch.sim.motion_presets import PRESETS
 
 DEFAULT_ARTEFACT_CONFIGS = 'configs/artefacts'
@@ -129,13 +138,15 @@ class DatasetConfig:
         return self.mixes[body_index % len(self.mixes)]
 
     def shard_label(self, mix: tuple[str, ...]) -> str:
-        """The label, plus TISSUE_LINK_LABEL when a family of the mix has its tissue link on."""
-        return with_tissue_link(self.label, any(tissue_linked(self.params[name]) for name in mix))
+        """The label, plus TISSUE_LINK_LABEL when a family of the mix has its tissue link on, plus the population
+        consistency of its families when above 0."""
+        linked = with_tissue_link(self.label, any(tissue_linked(self.params[name]) for name in mix))
+        return with_consistency(linked, [consistency_of(self.params[name]) for name in mix])
 
     def to_dict(self) -> dict:
         """Every setting as plain JSON values, the family parameters included (dataset.json 'config')."""
         values = asdict(self)
-        values['params'] = {name: asdict(self.params[name]) for name in sorted(self.params)}
+        values['params'] = {name: params_record(self.params[name]) for name in sorted(self.params)}
         values['motions'] = list(self.motions)
         values['mixes'] = [list(mix) for mix in self.mixes]
         values['holds_motion'] = HOLDS_MOTION
@@ -146,7 +157,7 @@ class DatasetConfig:
         return json_hash(self.to_dict())
 
 
-KEYS = {f.name for f in fields(DatasetConfig)} - {'params'} | {'artefact_configs'}  # the keys of a config file
+KEYS = {f.name for f in fields(DatasetConfig)} - {'params'} | {'artefact_configs', CONSISTENCY}  # of a config file
 
 
 def family_params(names: set[str], folder: str | Path) -> dict:
@@ -164,6 +175,14 @@ def family_params(names: set[str], folder: str | Path) -> dict:
     return params
 
 
+def with_population_consistency(params: dict, consistency: float) -> dict:
+    """params with population_consistency set in every family that has one; refused if none has."""
+    has = {name for name, p in params.items() if CONSISTENCY in {f.name for f in fields(p)}}
+    if not has:
+        raise ValueError(f'{CONSISTENCY} is set, but no family of the mixes has one')
+    return {name: replace(p, **{CONSISTENCY: consistency}) if name in has else p for name, p in params.items()}
+
+
 def config_from_dict(values: dict) -> DatasetConfig:
     """The resolved DatasetConfig of a config file's values (module docstring)."""
     unknown = sorted(set(values) - KEYS)
@@ -175,6 +194,8 @@ def config_from_dict(values: dict) -> DatasetConfig:
         raise ValueError('dataset config: motions must be a list of names, mixes a list of lists of names')
     folder = REPO / values.pop('artefact_configs', DEFAULT_ARTEFACT_CONFIGS)
     params = family_params({name for mix in mixes for name in mix}, folder)
+    if CONSISTENCY in values:
+        params = with_population_consistency(params, float(values.pop(CONSISTENCY)))
     return DatasetConfig(
         motions=tuple(motions),
         mixes=tuple(tuple(mix) for mix in mixes),

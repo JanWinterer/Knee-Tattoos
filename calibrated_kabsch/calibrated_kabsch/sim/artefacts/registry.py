@@ -5,6 +5,7 @@ the note of every parameter say ASSUMED, so no amplitude can pass as measured.
 
 Seeds (tissue seed rule, MASTER_PLAN 5.5): make_artefact gives a skin family the body seed and a marker or
 holds family the shard seed, so every shard of a body gets the same skin coefficients and its own noise.
+A slide family with population_consistency > 0 blends in the shared population pattern (base.py).
 """
 
 from __future__ import annotations
@@ -29,16 +30,22 @@ from calibrated_kabsch.sim.artefacts import (
     press,
 )
 from calibrated_kabsch.sim.artefacts.base import (
+    CONSISTENCY,
     HoldFamily,
     MarkerContext,
     MarkerFamily,
     Markers,
     SkinFamily,
     SkinMotion,
+    body_amount,
+    consistency_of,
+    consistency_weights,
     family_rng,
     family_seed,
+    pattern_rng,
     tissue_linked,
     tissue_scale,
+    with_consistency,
     with_tissue_link,
 )
 from calibrated_kabsch.sim.motion_table import validate_motion_table
@@ -105,22 +112,39 @@ def config_paths(path: str | Path) -> list[Path]:
     return paths
 
 
+def params_record(params) -> dict:
+    """The family's settings as stored in shard records and hashed in dataset configs: asdict(params), but
+    without population_consistency at 0, so records and hashes made before M8c stay the same."""
+    values = asdict(params)
+    if values.get(CONSISTENCY) == 0.0:
+        del values[CONSISTENCY]
+    return values
+
+
 def artefact_label(params) -> str:
-    """ARTEFACT_LABEL, plus TISSUE_LINK_LABEL when the family's tissue link is on."""
-    return with_tissue_link(ARTEFACT_LABEL, tissue_linked(params))
+    """ARTEFACT_LABEL, plus TISSUE_LINK_LABEL with the tissue link on and the population consistency if above 0."""
+    return with_consistency(with_tissue_link(ARTEFACT_LABEL, tissue_linked(params)), consistency_of(params))
 
 
 def make_artefact(name: str, params, body_seed: int, shard_seed: int) -> Artefact:
     """The shard record of one family. A skin family keeps the body seed, a marker or holds family the
     shard seed (tissue seed rule)."""
     seed = family_seed(get_family(name).kind, body_seed, shard_seed)
-    return Artefact(family=name, params=asdict(params), seed=seed, label=artefact_label(params))
+    return Artefact(family=name, params=params_record(params), seed=seed, label=artefact_label(params))
 
 
 def skin_coefficients(name: str, params, body_seed: int) -> dict:
-    """A skin family's coefficients of one body: from the body seed's tissue stream."""
+    """A skin family's coefficients of one body: from the body seed's tissue stream, blended with the shared
+    population pattern when population_consistency is above 0 (base.py). At 0 nothing else is drawn."""
     family = get_family(name)
-    return family.coefficients(params, family_rng(name, family.kind, body_seed))
+    own = family.coefficients(params, family_rng(name, family.kind, body_seed))
+    consistency = consistency_of(params)
+    if consistency == 0.0:
+        return own
+    if family.blend is None:
+        raise ValueError(f'{name} has no population pattern to blend')
+    shared = family.coefficients(params, pattern_rng(name))
+    return family.blend(own, shared, *consistency_weights(consistency, body_amount(body_seed)))
 
 
 def skin_displacement(

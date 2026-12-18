@@ -37,6 +37,7 @@ from calibrated_kabsch.sim.artefacts.registry import (
     config_paths,
     get_family,
     load_family_config,
+    params_record,
     skin_displacement,
 )
 from calibrated_kabsch.sim.motion_presets import (
@@ -206,7 +207,7 @@ def write_curves(configs: list, out_dir: str | Path, n_bodies: int = 3, seed: in
             name: {
                 'kind': get_family(name).kind,
                 'config': str(path),
-                'params': asdict(params),
+                'params': params_record(params),
                 'label': artefact_label(params),
             }
             for path, (name, params) in zip(paths, configs, strict=True)

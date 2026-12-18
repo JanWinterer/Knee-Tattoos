@@ -19,6 +19,7 @@ import numpy as np
 from calibrated_kabsch.sim.artefacts.base import (
     SkinFamily,
     SkinMotion,
+    blend_tree,
     check_range,
     skin_weights,
     slides_from_vectors,
@@ -29,7 +30,8 @@ from calibrated_kabsch.sim.sta_field import SEGMENTS, joint_drivers_rad, slide_d
 @dataclass(frozen=True)
 class Params:
     """rotation_deg, translation_mm: standard deviation per axis of the slide at a steady flexion speed of
-    reference_speed_deg_s. tau_min_s, tau_max_s: range of the time constant. tissue_link: see base."""
+    reference_speed_deg_s. tau_min_s, tau_max_s: range of the time constant. tissue_link: see base.
+    population_consistency: share of the population pattern (base.py), 0 to 1."""
 
     rotation_deg: float = 1.0
     translation_mm: float = 3.0
@@ -37,12 +39,14 @@ class Params:
     tau_min_s: float = 0.03
     tau_max_s: float = 0.10
     tissue_link: bool = False
+    population_consistency: float = 0.0
 
     def __post_init__(self):
         check_range('rotation_deg', self.rotation_deg, 0.0)
         check_range('translation_mm', self.translation_mm, 0.0)
         check_range('reference_speed_deg_s', self.reference_speed_deg_s, 1e-6)
         check_range('tau_min_s', self.tau_min_s, 1e-6, self.tau_max_s)
+        check_range('population_consistency', self.population_consistency, 0.0, 1.0)
 
 
 def coefficients(params: Params, rng: np.random.Generator) -> dict:
@@ -79,4 +83,9 @@ def displacement(motion: SkinMotion, params: Params, coefficients: dict, scale: 
     return slide_displacement(motion.npz, slides, skin_weights(motion), motion.side)
 
 
-FAMILY = SkinFamily('hysteresis', Params, coefficients, displacement, drivers=('flexion', 'flexion_speed'))
+def blend(own: dict, shared: dict, w_own: float, w_shared: float) -> dict:
+    """w_own * own + w_shared * shared (population consistency, base.py). tau_s stays the body's own."""
+    return blend_tree(own, shared, w_own, w_shared, keep=('tau_s',))
+
+
+FAMILY = SkinFamily('hysteresis', Params, coefficients, displacement, drivers=('flexion', 'flexion_speed'), blend=blend)

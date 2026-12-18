@@ -7,8 +7,8 @@ import pytest
 
 from calibrated_kabsch.data.dataset import HOLDS_MOTION
 from calibrated_kabsch.paths import REPO
-from calibrated_kabsch.sim.artefacts.base import TISSUE_LINK_LABEL
-from calibrated_kabsch.sim.artefacts.registry import load_family_config
+from calibrated_kabsch.sim.artefacts.base import CONSISTENCY, CONSISTENCY_LABEL, TISSUE_LINK_LABEL
+from calibrated_kabsch.sim.artefacts.registry import load_family_config, params_record
 from calibrated_kabsch.sim.dataset_config import config_from_dict, load_dataset_config
 
 DATASETS = REPO / 'configs' / 'datasets'
@@ -37,7 +37,8 @@ def test_family_parameters_come_from_the_artefact_configs():
     for name, params in config.params.items():
         assert load_family_config(REPO / 'configs' / 'artefacts' / f'{name}.json') == (name, params)
     values = config.to_dict()
-    assert values['params']['hysteresis'] == asdict(config.params['hysteresis'])
+    assert values['params']['hysteresis'] == params_record(config.params['hysteresis'])
+    assert {**values['params']['hysteresis'], CONSISTENCY: 0.0} == asdict(config.params['hysteresis'])
     assert values['holds_motion'] == HOLDS_MOTION
     assert 'artefact_configs' not in values  # the parameters are hashed, not where they were read from
 
@@ -71,9 +72,32 @@ def test_tissue_link_goes_into_the_shard_label(tmp_path):
     assert config.shard_label(config.mix_of(1)) == SMOKE['label']
 
 
+def test_population_consistency_sets_every_slide_family():
+    base = config_from_dict(SMOKE)
+    config = config_from_dict(SMOKE | {CONSISTENCY: 0.9})
+    for name, params in config.params.items():
+        expected = 0.9 if hasattr(params, CONSISTENCY) else None
+        assert getattr(params, CONSISTENCY, None) == expected, name
+    assert config.config_hash != base.config_hash
+    assert config.to_dict()['params']['linear_rigid'][CONSISTENCY] == 0.9
+    assert config.shard_label(config.mix_of(0)) == f"{SMOKE['label']}; {CONSISTENCY_LABEL} 0.9"
+
+
+def test_population_consistency_zero_keeps_the_hash():
+    """Explicit 0 is the family configs' value: the same config, hash and labels as before M8c."""
+    base = config_from_dict(SMOKE)
+    config = config_from_dict(SMOKE | {CONSISTENCY: 0.0})
+    assert config == base
+    assert config.config_hash == base.config_hash
+    assert CONSISTENCY not in json.dumps(base.to_dict())
+    assert config.shard_label(config.mix_of(0)) == SMOKE['label']
+
+
 @pytest.mark.parametrize(
     ('change', 'message'),
     [
+        ({CONSISTENCY: 1.5}, CONSISTENCY),
+        ({CONSISTENCY: 0.5, 'mixes': [['press', 'dropout']]}, 'no family of the mixes has one'),
         ({'colour': 'red'}, 'unknown keys'),
         ({'label': 'synthetic stand-in'}, "must say 'synthetic' and 'ASSUMED'"),
         ({'generator': 'blender'}, 'generator'),
