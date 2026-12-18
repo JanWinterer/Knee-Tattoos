@@ -9,12 +9,15 @@ and R = noise + meas_cov per hold:
 This covariance form equals the precision form of MASTER_PLAN 4.4 and also works with a singular prior
 covariance (coefficients no body moved). No holds: the prior. flat_prior (mean 0, cov FLAT_VARIANCE I) gives
 the holds-only fit: least squares with at least p holds, the minimum-norm interpolation with fewer.
+The posterior's flexion band (band.py) is the prior's band joined with the range of the holds; a flat prior
+has none, so the holds-only fit's band is the holds' range.
 """
 
 from __future__ import annotations
 
 import numpy as np
 
+from calibrated_kabsch.core.correction.band import FlexionBand
 from calibrated_kabsch.core.correction.model import N_COMPONENTS, CorrectionModel, design
 
 FLAT_VARIANCE = 1.0  # per coefficient, rad^2 or m^2: far above any correction, so the holds alone decide
@@ -39,7 +42,7 @@ def fine_tune(
     x = np.atleast_1d(np.asarray(flexion_deg, dtype=float))
     label = label if label is not None else f'{model.label}; fine-tuned on {len(x)} holds'
     if len(x) == 0:
-        return CorrectionModel(model.basis, dict(model.mean), dict(model.cov), dict(model.noise), label)
+        return CorrectionModel(model.basis, dict(model.mean), dict(model.cov), dict(model.noise), label, model.band)
     if not np.isfinite(x).all():
         raise ValueError(f'hold flexions {x.tolist()} must be finite')
     Phi = design(model.basis(x))
@@ -55,11 +58,13 @@ def fine_tune(
         mean[seg] = m + G @ (Y.ravel() - Phi @ m)
         posterior = C - G @ Phi @ C
         cov[seg] = (posterior + posterior.T) / 2.0
-    return CorrectionModel(model.basis, mean, cov, dict(model.noise), label)
+    band = FlexionBand.of(x).union(model.band)
+    return CorrectionModel(model.basis, mean, cov, dict(model.noise), label, band)
 
 
 def flat_prior(model: CorrectionModel, label: str = 'flat prior (holds only)') -> CorrectionModel:
-    """Mean 0 and FLAT_VARIANCE I per segment, same basis and noise: fine_tune on it is the holds-only fit."""
+    """Mean 0 and FLAT_VARIANCE I per segment, same basis and noise, no band: fine_tune on it is the holds-only
+    fit."""
     size = N_COMPONENTS * model.basis.size
     mean = {seg: np.zeros(size) for seg in model.segments}
     cov = {seg: FLAT_VARIANCE * np.eye(size) for seg in model.segments}

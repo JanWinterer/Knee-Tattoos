@@ -106,6 +106,17 @@ Step 4, consistency variants (done, 2026-12-18):
 
 Next: step 5, extrapolation and `OUT_OF_FLEX_BAND`.
 
+Step 5, extrapolation and `OUT_OF_FLEX_BAND` (done, 2026-12-18):
+- `core/correction/band.py`: `FlexionBand`, a union of closed flexion intervals (deg) with `of` (the range of some flexions), `union`, `contains` (edges inside, no margin), `out_of_band` (finite and outside; a NaN flexion is a failed frame, its status says it), `clamp` (nearest edge), `to_dict`; `OUT_OF_FLEX_BAND` and `flags`. Rule as in MASTER_PLAN 4.7.
+- `CorrectionModel.band` (default None: no clamping, as before). `predict` clamps the flexion to the band, so the curve and its between-body spread hold the edge value outside it. Bands are set where a model is fitted: `fit_population` gives the prior the flexion range of its training rows. `fine_tune` gives the posterior the prior's band joined with the range of the holds. `flat_prior` has none, so holds only gets the range of the holds used. Prior plus holds is the union.
+- `learning/preview.py`: `errors.csv` gets `flags` ('' or `OUT_OF_FLEX_BAND`, per frame and method; plain Kabsch never) and `first_pass_flexion_deg` (the column `flexion_deg` stays the flexion error). `summary.csv` adds `median_abs_in_band`, `p95_abs_in_band`, `n_in_band` (flagged frames excluded) and `n_flagged`; `median_abs`, `p95_abs`, `n_frames` keep all frames. `preview.json` gets `bands` per method.
+- Behaviour change, as the milestone asks: the prior used to fall back towards 0 above its training range (the ridge), and now holds its edge value. `holds_only_1` now gives one constant correction (a one-point band), and every frame not exactly at its hold is flagged. The estimator does not use the correction yet, so `make regression` is untouched.
+- Figures (`viz/knee_viz/plots/preview.py`): `correction.png` shades the flexion outside the band of prior + K holds, where every curve holds its edge value, and states the band. `flexion_error.png` shades the time spans where the prior + K frames are flagged. Preview folders written before this step have no bands, so the figures fall back to the training range.
+- Tests: `tests/core/correction/test_band.py` (10): range, union with overlap, touching intervals and a gap, edges and NaN, clamp to the nearest edge across a gap, refusals, a model holding its edge value (mean and covariance), the band of each fit (prior + holds: the union; holds only: the holds; one hold: a point; no holds: the prior's). `test_fit_population.py` +1 (the prior's band is the training range). `test_preview.py` +1 (the flags are exactly the frames outside each method's band; the summary counts add up; the in-band median). viz `test_preview.py` +2 and an updated label check (band from `preview.json`; `outside`, `flagged_spans`).
+- `make check-fast`: exit 0. ruff: all checks passed, 257 files formatted. calibrated_kabsch 1058 passed, 3 deselected (82.01 s); marker_tracking 154 (1.10 s); viz 111 passed, 1 deselected (37.76 s). `make regression`: 4 passed. Goldens: 5 passed. The times are not the suite's: other applications kept the CPU busy (load average about 4 to 5, `sysctl vm.loadavg`). Step 8 measures on an idle machine or CI.
+
+Next: step 6, the results table (with the sanity row at consistency 0).
+
 ### M8b Learning slice (2026-12-17)
 
 Plan:

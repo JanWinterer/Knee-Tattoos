@@ -138,3 +138,38 @@ def test_cli_defaults_to_the_main_dataset(tiny, tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(paths, 'MAIN_DATASET', folder)
     cli.main(['preview', '--body', body, '--out', str(tmp_path)])
     assert json.loads((tmp_path / body / PREVIEW_JSON).read_text())['dataset_folder'] == str(folder)
+
+
+def test_out_of_band_frames_are_flagged_and_summarised_both_ways(tiny):
+    """MASTER_PLAN 4.7: a method's frames outside its band carry OUT_OF_FLEX_BAND (plain Kabsch none); the
+    summary reports the errors with the flagged frames included and excluded."""
+    _, _, out = tiny
+    meta = json.loads((out / PREVIEW_JSON).read_text())
+    errors = pd.read_csv(out / 'errors.csv', keep_default_na=False, na_values=[''])
+    errors['flags'] = errors['flags'].fillna('')
+    assert meta['bands']['kabsch'] is None
+    holds_flexion = [h['flexion_deg'] for h in meta['holds']]
+    assert meta['bands']['holds_only_1']['intervals_deg'] == [[holds_flexion[0], holds_flexion[0]]]
+    assert meta['bands']['prior']['intervals_deg'] == [meta['fit']['flexion_range_deg']]
+    for method, part in errors.groupby('method'):
+        flagged = part['flags'] == 'OUT_OF_FLEX_BAND'
+        assert set(part['flags']) <= {'', 'OUT_OF_FLEX_BAND'}
+        if meta['bands'][method] is None:
+            assert not flagged.any()
+            continue
+        (low, high), *rest = meta['bands'][method]['intervals_deg']
+        assert not rest
+        x = part['first_pass_flexion_deg'].to_numpy()
+        np.testing.assert_array_equal(flagged.to_numpy(), np.isfinite(x) & ((x < low) | (x > high)), err_msg=method)
+    assert (errors.loc[errors['method'] == 'holds_only_1', 'flags'] == 'OUT_OF_FLEX_BAND').any()
+    summary = pd.read_csv(out / 'summary.csv')
+    assert (summary['n_frames'] == summary['n_in_band'] + summary['n_flagged']).all()
+    for method in ('holds_only_1', 'holds_only_3'):  # holds_only_1's band is one point: no frame in it
+        one = summary[(summary['method'] == method) & (summary['dof'] == 'flexion_deg')].iloc[0]
+        part = errors[(errors['method'] == method) & np.isfinite(errors['flexion_deg'])]  # the flexion error
+        in_band = np.abs(part.loc[part['flags'] == '', 'flexion_deg'])
+        assert (one['n_flagged'], one['n_in_band']) == ((part['flags'] != '').sum(), len(in_band))
+        if len(in_band):
+            assert one['median_abs_in_band'] == pytest.approx(np.median(in_band))
+        else:
+            assert np.isnan(one['median_abs_in_band'])

@@ -106,7 +106,35 @@ def test_every_figure_carries_the_labels_and_the_holds_note(tmp_path, monkeypatc
     for text in texts:
         for word in ('synthetic', 'ASSUMED', 'TRACKING-ONLY', 'K asked [1, 3, 5]', '4 holds, so K = [1, 3, 4]'):
             assert word in text.replace('\n', ' ')
-    assert 'no training data' in texts[0]
+    assert 'OUT_OF_FLEX_BAND for prior + 3 holds (band 0 to 95 deg' in texts[0].replace('\n', ' ')  # no bands: fit
+    assert 'flagged OUT_OF_FLEX_BAND' in texts[1].replace('\n', ' ')
+
+
+def test_the_band_comes_from_preview_json(tmp_path, monkeypatch):
+    out = fake_preview(tmp_path)
+    meta = json.loads((out / PREVIEW_JSON).read_text())
+    meta['bands'] = {'prior_3': {'kind': 'flexion_band', 'intervals_deg': [[-2.0, 110.0]]}}
+    (out / PREVIEW_JSON).write_text(json.dumps(meta))
+    texts = []
+    monkeypatch.setattr(preview.plt, 'close', lambda fig: texts.append(' '.join(t.get_text() for t in fig.texts)))
+    write_preview_figures(out)
+    assert 'band -2 to 110 deg' in texts[0].replace('\n', ' ')
+
+
+def test_outside_and_flagged_spans():
+    assert preview.outside([[10.0, 50.0]], 0.0, 120.0) == [(0.0, 10.0), (50.0, 120.0)]
+    assert preview.outside([[0.0, 30.0], [60.0, 90.0]], 0.0, 120.0) == [(30.0, 60.0), (90.0, 120.0)]
+    assert preview.outside([[-5.0, 130.0]], 0.0, 120.0) == []
+    part = pd.DataFrame(
+        {
+            'time_s': np.arange(6) / 10.0,
+            'flags': ['OUT_OF_FLEX_BAND', 'OUT_OF_FLEX_BAND', np.nan, '', 'OUT_OF_FLEX_BAND', ''],
+        }
+    )
+    spans = preview.flagged_spans(part)
+    assert len(spans) == 2
+    np.testing.assert_allclose(spans, [(-0.05, 0.15), (0.35, 0.45)])
+    assert preview.flagged_spans(part.drop(columns='flags')) == []
 
 
 def test_missing_numbers_are_explained(tmp_path):

@@ -3,7 +3,8 @@
 y (6,) per segment is a twist (core/correction/se3.py: rotation vector in rad, translation part in m), phi(x)
 the basis (p,) (basis.py). Coefficients are stored component-major: vec(W) = [W[0, :], ..., W[5, :]] (6p,),
 with W (6, p). predict gives the curve's mean and how much the curve varies between bodies (cov, without the
-residual noise). correct applies it: B_hat = K @ se3_exp(mean). M10 adds save and load, M11 the estimator hook.
+residual noise). correct applies it: B_hat = K @ se3_exp(mean). With a band (band.py) the curve holds its edge
+value outside the flexion range it was fitted on. M10 adds save and load, M11 the estimator hook.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from calibrated_kabsch.core.correction.band import FlexionBand
 from calibrated_kabsch.core.correction.basis import FlexionBasis
 from calibrated_kabsch.core.correction.se3 import se3_exp
 
@@ -30,13 +32,15 @@ def design(phi: np.ndarray) -> np.ndarray:
 
 @dataclass(frozen=True)
 class CorrectionModel:
-    """Population prior or one body's posterior. Per segment: mean (6p,), cov (6p, 6p), noise (6, 6)."""
+    """Population prior or one body's posterior. Per segment: mean (6p,), cov (6p, 6p), noise (6, 6).
+    band: the flexion range it was fitted on (band.py); None: no data yet (a flat prior), no clamping."""
 
     basis: FlexionBasis
     mean: dict[str, np.ndarray]
     cov: dict[str, np.ndarray]
     noise: dict[str, np.ndarray]
     label: str
+    band: FlexionBand | None = None
 
     def __post_init__(self):
         size = N_COMPONENTS * self.basis.size
@@ -52,8 +56,9 @@ class CorrectionModel:
         return list(self.mean)
 
     def predict(self, segment: str, flexion_deg) -> tuple[np.ndarray, np.ndarray]:
-        """Curve mean (N, 6) and its between-body covariance (N, 6, 6) at the flexions (deg)."""
-        phi = self.basis(flexion_deg)
+        """Curve mean (N, 6) and its between-body covariance (N, 6, 6) at the flexions (deg); outside the band,
+        those of its nearest edge."""
+        phi = self.basis(flexion_deg if self.band is None else self.band.clamp(flexion_deg))
         p = self.basis.size
         mean = phi @ self.mean[segment].reshape(N_COMPONENTS, p).T
         blocks = self.cov[segment].reshape(N_COMPONENTS, p, N_COMPONENTS, p)

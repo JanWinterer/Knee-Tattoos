@@ -15,6 +15,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from calibrated_kabsch.core.correction.band import FlexionBand
 from calibrated_kabsch.core.correction.basis import FlexionBasis
 from calibrated_kabsch.core.correction.model import N_COMPONENTS, CorrectionModel
 from calibrated_kabsch.core.segments import SEGMENTS
@@ -69,8 +70,8 @@ def fit_population(
 ) -> tuple[CorrectionModel, dict]:
     """The population prior from the training bodies, and a summary (bodies, rows, flexion range, shrinkage).
 
-    Outside the flexion range of the training rows the ridge pulls the coefficients to 0: the curves and their
-    spread between bodies fall back to 0 there.
+    The prior's band (core/correction/band.py) is the flexion range of the training rows: outside it the
+    curves and their spread hold the edge value.
     """
     if len(bodies) < 2:
         raise ValueError(f'the population fit needs at least 2 bodies, got {len(bodies)}')
@@ -98,4 +99,5 @@ def fit_population(
         'shrinkage': shrinkage,
         'n_coefficients': N_COMPONENTS * basis.size,
     }
-    return CorrectionModel(basis, mean, cov, noise, label), info
+    band = FlexionBand.of(np.concatenate([b.flexion_deg for b in bodies]))
+    return CorrectionModel(basis, mean, cov, noise, label, band), info

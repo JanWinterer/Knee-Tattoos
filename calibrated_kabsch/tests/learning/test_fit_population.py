@@ -104,3 +104,14 @@ def test_needs_two_bodies():
     m, C = truth()
     with pytest.raises(ValueError, match='2 bodies'):
         fit_population(bodies(1, m, C), BASIS)
+
+
+def test_the_prior_band_is_the_training_range():
+    """MASTER_PLAN 4.7: the prior is flagged and held flat outside the flexion range of its training rows."""
+    size = N_COMPONENTS * BASIS.size
+    rows = bodies(3, np.zeros(size), 1e-4 * np.eye(size))
+    model, info = fit_population(rows, BASIS)
+    low = min(b.flexion_deg.min() for b in rows)
+    high = max(b.flexion_deg.max() for b in rows)
+    assert model.band.intervals == ((low, high),)
+    assert info['flexion_range_deg'] == [low, high]

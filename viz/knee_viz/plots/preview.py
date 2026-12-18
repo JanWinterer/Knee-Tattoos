@@ -33,7 +33,8 @@ COMPONENTS = {  # twist in the bone frame: X right, Y anterior, Z proximal; tran
 }
 MOTION_NAMES = {'exam': 'Exam', 'screw_home': 'Screw home', 'random': 'Random'}
 BASELINE = TRUTH  # neutral grey: the references (true targets, plain Kabsch), never a learned curve
-NO_DATA = '#f2f2f2'  # shade above the training flexion range, one step off the surface
+NO_DATA = '#f2f2f2'  # shade OUT_OF_FLEX_BAND regions (MASTER_PLAN 4.7), one step off the surface
+FLAG = 'OUT_OF_FLEX_BAND'
 WRAP = 170  # characters per label line (fontsize 7 across 10 in)
 
 
@@ -94,17 +95,38 @@ def add_header(fig, axes, height: float, title: str, lines: list[str]) -> None:
     )
 
 
+def band_of(meta: dict, method: str) -> list[list[float]]:
+    """The method's flexion band intervals (deg) from preview.json; the training range for folders written
+    before M8c step 5 (no bands)."""
+    band = meta.get('bands', {}).get(method)
+    return band['intervals_deg'] if band else [meta['fit']['flexion_range_deg']]
+
+
+def outside(intervals: list[list[float]], low: float, high: float) -> list[tuple[float, float]]:
+    """The parts of [low, high] outside the intervals."""
+    spans, start = [], low
+    for a, b in sorted(intervals):
+        if a > start:
+            spans.append((start, min(a, high)))
+        start = max(start, b)
+    if start < high:
+        spans.append((start, high))
+    return [(a, b) for a, b in spans if b > a]
+
+
 def plot_correction(meta: dict, tables: dict[str, pd.DataFrame], path: str | Path) -> Path:
     """correction.png: one row per twist component, one column per segment."""
     k = meta['curve_holds']
     curves, targets, holds = tables['curves'], tables['targets'], tables['holds']
-    low, high = meta['fit']['flexion_range_deg']
+    shaded = f'prior_{k}' if k else 'prior'
+    band = band_of(meta, shaded)
+    band_text = ', '.join(f'{a:.0f} to {b:.0f}' for a, b in band)
     lines = wrapped(
         [
             meta['label'],
             f'Artefacts: {meta["family"]}. Correction = twist from the Kabsch bone pose to the true one; '
-            f'{holds_note(meta)}. Shaded: no training data (train flexion {low:.0f} to {high:.0f} deg), where the '
-            'ridge pulls the curves to 0.',
+            f'{holds_note(meta)}. Shaded: {FLAG} for {f"prior + {k} holds" if k else "the prior"} (band {band_text} deg, '
+            'the flexion it was fitted on): every curve holds its edge value there.',
         ]
     )
     height = 1.75 * len(COMPONENTS) + 0.5 + header_inches(lines)
@@ -118,9 +140,8 @@ def plot_correction(meta: dict, tables: dict[str, pd.DataFrame], path: str | Pat
         for row, (column, name) in enumerate(COMPONENTS.items()):
             ax = axes[row, col]
             x, m, s = mean['flexion_deg'], display(column, mean[column]), display(column, sd[column])
-            for start, stop in ((x.min(), low), (high, x.max())):
-                if stop > start:
-                    ax.axvspan(start, stop, color=NO_DATA, linewidth=0, zorder=0)
+            for start, stop in outside(band, x.min(), x.max()):
+                ax.axvspan(start, stop, color=NO_DATA, linewidth=0, zorder=0)
             ax.axhline(0.0, color=TEXT_2, linewidth=1.0, linestyle=(0, (6, 4)), zorder=1, label='0: plain Kabsch')
             ax.plot(
                 dots['flexion_deg'],
@@ -176,20 +197,48 @@ def median_abs(summary: pd.DataFrame, motion: str, method: str) -> float:
     return float(row['median_abs'].iloc[0]) if len(row) else float('nan')
 
 
+def flagged_spans(part: pd.DataFrame) -> list[tuple[float, float]]:
+    """Time spans (s) of consecutive flagged frames of one method and motion (half a frame each side)."""
+    if 'flags' not in part or part.empty:
+        return []
+    time = part['time_s'].to_numpy()
+    flagged = part['flags'].fillna('').str.contains(FLAG).to_numpy()
+    half = np.median(np.diff(time)) / 2 if len(time) > 1 else 0.05
+    spans = []
+    for index in np.flatnonzero(flagged):
+        start, stop = time[index] - half, time[index] + half
+        if spans and start <= spans[-1][1] + 1e-9:
+            spans[-1] = (spans[-1][0], stop)
+        else:
+            spans.append((start, stop))
+    return spans
+
+
 def plot_flexion_error(meta: dict, tables: dict[str, pd.DataFrame], path: str | Path) -> Path:
-    """flexion_error.png: one row per motion, estimated minus true flexion over time."""
+    """flexion_error.png: one row per motion, estimated minus true flexion over time; shaded where the
+    prior + K holds frames are flagged OUT_OF_FLEX_BAND."""
     k = meta['curve_holds']
     errors, summary = tables['errors'], tables['summary']
     methods = [('kabsch', 'plain Kabsch', BASELINE)]
     if k:
         methods += [(f'prior_{k}', f'prior + {k} holds', ORANGE), (f'holds_only_{k}', f'holds only ({k})', AQUA)]
     motions = list(dict.fromkeys(errors['motion']))
-    lines = wrapped([meta['label'], f'Artefacts: {meta["family"]}. {holds_note(meta)}; the estimator is unchanged'])
+    shade = (
+        f' Shaded: frames of prior + {k} holds flagged {FLAG} (first-pass flexion outside its band, edge value held).'
+        if k
+        else ''
+    )
+    lines = wrapped(
+        [meta['label'], f'Artefacts: {meta["family"]}. {holds_note(meta)}; the estimator is unchanged.{shade}']
+    )
     height = 2.2 * len(motions) + 0.5 + header_inches(lines)
     fig, axes = plt.subplots(len(motions), 1, figsize=(10, height), squeeze=False)
     for row, motion in enumerate(motions):
         ax = axes[row, 0]
         ax.axhline(0.0, color=TEXT_2, linewidth=1.0, linestyle=(0, (6, 4)), zorder=1)
+        if k:
+            for start, stop in flagged_spans(errors[(errors['motion'] == motion) & (errors['method'] == f'prior_{k}')]):
+                ax.axvspan(start, stop, color=NO_DATA, linewidth=0, zorder=0)
         numbers = []
         for method, name, colour in methods:
             part = errors[(errors['motion'] == motion) & (errors['method'] == method)]

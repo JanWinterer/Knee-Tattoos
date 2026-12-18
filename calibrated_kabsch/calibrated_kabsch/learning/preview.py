@@ -12,14 +12,20 @@ Methods, applied offline (the estimator does not change): kabsch (plain), prior 
 prior_<K> (posterior after K holds), holds_only_<K> (flat prior, K holds; its residual noise comes from the
 population fit and barely matters next to the flat prior).
 
+Flexion band (core/correction/band.py, MASTER_PLAN 4.7): each fitted method holds its edge value outside the
+flexion range it was fitted on (prior: the train rows; holds only: the holds used; prior + holds: both), and
+its frames there carry the flag OUT_OF_FLEX_BAND. Plain Kabsch has no correction and no flag.
+
 Files in <out>/<body_id>/ (SI units unless a name ends in _deg or _mm):
     preview.json   labels, dataset, body, basis, fit summary, holds and their order, methods
     curves.csv     segment, curve, flexion_deg, rx_rad .. tz_m: prior_mean, prior_sd (between bodies),
                    prior_<K>_mean, prior_<K>_sd, holds_only_<K>_mean for K = curve_holds
     targets.csv    the body's targets on its motion shards: segment, motion, frame, flexion_deg, rx_rad .. tz_m
     holds.csv      segment, hold, rank, flexion_deg, rx_rad .. tz_m
-    errors.csv     motion, method, holds, frame, time_s, status, true_flexion_deg, error per DOF (deg, mm)
-    summary.csv    motion, method, holds, dof, median_abs, p95_abs, n_frames
+    errors.csv     motion, method, holds, frame, time_s, status, flags ('' or OUT_OF_FLEX_BAND),
+                   first_pass_flexion_deg, true_flexion_deg, error per DOF (deg, mm; flexion_deg is the error)
+    summary.csv    motion, method, holds, dof, median_abs, p95_abs, n_frames (flagged frames included),
+                   median_abs_in_band, p95_abs_in_band, n_in_band (flagged frames excluded), n_flagged
 
 Synthetic data, ASSUMED artefact amplitudes, oracle calibration and simulator holds: TRACKING-ONLY.
 """
@@ -35,6 +41,7 @@ import numpy as np
 import pandas as pd
 
 from calibrated_kabsch.core import knee_angles
+from calibrated_kabsch.core.correction.band import flags
 from calibrated_kabsch.core.correction.basis import FlexionBasis
 from calibrated_kabsch.core.correction.model import CorrectionModel
 from calibrated_kabsch.core.correction.posterior import fine_tune, flat_prior
@@ -168,22 +175,37 @@ def curve_rows(models: dict[str, CorrectionModel]) -> pd.DataFrame:
     return pd.concat(parts, ignore_index=True)
 
 
+def abs_stats(values: np.ndarray) -> tuple[float, float, int]:
+    """Median and 95th percentile of |values| over the finite ones, and their count."""
+    values = np.abs(values[np.isfinite(values)])
+    if not len(values):
+        return np.nan, np.nan, 0
+    return float(np.median(values)), float(np.percentile(values, 95)), len(values)
+
+
 def summary_rows(errors: pd.DataFrame) -> pd.DataFrame:
-    """Median and 95th percentile of the absolute error per motion, method and DOF (usable frames only)."""
+    """Median and 95th percentile of the absolute error per motion, method and DOF (usable frames only), with
+    the flagged frames included and excluded."""
     rows = []
     for (motion, method, holds), part in errors.groupby(['motion', 'method', 'holds'], sort=False):
+        flagged = part['flags'].to_numpy() != ''
         for dof in knee_angles.DOF:
-            values = np.abs(part[dof].to_numpy())
-            values = values[np.isfinite(values)]
+            values = part[dof].to_numpy()
+            median, p95, n = abs_stats(values)
+            median_in, p95_in, n_in = abs_stats(values[~flagged])
             rows.append(
                 {
                     'motion': motion,
                     'method': method,
                     'holds': holds,
                     'dof': dof,
-                    'median_abs': float(np.median(values)) if len(values) else np.nan,
-                    'p95_abs': float(np.percentile(values, 95)) if len(values) else np.nan,
-                    'n_frames': len(values),
+                    'median_abs': median,
+                    'p95_abs': p95,
+                    'n_frames': n,
+                    'median_abs_in_band': median_in,
+                    'p95_abs_in_band': p95_in,
+                    'n_in_band': n_in,
+                    'n_flagged': n - n_in,
                 }
             )
     return pd.DataFrame(rows)
@@ -225,7 +247,10 @@ def preview_body(
         }
         for name, (model, holds) in methods.items():
             T_FT = t.T_FT if model is None else corrected_knee(model, t)
-            error_parts.append(pd.DataFrame({**base, 'method': name, 'holds': holds, **knee_errors(T_FT, t)}))
+            out = model is not None and model.band is not None
+            frame_flags = flags(model.band.out_of_band(t.flexion_deg) if out else np.zeros(len(t.frames), bool))
+            columns = {'method': name, 'holds': holds, 'flags': frame_flags, 'first_pass_flexion_deg': t.flexion_deg}
+            error_parts.append(pd.DataFrame({**base, **columns, **knee_errors(T_FT, t)}))
         keep = ok_rows(t)
         frames = np.asarray(t.frames)[keep]
         for seg in SEGMENTS:
@@ -233,7 +258,18 @@ def preview_body(
                 twist_frame(seg, t.y[seg][keep], motion=motion, frame=frames, flexion_deg=t.flexion_deg[keep])
             )
     errors = pd.concat(error_parts, ignore_index=True)
-    errors = errors[['motion', 'method', 'holds', 'frame', 'time_s', 'status', 'true_flexion_deg', *knee_angles.DOF]]
+    leading = [
+        'motion',
+        'method',
+        'holds',
+        'frame',
+        'time_s',
+        'status',
+        'flags',
+        'first_pass_flexion_deg',
+        'true_flexion_deg',
+    ]
+    errors = errors[[*leading, *knee_angles.DOF]]
     hold_parts = [
         twist_frame(
             seg,
@@ -257,6 +293,10 @@ def preview_body(
         'ks': ks,
         'curve_holds': curve_k,
         'methods': list(methods),
+        'bands': {
+            name: model.band.to_dict() if model is not None and model.band else None
+            for name, (model, _) in methods.items()
+        },
     }
 
 
@@ -318,6 +358,7 @@ def run_preview(
             'holds_k_asked': list(holds_k),
             'curve_holds': tables['curve_holds'],
             'methods': tables['methods'],
+            'bands': tables['bands'],
             'files': ['curves.csv', 'targets.csv', 'holds.csv', 'errors.csv', 'summary.csv'],
         }
         (body_out / PREVIEW_JSON).write_text(json.dumps(meta, indent=2) + '\n')

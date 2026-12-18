@@ -2,6 +2,7 @@
 
     se3.py         twists <-> rigid transforms (se3_exp, se3_log)
     basis.py       cubic B-spline in first-pass flexion (FlexionBasis)
+    band.py        FlexionBand, the flexion range a correction was fitted on; OUT_OF_FLEX_BAND
     model.py       CorrectionModel: Gaussian coefficients per segment, predict, correct
     posterior.py   fine_tune on calibration holds (Gaussian posterior), flat_prior for the holds-only fit
 
