@@ -19,7 +19,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M7 Generate command | DONE | see `git log --grep '^M7'` | 2026-12-17 |
 | M8 SE(3) and targets | DONE | see `git log --grep '^M8:'` | 2026-12-17 |
 | M8b Learning slice | DONE | see `git log --grep '^M8b:'` | 2026-12-18 |
-| M8c Population consistency, SKEL default | IN PROGRESS (step 6: tau code and STA-off check done; next the sanity row with the tuned prior) | | |
+| M8c Population consistency, SKEL default | IN PROGRESS (step 6: residual model decided; next its code) | | |
 | M9 Features and basis | TODO | | |
 | M10 Correction model and population fit | TODO | | |
 | M11 Holds, fine-tuning, estimator integration | TODO | | |
@@ -256,6 +256,22 @@ STA-off check (done, 2026-12-18; decision 3 of the K = 1 sanity cell, not blocki
 - tau chosen per fold (`tau.csv`): row A 3.16 in all four folds (noise scale 0.032); row B `linear_rigid` 1000 (at the grid edge, noise scale 0.001), 10, 10, 31.6. Row B of the other families: 10 to 1000, four of the twelve at the upper edge (`hysteresis` in folds 1 to 3, `hip_driven` in fold 2). The objective (deg) fell from about 0.35 to 0.39 untuned to 0.19 to 0.21 for row A.
 
 Stopped here: the context passed half. Next, in this order: (1) the consistency 0 sanity row with the tuned prior (`--dataset .../skel_pop32_c00 --dataset .../standin_pop64_c00 --out output/calibrated_kabsch/consistency_sanity`, with `OMP_NUM_THREADS=1`; stop and report if it fails); (2) step 6 on all six datasets (defaults); (3) `python -m knee_viz consistency`, the error-vs-K figure (not written yet); (4) the 5-line reading with the STA-off result and the tau values; then steps 7 and 8.
+
+User decision on the model (2026-12-18, after the STA-off check), recorded here and in MASTER_PLAN 5.5 before any new number:
+- Reason: the STA-off check. Without any STA, tuned row A beat piecewise-linear holds only only at K = 0 and was clearly worse from K = 2 on (1.43 / 2.15 at K = 2, 1.80 / 1.69 at K = 5, 0 of 8 bodies): the 7-coefficient spline posterior follows nearly exact holds less closely than straight lines between them. A prior that cannot fall back to holds only loses wherever the holds are good.
+1. Model: prior plus holds = L(flexion) + r(flexion). L is the piecewise-linear holds-only curve through the body's holds (the reference hold included, edge value held outside), r a learned residual. The population prior is over r = y - L as spline coefficients, fitted on the training bodies with their own holds. tau scales the residual prior's covariance and is tuned by the same inner cross-validation. tau -> 0 must give exactly holds only (a test). At K = 0, L is (about) zero, so the model reduces to the population curve.
+2. Rows: A (residual, tuned, all families), B (residual, tuned, same family), A-spline (today's tuned spline posterior, for transparency). A-untuned leaves the main table and stays in the CSV.
+3. tau grid widened to 1e-3 .. 1e5; report how many fold choices hit a grid edge.
+4. The sanity line is printed only for datasets with an explicit consistency of 0.
+Then: the STA-off check again with the new rows; the consistency 0 sanity row (stop if it fails); step 6 on all six datasets; the error-vs-K figure; the 5-line reading (with the STA-off result: SKEL skinning gives a shared flexion pattern at every consistency); steps 7 and 8. A commit after each step.
+
+My choices inside this decision (open to correction):
+- One residual prior per K. L depends on the holds used, so for prior + K holds the training bodies' residuals are taken against their own L through the reference hold and the same K extra holds (same order, 90, 30, 60, 110, 15 deg). A test body's residual at its K + 1 holds is then 0 by construction; the posterior conditions on those zeros with the residual noise.
+- How tau scales. With the covariance alone scaled, tau -> 0 gives L plus the population mean residual, not holds only. So tau scales the residual as a whole: covariance x tau and mean x sqrt(tau) (a residual draw times sqrt(tau); its second moment times tau). tau = 1 is the fitted residual prior, tau = 0 exactly holds only (no residual, band of the holds only). The noise scale s is fitted per tau as before, by the largest marginal likelihood of the inner-validation bodies' holds: for each K of the objective (1, 2, 3), the residuals of all their usable holds to their L_K, under the K-th residual prior. The posterior mean now depends on sqrt(tau) and s / tau separately, so s matters for the result.
+- L at K = 0 is the constant through the reference hold, the mean target over its frames. It is not exactly 0: on `skel_pop32_c00` median 0.07 deg, largest 0.26 deg and 0.43 mm over bodies and segments (`standin_pop64_c00` 0.07, 0.22 deg, 0.39 mm; one-off `<scratchpad>/diag/yref.py`). Kept as it is, so that tau -> 0 equals holds only at every K, K = 0 included; the K = 0 model is then the population curve of y - y_ref, within these offsets of the population curve.
+- A-spline is the tuned row A spline prior of the code above, with the widened grid (one grid for every tuned row). The sanity row and the first clear wins use rows A, B and A-spline (the main-table rows); A-untuned is in `verdicts.csv` only.
+- "Explicit consistency": `dataset.json` leaves `population_consistency` out at 0 (dataset bytes and hashes kept, step 2), so the explicit value is the key in the dataset's config file `configs/datasets/<name>.json`. The `_c00` configs have it at 0; `skel_pop32_sta_off.json` and the base configs do not. No config file or no key: no sanity line.
+- Grid edge: reported separately for tau and for the noise scale, with the count of fold choices at an edge.
 
 ### M8b Learning slice (2026-12-17)
 
