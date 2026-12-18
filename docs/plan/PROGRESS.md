@@ -85,6 +85,8 @@ Step 3, holds config (done, 2026-12-18):
 
 Next: step 4, generate the consistency variants (0, 0.5, 0.9) of `skel_pop32` and `standin_pop64`, with six holds.
 
+User (2026-12-18, after step 3): the four choices of steps 2 and 3 are approved: one fixed shared pattern for every dataset, one amount per body for all families, the saturation angle and time constant per body, full regeneration instead of a holds-only tool. Step 6 gets a sanity row (consistency 0: the prior adds nothing over holds only, as in M8b; otherwise stop and report) and the reading names the first consistency and K at which the prior beats holds only by a clear margin, with numbers (MILESTONES step 6).
+
 ### M8b Learning slice (2026-12-17)
 
 Plan:

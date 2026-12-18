@@ -21,8 +21,8 @@ Keys (all but name, label, generator, n_bodies, motions and mixes have defaults)
                             measured hold bone frames, which M11 makes.
     artefact_configs        folder of the family configs, relative to the repo; default configs/artefacts
     population_consistency  optional, 0 to 1, ASSUMED: sets population_consistency of every family of the mixes
-                            that has one (sim/artefacts/base.py), over the family configs; the shard labels
-                            then say it when above 0. Absent: the family configs' values
+                            that has one (sim/artefacts/base.py), over the family configs; above 0 the
+                            dataset label (and so every shard label) says it. Absent: the family configs' values
     recording_seed          root of the shard seeds, which draw only recording noise; default 0
     n_tattoos_per_segment   default 8
     split                   {"test_fraction": 0.25, "seed": 0}: the default body split, tagged in the manifest
@@ -214,7 +214,9 @@ def config_from_dict(values: dict) -> DatasetConfig:
     folder = REPO / values.pop('artefact_configs', DEFAULT_ARTEFACT_CONFIGS)
     params = family_params({name for mix in mixes for name in mix}, folder)
     if CONSISTENCY in values:
-        params = with_population_consistency(params, float(values.pop(CONSISTENCY)))
+        consistency = float(values.pop(CONSISTENCY))
+        params = with_population_consistency(params, consistency)
+        values['label'] = with_consistency(values.get('label', ''), consistency)
     return DatasetConfig(
         motions=tuple(motions),
         mixes=tuple(tuple(mix) for mix in mixes),

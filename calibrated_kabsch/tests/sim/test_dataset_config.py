@@ -80,7 +80,8 @@ def test_population_consistency_sets_every_slide_family():
         assert getattr(params, CONSISTENCY, None) == expected, name
     assert config.config_hash != base.config_hash
     assert config.to_dict()['params']['linear_rigid'][CONSISTENCY] == 0.9
-    assert config.shard_label(config.mix_of(0)) == f"{SMOKE['label']}; {CONSISTENCY_LABEL} 0.9"
+    assert config.label == f"{SMOKE['label']}; {CONSISTENCY_LABEL} 0.9"  # dataset.json says it too
+    assert config.shard_label(config.mix_of(0)) == config.label  # once
 
 
 def test_population_consistency_zero_keeps_the_hash():
@@ -157,3 +158,23 @@ def test_stand_in_configs_call_themselves_the_fallback():
         config = load_dataset_config(path)
         fallback = 'CI and no-licence fallback' in config.label
         assert fallback == (config.generator == 'standin'), path.name
+
+
+@pytest.mark.parametrize('base', ['skel_pop32', 'standin_pop64'])
+@pytest.mark.parametrize(('suffix', 'consistency'), [('c00', 0.0), ('c05', 0.5), ('c09', 0.9)])
+def test_consistency_variants(base, suffix, consistency):
+    """M8c step 4: the variants differ from their base dataset only in name, label, holds and consistency."""
+    config = load_dataset_config(DATASETS / f'{base}_{suffix}.json')
+    original = load_dataset_config(DATASETS / f'{base}.json')
+    assert config.name == f'{base}_{suffix}'
+    assert config.hold_flexions_deg == (0.0, 15.0, 30.0, 60.0, 90.0, 110.0)
+    assert {getattr(p, CONSISTENCY) for p in config.params.values() if hasattr(p, CONSISTENCY)} == {consistency}
+    assert f'{CONSISTENCY_LABEL} {consistency:g}' in config.label and 'six calibration holds' in config.label
+    assert config.label.count(CONSISTENCY_LABEL) == 1
+    for key in ('generator', 'n_bodies', 'population_seed', 'betas_std', 'side', 'motions', 'mixes', 'motion_seed'):
+        assert getattr(config, key) == getattr(original, key), key
+    assert (config.recording_seed, config.n_tattoos_per_segment, config.split) == (
+        original.recording_seed,
+        original.n_tattoos_per_segment,
+        original.split,
+    )

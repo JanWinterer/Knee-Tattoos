@@ -153,9 +153,11 @@ def consistency_of(params) -> float:
 
 
 def with_consistency(label: str, values) -> str:
-    """label, plus 'ASSUMED population consistency <c>' for the nonzero values (one or more floats)."""
+    """label, plus 'ASSUMED population consistency <c>' for the nonzero values (one or more floats), unless
+    the label says it already."""
     nonzero = sorted({float(c) for c in np.atleast_1d(values) if c > 0.0})
-    return f'{label}; {CONSISTENCY_LABEL} {", ".join(f"{c:g}" for c in nonzero)}' if nonzero else label
+    text = f'{CONSISTENCY_LABEL} {", ".join(f"{c:g}" for c in nonzero)}'
+    return f'{label}; {text}' if nonzero and text not in label else label
 
 
 def pattern_rng(name: str) -> np.random.Generator:

@@ -4,7 +4,7 @@ VIZ_TESTS := $(wildcard viz/tests)
 # threads for them cost more than the arithmetic (Phase 2 review). CI sets the same variables.
 TEST_ENV := OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
 
-.PHONY: setup lint test-fast check-fast check regression regression-record golden-record run data-smoke exp-smoke demo demo-skel
+.PHONY: setup lint test-fast check-fast check regression regression-record golden-record run data-smoke data-consistency exp-smoke demo demo-skel
 
 # marker_tracking has no [project] table, so it is not installable: its tests run from its folder
 # (pythonpath = ["."]) and only its requirements are installed. Torch and SKEL only with the licensed models.
@@ -53,6 +53,13 @@ run:
 
 data-smoke:
 	$(PY) -m calibrated_kabsch generate --config configs/datasets/smoke.json --overwrite
+
+# M8c consistency variants (0, 0.5, 0.9; six holds): SKEL needs the licensed models in models/skel/.
+data-consistency:
+	for c in c00 c05 c09; do \
+		$(PY) -m calibrated_kabsch generate --config configs/datasets/standin_pop64_$$c.json --overwrite || exit 1; \
+		$(PY) -m calibrated_kabsch generate --config configs/datasets/skel_pop32_$$c.json --overwrite || exit 1; \
+	done
 
 exp-smoke: data-smoke
 	$(PY) -m calibrated_kabsch compare --config configs/experiments/smoke.json
