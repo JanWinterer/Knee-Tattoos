@@ -19,7 +19,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M7 Generate command | DONE | see `git log --grep '^M7'` | 2026-12-17 |
 | M8 SE(3) and targets | DONE | see `git log --grep '^M8:'` | 2026-12-17 |
 | M8b Learning slice | DONE | see `git log --grep '^M8b:'` | 2026-12-18 |
-| M8c Population consistency, SKEL default | IN PROGRESS (step 6: residual model, STA-off check, sanity row passed; next step 6 on all six datasets) | | |
+| M8c Population consistency, SKEL default | IN PROGRESS (tau per K, STA-off rerun; next step 7, the learning viewer) | | |
 | M9 Features and basis | TODO | | |
 | M10 Correction model and population fit | TODO | | |
 | M11 Holds, fine-tuning, estimator integration | TODO | | |
@@ -326,6 +326,27 @@ My choices inside b (open to correction):
 - A-spline keeps one tau tuned on K = 1, 2, 3 (it has one spline prior for every K, not one per K); A-untuned unchanged.
 - `tau.csv` gets a `holds` column: the K of the tau (rows A and B), empty for A-spline. Grid-edge counts per row count every (fold, K) choice.
 - The config hash check runs in the `consistency` command (it needs `sim`, which `learning` may not import): a dataset with a config file whose resolved hash differs from its `dataset.json` is refused before any fit. A dataset without a config file has no explicit consistency and no sanity line, as before, and is not checked. Today all six step 6 datasets and `skel_pop32_sta_off` match; `smoke` and `standin_pop64` do not (their labels changed in step 1 and they were not regenerated; not step 6 inputs).
+
+Per-K tau, code (done, `42883b9`):
+- `core/correction/residual.py`: `ResidualPrior.per_k` (K -> tau, noise scale), `scaled_per_k`, `strength(k)`; with `per_k` set, a K without one is refused. `posterior` gives holds only when the tau of its K is 0. `learning/prior_strength.py`: `tune_prior` split into `inner_pairs` (one inner fit per inner fold) and `grid_search`; `tune_prior_per_k` runs the grid search once per K on the shared inner fits, objective and likelihood at that K alone. `learning/consistency.py`: rows A and B tuned per K for the run's K plus the preview's curve K (3); `tau.csv` has `holds` (empty for A-spline); `table.md` shows tau per dataset, row and K across the folds (row B of the main family; all of row B in `tau.csv`); the grid-edge counts count every (fold, K) choice. CLI: `check_config_hash` refuses a dataset whose config file resolves to another hash than its `dataset.json`, before any fit.
+- Tests: `test_residual.py` (tau = 0 is exactly holds only at K = 0 to 5; per K: tau 0 at one K gives holds only there and the other K their own strength, for each K; a K without a strength refused; likelihood refused at a tau-0 K). `test_consistency.py` (tau per K recorded for rows A and B, objective at that K; the spy covers both tuning functions; a config file that differs is refused by `check_config_hash` and the CLI, nothing written; the committed step 6 configs match their datasets).
+- `make check-fast`: exit 0. ruff: all checks passed. calibrated_kabsch 1113 passed, 3 deselected (47.69 s); marker_tracking 154 (0.29 s); viz 112 passed, 1 deselected (13.42 s). `make regression`: 4 passed. Goldens: 5 passed.
+
+STA-off check with tau per K (done, 2026-12-18):
+- Command: `OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 .venv/bin/python -m calibrated_kabsch consistency --dataset output/calibrated_kabsch/datasets/skel_pop32_sta_off --out output/calibrated_kabsch/consistency_sta_off` at `42883b9` (clean), 2 min 18 s wall. Numbers from `kabsch_verdicts.csv`, `verdicts.csv` of that folder. Synthetic, TRACKING-ONLY.
+- K = 0 (`prior_0`, reference hold only) against plain Kabsch, every family pooled (32 bodies). Kabsch median flexion 0.80, varus 0.62 deg; p95 4.27, 7.84 deg:
+
+  | row | flexion median | ratio | p95 | wins | varus median | ratio | p95 | wins | clear |
+  |---|---|---|---|---|---|---|---|---|---|
+  | A (residual, tau per K) | 0.44 | 0.54 | 2.77 | 29 of 32 | 0.54 | 0.87 | 8.36 | 28 of 32 | flexion yes, varus no |
+  | B (residual, tau per K) | 0.41 | 0.50 | 2.42 | 28 of 32 | 0.53 | 0.86 | 7.98 | 22 of 32 | flexion yes, varus no |
+  | A-spline | 0.43 | 0.53 | 2.58 | 26 of 32 | 0.97 | 1.56 | 7.53 | 10 of 32 | flexion yes, varus no |
+  | A-untuned (CSV only) | 0.38 | 0.47 | 1.91 | 29 of 32 | 0.63 | 1.01 | 8.56 | 18 of 32 | flexion yes, varus no |
+
+  With one tau (run before): row A 0.78 (ratio 0.97), row B 0.76 (0.95). With tau per K the residual rows keep the SKEL skinning flexion pattern at K = 0, as A-spline and A-untuned do. In varus row A is a little better than Kabsch in median (0.87, 28 of 32) but its p95 is larger (8.36 vs 7.84), so not clear.
+- K = 1 against Kabsch: row A 0.10 / 0.21, row B 0.10 / 0.20 (32 of 32 in both), as before.
+- Against holds only (`linear_rigid`, 8 bodies), median ratio flexion / varus: row A 0.53 / 0.91 (K = 0, 8 and 8 of 8 bodies, not clear: varus above 0.8), 0.98 / 0.99, 0.96 / 1.03, 0.98 / 0.98, 0.97 / 0.99 (K = 1, 2, 3, 5); row B 0.56 / 0.77 (K = 0, 8 and 5 of 8, not clear: wins), then 0.95 to 0.99 / 0.98 to 1.03. From K = 1 on the residual rows still fall back to holds only.
+- tau: row A at K = 0 0.316 in all four folds; at K >= 1 0.001 to 0.01. Row B `linear_rigid` at K = 0 0.316, 1, 1, 1. Grid edges: row A tau 13 of 20 choices (the lower edge, K >= 1: without STA there is no residual to learn), noise scale 4 of 20; row B tau 32 of 80, noise 16 of 80; A-spline 0 of 4.
 
 ### M8b Learning slice (2026-12-17)
 
