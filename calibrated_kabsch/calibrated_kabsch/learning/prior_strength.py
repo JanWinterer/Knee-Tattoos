@@ -17,6 +17,10 @@ tau and the residual noise by s. The spline posterior mean depends on them only 
    its motion shards and every frame (flagged included);
 4. tau is the grid value with the lowest objective (the first on a tie), s its noise scale.
 
+Per K (user, 2026-12-18; tune_prior_per_k): the residual rows tune tau and s once for each K, with the K-th
+residual prior, the objective at that K alone and the likelihood of the residuals to the line through the first
+K + 1 holds; the inner fits are shared by every K.
+
 Test bodies never enter. Synthetic data, oracle calibration and simulator holds: TRACKING-ONLY.
 """
 
@@ -156,9 +160,47 @@ def tune_prior(
     if not inner_ok(bodies, inner_fold):
         logger.warning('%d training bodies: too few for an inner split, prior left untuned', len(bodies))
         return {'tuned': False, 'tau': 1.0, 'noise_scale': 1.0, 'n_bodies': len(bodies), 'reason': 'too few bodies'}
+    pairs = inner_pairs(bodies, inner_fold, data, fit)
+    return {**grid_search(pairs, ks, tau_grid, noise_grid), 'inner_folds': len({inner_fold[b] for b in bodies})}
+
+
+def tune_prior_per_k(
+    bodies: list[str],
+    inner_fold: dict[str, int],
+    data: dict[str, TuningBody],
+    fit: PriorFit,
+    ks: tuple[int, ...],
+    tau_grid: tuple[float, ...] = TAU_GRID,
+    noise_grid: tuple[float, ...] = NOISE_GRID,
+) -> dict:
+    """tune_prior once for each K of ks, with the objective and the likelihood at that K alone; the inner fits
+    (one per inner fold, covering every K of ks) are shared. The record: tuned, per_k (K -> the tune_prior record),
+    n_bodies, inner_folds; too few bodies: every K untuned (tau = s = 1)."""
+    bodies = sorted(bodies)
+    if not inner_ok(bodies, inner_fold):
+        logger.warning('%d training bodies: too few for an inner split, prior left untuned', len(bodies))
+        untuned = {'tuned': False, 'tau': 1.0, 'noise_scale': 1.0, 'n_bodies': len(bodies), 'reason': 'too few bodies'}
+        return {'tuned': False, 'n_bodies': len(bodies), 'per_k': {int(k): dict(untuned) for k in ks}}
+    pairs = inner_pairs(bodies, inner_fold, data, fit)
+    n_inner = len({inner_fold[b] for b in bodies})
+    per_k = {int(k): {**grid_search(pairs, (k,), tau_grid, noise_grid), 'inner_folds': n_inner} for k in ks}
+    return {'tuned': True, 'n_bodies': len(bodies), 'inner_folds': n_inner, 'per_k': per_k}
+
+
+def inner_pairs(bodies: list[str], inner_fold: dict[str, int], data: dict[str, TuningBody], fit: PriorFit):
+    """Each training body with the prior fitted on the bodies outside its inner fold."""
     folds = sorted({inner_fold[b] for b in bodies})
     priors = {f: fit([b for b in bodies if inner_fold[b] != f], f'inner fold {f}') for f in folds}
-    pairs = [(priors[inner_fold[b]], data[b]) for b in bodies]
+    return [(priors[inner_fold[b]], data[b]) for b in bodies]
+
+
+def grid_search(
+    pairs: list[tuple[Prior, TuningBody]],
+    ks: tuple[int, ...],
+    tau_grid: tuple[float, ...] = TAU_GRID,
+    noise_grid: tuple[float, ...] = NOISE_GRID,
+) -> dict:
+    """Steps 2 to 4 of the module docstring on these inner-validation pairs, and the record (tune_prior)."""
     grid = []
     for tau in tau_grid:
         s, loglik = noise_scale(pairs, tau, noise_grid, ks)
@@ -176,7 +218,7 @@ def tune_prior(
     noise_edge = chosen['noise_scale'] in (noise_grid[0], noise_grid[-1])
     edge = tau_edge or noise_edge
     if edge:
-        logger.warning('tau %g, noise scale %g: at a grid edge', chosen['tau'], chosen['noise_scale'])
+        logger.warning('K %s: tau %g, noise scale %g at a grid edge', ks, chosen['tau'], chosen['noise_scale'])
     return {
         'tuned': True,
         'tau': chosen['tau'],
@@ -186,8 +228,7 @@ def tune_prior(
         'tau_at_edge': bool(tau_edge),
         'noise_at_edge': bool(noise_edge),
         'at_grid_edge': bool(edge),
-        'n_bodies': len(bodies),
-        'inner_folds': len(folds),
-        'holds_k': list(ks),
+        'n_bodies': len({body.body_id for _, body in pairs}),
+        'holds_k': [int(k) for k in ks],
         'grid': grid,
     }

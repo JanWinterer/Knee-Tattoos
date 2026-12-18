@@ -208,35 +208,46 @@ def test_tau_is_tuned_per_fold_and_recorded(tiny):
     _, out = tiny
     record = json.loads((out / paths.CONSISTENCY_JSON).read_text())
     taus = pd.read_csv(out / 'tau.csv').fillna({'family': ''})
-    assert len(taus) == 3 * 4  # folds x (row A, row A-spline, row B of two families)
+    ks = [0, 1, 2, 3]  # the run's K (0, 1, 2) and the preview's curve K (3), each its own tau in rows A and B
+    assert len(taus) == 3 * (1 + len(ks) + 2 * len(ks))  # folds x (A-spline, row A per K, row B per family and K)
+    assert taus.loc[taus['row'] == 'A-spline', 'holds'].isna().all()
+    assert sorted(taus.loc[taus['row'] == 'A', 'holds'].unique()) == ks
     for f in record['datasets'][0]['folds']:
-        for a in (f['tuning']['A'], f['tuning']['A-spline']):  # 4 train bodies, 2 per mix: 2 inner folds of 2
+        a_rec = f['tuning']['A']
+        assert a_rec['tuned'] and sorted(map(int, a_rec['per_k'])) == ks
+        for k, a in [('all', f['tuning']['A-spline']), *a_rec['per_k'].items()]:  # 4 train bodies: 2 inner folds
             assert a['tuned'] and a['inner_folds'] == 2 and a['n_bodies'] == 4
             assert a['tau'] in TAU_GRID and a['noise_scale'] in NOISE_GRID and len(a['grid']) == len(TAU_GRID)
             assert a['objective'] == min(g['objective'] for g in a['grid']) and a['objective_untuned'] > 0
             assert a['at_grid_edge'] == (a['tau_at_edge'] or a['noise_at_edge'])
-        assert all(not t['tuned'] and t['tau'] == 1.0 for t in f['tuning']['B'].values())  # 2 bodies: too few
+            assert a['holds_k'] == ([1, 2, 3] if k == 'all' else [int(k)])  # per K: the objective at that K
+        for rec in f['tuning']['B'].values():  # 2 bodies: too few, every K untuned
+            assert not rec['tuned'] and all(not t['tuned'] and t['tau'] == 1.0 for t in rec['per_k'].values())
     assert set(taus['row']) == {'A', 'A-spline', 'B'} and (taus.loc[taus['row'] != 'B', 'tuned']).all()
     edges = record['grid_edges']
-    assert set(edges) == {'A', 'A-spline'} and all(e['choices'] == 3 for e in edges.values())
+    assert set(edges) == {'A', 'A-spline'} and edges['A-spline']['choices'] == 3 and edges['A']['choices'] == 12
     assert TAU_GRID[0] == pytest.approx(1e-3) and TAU_GRID[-1] == pytest.approx(1e5) and len(TAU_GRID) == 17
 
 
 def test_tau_never_sees_the_test_bodies(tiny, monkeypatch):
     folder, _ = tiny
     seen = []
-    real = con.tune_prior
 
-    def spy(bodies, inner_fold, data, fit, *args, **kwargs):
-        seen.append(set(bodies))
-        return real(bodies, inner_fold, {b: data[b] for b in bodies}, fit, *args, **kwargs)
+    def spy(real):
+        def wrapped(bodies, inner_fold, data, fit, *args, **kwargs):
+            seen.append(set(bodies))
+            return real(bodies, inner_fold, {b: data[b] for b in bodies}, fit, *args, **kwargs)
 
-    monkeypatch.setattr(con, 'tune_prior', spy)
+        return wrapped
+
+    monkeypatch.setattr(con, 'tune_prior', spy(con.tune_prior))
+    monkeypatch.setattr(con, 'tune_prior_per_k', spy(con.tune_prior_per_k))
     _, record = con.dataset_errors(folder, (1,))
     calls = iter(seen)
     for f in record['folds']:
         for _ in range(2 + len(f['tuning']['B'])):  # rows A-spline and A, then row B per test family
             assert not next(calls) & set(f['test_bodies'])
+    assert next(calls, None) is None
 
 
 def test_cli_prints_the_sanity_row(tiny, tmp_path, capsys):
@@ -284,3 +295,28 @@ def test_cli_prints_the_sanity_line_only_with_an_explicit_zero(tmp_path, monkeyp
         cli.main(['consistency', '--dataset', 'x', '--out', str(tmp_path)])
         printed = capsys.readouterr().out
         assert (line in printed) if line else ('Sanity' not in printed)
+
+
+def test_cli_refuses_a_dataset_whose_config_hash_differs_from_its_config_file(tiny, tmp_path, monkeypatch):
+    folder, _ = tiny
+    monkeypatch.setattr(paths, 'DATASET_CONFIGS', tmp_path / 'configs')
+    (tmp_path / 'configs').mkdir()
+    assert cli.check_config_hash(folder) is None  # no config file: not checked, no explicit consistency
+    config = tmp_path / 'configs' / f'{folder.name}.json'
+    config.write_text(json.dumps(TINY))
+    assert cli.check_config_hash(folder) == dataset.read_manifest(folder).config_hash
+    config.write_text(json.dumps({**TINY, 'label': TINY['label'] + ' (edited)'}))
+    with pytest.raises(ValueError, match='config hash'):
+        cli.check_config_hash(folder)
+    with pytest.raises(SystemExit, match='config hash'):
+        cli.main(['consistency', '--dataset', str(folder), '--out', str(tmp_path / 'out'), '--holds', '0'])
+    assert not (tmp_path / 'out').exists()
+
+
+def test_the_committed_step_6_configs_match_their_datasets():
+    """The six consistency variants on disk were made from today's config files (skipped without them)."""
+    present = [f for f in con.DEFAULT_DATASETS if (f / 'dataset.json').exists()]
+    if not present:
+        pytest.skip('no step 6 dataset in output/')
+    for folder in present:
+        assert cli.check_config_hash(folder) is not None

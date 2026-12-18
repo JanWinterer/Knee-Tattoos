@@ -296,10 +296,30 @@ def preview_bodies(dataset_folder: str, bodies: list[str], out: str | None, hold
     return written
 
 
+def check_config_hash(folder: str | Path) -> str | None:
+    """The config hash of configs/datasets/<name>.json, resolved as generate resolves it, checked against the
+    config_hash of the dataset's dataset.json (user, 2026-12-18): the explicit consistency read from the file is the
+    one the data was made with. None without a config file (no explicit consistency); a mismatch is refused."""
+    folder = Path(folder)
+    path = paths.DATASET_CONFIGS / f'{folder.name}.json'
+    if not path.exists():
+        return None
+    stored = json.loads((folder / 'dataset.json').read_text())['config_hash']
+    resolved = load_dataset_config(path).config_hash
+    if resolved != stored:
+        raise ValueError(
+            f'{folder}: config hash {stored[:12]} in dataset.json, but {path} resolves to {resolved[:12]}; '
+            'regenerate the dataset or restore its config'
+        )
+    return resolved
+
+
 def consistency_results(folders: list[str] | None, out: str | None, holds: list[int], command: str) -> Path:
     """The consistency command: write the M8c results table and print the sanity row and the first clear wins."""
     folders = folders or [str(f) for f in consistency.DEFAULT_DATASETS]
     try:
+        for folder in folders:
+            check_config_hash(folder)
         written = consistency.run_consistency(
             folders,
             out or paths.CONSISTENCY,
@@ -320,13 +340,17 @@ def consistency_results(folders: list[str] | None, out: str | None, holds: list[
         for row, hit in rows.items():
             where = 'never' if hit is None else f'consistency {hit["consistency"]}, K = {hit["holds"]}'
             print(f'First clear win, {family}, {generator}, row {row}: {where}')
+
+    def per_k(rec: dict) -> str:
+        return ', '.join(f'K{k} {t["tau"]:g}' for k, t in rec['per_k'].items())
+
     for d in record['datasets']:
         for f in d['folds']:
             a, sp, b = f['tuning']['A'], f['tuning']['A-spline'], f['tuning']['B'].get(family)
-            line = f'{d["name"]} fold {f["fold"]}: tau A {a["tau"]:g} (noise scale {a["noise_scale"]:g})'
+            line = f'{d["name"]} fold {f["fold"]}: tau A ({per_k(a)})'
             line += f', tau A-spline {sp["tau"]:g} (noise scale {sp["noise_scale"]:g})'
             if b is not None:
-                line += f', tau B {family} {b["tau"]:g} (noise scale {b["noise_scale"]:g})'
+                line += f', tau B {family} ({per_k(b)})'
             print(line)
     for row, c in record['grid_edges'].items():
         print(f'Grid edge, row {row}: tau {c["tau_at_edge"]}, noise scale {c["noise_at_edge"]} of {c["choices"]}')
