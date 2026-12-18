@@ -1,6 +1,6 @@
 {
   "name": "standin_pop64",
-  "label": "synthetic: stand-in bodies (not SKEL); ASSUMED artefact amplitudes, not measured",
+  "label": "synthetic: stand-in bodies (not SKEL), the CI and no-licence fallback; ASSUMED artefact amplitudes, not measured",
   "generator": "standin",
   "n_bodies": 64,
   "population_seed": 0,

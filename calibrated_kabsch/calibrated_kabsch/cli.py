@@ -3,7 +3,7 @@
     python -m calibrated_kabsch list
     python -m calibrated_kabsch artefacts <family config or folder> [--out DIR] [--bodies 3] [--seed 0]
     python -m calibrated_kabsch generate --config configs/datasets/<name>.json [--out DIR] [--workers N] [--overwrite]
-    python -m calibrated_kabsch preview --dataset <dataset folder> --body <test body> [--body ...] [--holds 1 3 5]
+    python -m calibrated_kabsch preview [--dataset <dataset folder>] --body <test body> [--body ...] [--holds 1 3 5]
     python -m calibrated_kabsch run --trial <name or folder> [--fitter kabsch] [--clean-points seen|all] [--name <run>]
 
 Robust per-segment fit (core/robust/, docs/ROBUST_FIT.md), every part off unless asked for:
@@ -39,6 +39,8 @@ output/calibrated_kabsch/datasets/<name>/. Synthetic: stand-in or SKEL bodies, A
 preview is the learning slice (M8b, learning/preview.py): the correction fitted on the dataset's train bodies,
 fine-tuned on K holds of each test body and applied offline to its motions (the estimator is unchanged). It
 writes the numbers to output/calibrated_kabsch/preview/<dataset>/<body>/; python -m knee_viz preview draws them.
+The default dataset is skel_pop32 (SKEL bodies, the main dataset); stand-in datasets are the CI and no-licence
+fallback.
 """
 
 from __future__ import annotations
@@ -340,7 +342,7 @@ def main(argv=None) -> None:
     gen.add_argument('--workers', type=int, help='worker processes (default: cores, at most 8; 2 for SKEL)')
     gen.add_argument('--overwrite', action='store_true', help='replace an existing dataset folder')
     pre = sub.add_parser('preview', help='learning slice on test bodies of a dataset (synthetic, TRACKING-ONLY)')
-    pre.add_argument('--dataset', required=True, help='dataset folder, e.g. output/calibrated_kabsch/datasets/smoke')
+    pre.add_argument('--dataset', default=str(paths.MAIN_DATASET), help='dataset folder (default %(default)s)')
     pre.add_argument('--body', action='append', required=True, help='test body id (body:test); repeat for more')
     pre.add_argument('--out', help=f'output folder (default {paths.PREVIEW}/<dataset>)')
     pre.add_argument('--holds', type=int, nargs='+', default=list(HOLDS), help='K holds (default %(default)s)')

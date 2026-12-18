@@ -116,7 +116,7 @@ def test_missing_numbers_are_explained(tmp_path):
 
 def test_cli_draws_saved_numbers(tmp_path, capsys):
     fake_preview(tmp_path)
-    cli.main(['preview', 'unused_dataset', '--body', 'standin_004', '--out', str(tmp_path), '--saved'])
+    cli.main(['preview', '--body', 'standin_004', '--out', str(tmp_path), '--saved'])  # dataset: the default
     assert f'Wrote {tmp_path / "standin_004" / FLEXION_ERROR_PNG}' in capsys.readouterr().out
 
 

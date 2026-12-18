@@ -111,3 +111,11 @@ def test_load_names_the_file(tmp_path):
 def test_a_config_without_test_split_is_fine():
     config = config_from_dict(SMOKE | {'n_bodies': 1, 'split': {'test_fraction': 0.0}})
     assert config.split.n_test(config.n_bodies) == 0
+
+
+def test_stand_in_configs_call_themselves_the_fallback():
+    """M8c: SKEL bodies are the main dataset; every stand-in dataset says it is the CI and no-licence fallback."""
+    for path in sorted(DATASETS.glob('*.json')):
+        config = load_dataset_config(path)
+        fallback = 'CI and no-licence fallback' in config.label
+        assert fallback == (config.generator == 'standin'), path.name

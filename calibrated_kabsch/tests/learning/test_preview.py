@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from calibrated_kabsch import cli
+from calibrated_kabsch import cli, paths
 from calibrated_kabsch.core import knee_angles
 from calibrated_kabsch.data import dataset
 from calibrated_kabsch.learning.preview import HoldObservation, hold_order, run_preview, train_body_ids
@@ -129,3 +129,12 @@ def test_cli_reports_the_capped_holds(tiny, tmp_path, capsys):
     assert meta['holds_k'] == [1, 4] and meta['curve_holds'] == 3  # the curves' K is fitted though not asked
     with pytest.raises(SystemExit, match='preview: '):
         cli.main(['preview', '--dataset', str(folder), '--body', 'nobody', '--out', str(tmp_path)])
+
+
+def test_cli_defaults_to_the_main_dataset(tiny, tmp_path, monkeypatch, capsys):
+    """M8c: without --dataset the preview runs on paths.MAIN_DATASET (skel_pop32 outside this test)."""
+    assert paths.MAIN_DATASET.name == 'skel_pop32'
+    folder, body, _ = tiny
+    monkeypatch.setattr(paths, 'MAIN_DATASET', folder)
+    cli.main(['preview', '--body', body, '--out', str(tmp_path)])
+    assert json.loads((tmp_path / body / PREVIEW_JSON).read_text())['dataset_folder'] == str(folder)

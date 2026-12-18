@@ -16,6 +16,7 @@ RUNS = OUTPUT / 'runs'
 ARTEFACTS = OUTPUT / 'artefacts'
 CURVES_CSV, ARTEFACTS_JSON = 'curves.csv', 'artefacts.json'  # artefact figure data (sim/artefacts/curves.py)
 DATASETS = OUTPUT / 'datasets'
+MAIN_DATASET = DATASETS / 'skel_pop32'  # default of every result and preview (M8c); stand-in: tests, CI
 PREVIEW = OUTPUT / 'preview'
 PREVIEW_JSON = 'preview.json'  # learning slice preview of one test body (learning/preview.py)
 

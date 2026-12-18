@@ -129,6 +129,20 @@ Steps:
 6. Run it for one test body of `linear_rigid` and one of `hysteresis`. Open commands and a 3-line reading with numbers from the run in `PROGRESS.md`.
 Acceptance: B-spline partition of unity; the population fit recovers mean and covariance from synthetic linear-Gaussian bodies; the posterior equals the prior with no holds and least squares with a flat prior; the preview writes both PNGs from a dataset folder.
 
+### M8c Population consistency, SKEL default
+Added by the user (2026-12-18). Reasoning from M8b (user, 2026-12-18): the holds fixed most of the error, but the population prior added nothing and its mean alone was worse than plain Kabsch. Cause: the M6 families draw each body's slide direction at random, so the population mean is about zero by construction and pretraining has nothing to learn. Real tissue tends to share a sliding pattern across people, differing mainly in amount. Hysteresis is a known limit of static holds: recorded, no change.
+Steps, one commit each (stop at half context after a step, next step named in `PROGRESS.md`):
+1. SKEL as main dataset: `skel_pop32` is the default for every results config, every preview and `make demo-skel`. The stand-in stays for tests, CI and quick checks; `make demo` (stand-in) labels itself as the CI and no-licence fallback on every figure.
+2. Population consistency: `population_consistency` in [0, 1] on the artefact families, drawn from the tissue stream, labelled ASSUMED. 0 = per-body random direction (today, bit-identical by default), 1 = one shared population pattern scaled per body, in between a blend. Tests: at 1 all bodies share the direction, at 0 the output equals today's bytes.
+3. Holds: up to 6 holds per body (0, 15, 30, 60, 90, 110 deg) in the holds config. Regenerate the holds shards only.
+4. Generate consistency variants 0, 0.5 and 0.9 of `skel_pop32` (main) and `standin_pop64` (comparison). Wall time and size per dataset in `PROGRESS.md`.
+5. Extrapolation: beyond the training flexion range hold the edge value and flag the frame `OUT_OF_FLEX_BAND`. Shade that region in the figures.
+6. Results table: K = 1, 2, 3, 5 holds, test bodies of `linear_rigid` (family-stratified split), consistency 0, 0.5, 0.9, SKEL and stand-in side by side: median and p95 flexion and varus error for plain Kabsch, prior only, prior + K holds, holds only. CSV and Markdown in `output/`, the command, and a knee_viz figure "error vs K holds, one line per consistency level". A 5-line reading: when does the prior beat holds only, does body shape change the answer.
+7. Previews: `knee_viz preview` on one SKEL test body at consistency 0.9.
+8. CI time: `pytest --durations=15`, mark the slowest tests slow until the fast suite is clearly under 60 s on CI; they stay in `make check`.
+All results synthetic, ASSUMED amplitudes, TRACKING-ONLY, labelled on every figure and table. Then `make check`, `make regression`, push. The step 6 table decides the focus of M9.
+Acceptance: the step tests pass; `make regression` and the viewer goldens unchanged; consistency 0 reproduces today's dataset bytes; the step 6 table and figure exist with their labels.
+
 ### M9 Features and basis
 Steps: `ck/learning/features.py` builds observable features: first-pass flexion, femur cluster rotation change (hip proxy), body anthropometrics. An oracle variant with true hip angles. `ck/core/correction/basis.py`: cubic B-spline in flexion, optional linear hip terms.
 Acceptance: basis partition-of-unity test, feature shapes, the hip proxy matches true hip change on a stand-in trial with still pelvis (tolerance stated in the test).
@@ -157,6 +171,8 @@ Acceptance: `make exp-smoke` runs every method on the smoke dataset and writes `
 
 User decision (2026-12-17): the leave-bodies-out split is stratified by artefact family, using the manifest's `family:` split tags (M7). No regeneration: the splits are drawn from the existing datasets.
 
+User decision (2026-12-18, M8c): `skel_pop32` (and its consistency variants) is the default dataset of every results config; the stand-in datasets are for tests, CI and quick checks.
+
 ### M13 Metrics and policy
 Steps: `ck/evaluation/policy.py` (council per-DOF policy), `uncertainty.py` (coverage), matched-flexion change errors, `summary.csv`.
 Acceptance: unit tests per metric on hand-made inputs.
@@ -172,6 +188,8 @@ Acceptance: dashboard builds from the smoke experiment, opens offline, every fig
 ### M15 Demo and release
 Steps: `make demo` (smoke-sized population on the stand-in, train, evaluate, dashboard, opens the page). `make demo-skel` (SKEL bodies, local only). Fill `docs/plan/DEMO_SCRIPT.md`. README: quick start, results-are-synthetic box, CI badge, viewer screenshots. Tag `v0.2-xmas`.
 Acceptance: fresh clone, `make setup && make demo` succeeds. Human dry run.
+
+User decision (2026-12-18, M8c): `make demo-skel` uses `skel_pop32` and is the main demo. `make demo` (stand-in) says on every figure that it is the CI and no-licence fallback (the stand-in dataset labels already do; the demo's run figures take it from their label too, a deliberate golden change in this milestone).
 
 ---
 

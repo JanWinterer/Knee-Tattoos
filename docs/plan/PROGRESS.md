@@ -19,6 +19,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M7 Generate command | DONE | see `git log --grep '^M7'` | 2026-12-17 |
 | M8 SE(3) and targets | DONE | see `git log --grep '^M8:'` | 2026-12-17 |
 | M8b Learning slice | DONE | see `git log --grep '^M8b:'` | 2026-12-18 |
+| M8c Population consistency, SKEL default | IN PROGRESS | | |
 | M9 Features and basis | TODO | | |
 | M10 Correction model and population fit | TODO | | |
 | M11 Holds, fine-tuning, estimator integration | TODO | | |
@@ -45,6 +46,25 @@ Recorded on the Mac (Python 3.12.16, `.venv/bin/python --version`) at `a32a3b8`,
 Newest entry on top. Per milestone: plan, what changed (files), commands run with results, open issues, next step.
 
 Phase tags: `phase-0-done` on `8b89a8d` (M1). `phase-1-done` on the commit that adds the Phase 1 review entry below (the last commit, as the user asked). `phase-2-done` on the commit that adds the Phase 2 review entry below, the same way.
+
+### M8c Population consistency, SKEL default (2026-12-18)
+
+Reasoning from M8b (user, 2026-12-18): the holds fixed most of the error, but the population prior added nothing and its mean alone was worse than plain Kabsch. Cause: the M6 families draw each body's slide direction at random, so the population mean is about zero by construction and pretraining has nothing to learn. Real tissue tends to share a sliding pattern across people, differing mainly in amount. Hysteresis is a known limit of static holds: recorded, no change.
+
+Plan (8 steps in `MILESTONES.md`, one commit each):
+1. SKEL default where code exists today (previews, the step 6 results command); the M12 results configs and the M15 demos follow it (recorded in their milestones: `compare`, `dashboard` and `configs/experiments/` do not exist yet). Stand-in dataset labels say "CI and no-licence fallback".
+2. `population_consistency` on the skin families: a shared population pattern from a fixed population stream, blended with the body's own draw; 0 skips the shared draw entirely, so today's bytes stay.
+3. Holds config: a list of hold angles (default today's 0, 30, 60, 90), 6 holds for the variants; only holds shards regenerate.
+4. to 8. as listed; the council blueprint is not in the repo, so `OUT_OF_FLEX_BAND` follows the user's description (edge value held, frame flagged).
+
+Step 1, SKEL as main dataset (done, 2026-12-18):
+- `paths.MAIN_DATASET` = `output/calibrated_kabsch/datasets/skel_pop32`. `python -m knee_viz preview [<dataset>] --body <id>` and `python -m calibrated_kabsch preview [--dataset <folder>] --body <id>` default to it.
+- `configs/datasets/smoke.json` and `standin_pop64.json` labels now say "stand-in bodies (not SKEL), the CI and no-licence fallback", so every figure and table drawn from a stand-in dataset says it. The datasets on disk keep the old label until step 4 regenerates them.
+- Not doable yet, recorded instead: `make demo` and `make demo-skel` call `calibrated_kabsch compare` and `knee_viz dashboard`, which do not exist (M12, M14), and there is no `configs/experiments/`. MILESTONES M12 says every results config defaults to `skel_pop32`; M15 says `make demo-skel` is the main demo and `make demo` labels itself the fallback on every figure (its run labels come from the scenario trial notes, which the viewer goldens check, so that is a deliberate golden change there). MASTER_PLAN 5.5 and 6 carry the M8c reasoning.
+- Tests: `test_dataset_config.py::test_stand_in_configs_call_themselves_the_fallback` (every committed stand-in config says it, the SKEL one does not), `test_preview.py::test_cli_defaults_to_the_main_dataset`, the viz `--saved` test without a dataset argument.
+- `make check-fast`: exit 0, 45.6 s wall; calibrated_kabsch 987 passed, 3 deselected (31.90 s); marker_tracking 154 (0.26 s); viz 109 passed, 1 deselected (12.77 s). `make regression`: 4 passed. Goldens: 5 passed.
+
+Stopped after step 1: the context passed half (the M8b work ran in the same context). Next: step 2, population consistency.
 
 ### M8b Learning slice (2026-12-17)
 

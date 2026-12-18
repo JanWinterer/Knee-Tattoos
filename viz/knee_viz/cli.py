@@ -3,7 +3,7 @@
     python -m knee_viz report <run folder>     figures of one run, written into its folder
     python -m knee_viz report <trial>/<run>     the same, for a run under output/calibrated_kabsch/runs/
     python -m knee_viz artefacts <config>       one PNG per artefact family (synthetic, ASSUMED amplitudes)
-    python -m knee_viz preview <dataset folder> --body <test body>   learning slice figures (M8b)
+    python -m knee_viz preview [<dataset folder>] --body <test body>   learning slice figures (M8b)
 
 Make the run first: python -m calibrated_kabsch run --trial <trial> (numbers only).
 
@@ -15,6 +15,8 @@ python -m calibrated_kabsch artefacts <config> as its own process, which saves t
 preview runs python -m calibrated_kabsch preview --dataset <folder> --body <id> as its own process (fit on the
 train bodies, fine-tune on the test body's holds, apply offline), then draws correction.png and
 flexion_error.png into output/calibrated_kabsch/preview/<dataset>/<body>/. --saved draws the saved numbers only.
+The default dataset is skel_pop32 (SKEL bodies, the main dataset); stand-in datasets are the CI and no-licence
+fallback and say so in their label.
 """
 
 from __future__ import annotations
@@ -93,7 +95,9 @@ def main(argv=None) -> None:
     f.add_argument('--seed', type=int, default=0, help='population seed (default %(default)s)')
     f.add_argument('--curves', help='draw the saved figure data in this folder, compute nothing')
     p = sub.add_parser('preview', help='learning slice figures of test bodies (synthetic, TRACKING-ONLY)')
-    p.add_argument('dataset', help='dataset folder, e.g. output/calibrated_kabsch/datasets/standin_pop64')
+    p.add_argument(
+        'dataset', nargs='?', default=str(paths.MAIN_DATASET), help='dataset folder (default %(default)s, SKEL bodies)'
+    )
     p.add_argument('--body', action='append', required=True, help='test body id (body:test); repeat for more')
     p.add_argument('--out', help=f'folder of the numbers and PNGs (default {paths.PREVIEW}/<dataset>)')
     p.add_argument('--holds', type=int, nargs='+', help='K holds (default: calibrated_kabsch preview default)')

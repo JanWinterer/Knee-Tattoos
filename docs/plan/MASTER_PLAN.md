@@ -314,6 +314,8 @@ output/experiments/<experiment>/<config_hash>/
 - Tissue seed rule: the artefact coefficients, the skin sliding behaviour of a body, are drawn from the body's seed, so the holds and the motions of one body share the same tissue. Per-shard seeds draw only recording noise (camera noise, dropout). The body seed feeds independent streams (`sim/population.body_rng`): `shape` for the betas or stand-in shape, `tissue` for the artefact coefficients.
 - Anthropometrics, measured at pose 0, in metres, for stand-in and SKEL bodies: `height_m`, `thigh_length_m` (hip centre to knee centre), `shank_length_m` (knee centre to ankle centre), `thigh_girth_m` (mid-thigh), `calf_girth_m` (largest), `knee_width_m`, `tissue_thickness_thigh_m` and `tissue_thickness_shank_m` (mean distance from the tattoo patch region to the bone surface). A measure that cannot be taken is absent, never 0.
 - SKEL betas: standard normal, clipped at +-2.5, both genders, seeded per body.
+- Main dataset (M8c, 2026-12-18): SKEL bodies (`skel_pop32` and its consistency variants) for every result, preview and `make demo-skel`. Stand-in bodies only for tests, CI and quick checks, labelled as the CI and no-licence fallback.
+- Holds (M8c): up to 6 holds per body, at 0, 15, 30, 60, 90 and 110 deg flexion.
 
 ---
 
@@ -335,6 +337,8 @@ All amplitudes ASSUMED. Each family is one file under `sim/artefacts/` and one r
 | `hold_touch_noise` | noise on hold bone frames from touch error 0.3 to 1.0 mm | January realism |
 
 Families combine: a dataset config lists a mix per shard.
+
+Population consistency (M8c, user decision 2026-12-18). Reasoning from M8b (user, 2026-12-18): the holds fixed most of the error, but the population prior added nothing and its mean alone was worse than plain Kabsch. Cause: the M6 families draw each body's slide direction at random, so the population mean is about zero by construction and pretraining has nothing to learn. Real tissue tends to share a sliding pattern across people, differing mainly in amount. Hysteresis is a known limit of static holds: recorded, no change. So the skin families get `population_consistency` in [0, 1], ASSUMED, drawn with the body's tissue stream: 0 keeps today's per-body random direction (bit-identical, the default), 1 gives every body one shared population pattern scaled by a per-body amount, values in between blend the shared pattern with per-body variation. The learned prior can only help when the population shares a pattern; the M8c results table measures from which consistency on it beats holds only.
 
 ---
 

@@ -286,9 +286,13 @@ The learning slice (M8b, `learning/preview.py`) is a first end-to-end version of
 applied offline (the estimator is unchanged); M9 to M11 harden it:
 
 ```
+.venv/bin/python -m knee_viz preview --body <test body of skel_pop32>            # SKEL, the main dataset
 .venv/bin/python -m knee_viz preview output/calibrated_kabsch/datasets/standin_pop64 --body standin_004
-.venv/bin/python -m calibrated_kabsch preview --dataset <dataset folder> --body <id>   # only the numbers
+.venv/bin/python -m calibrated_kabsch preview [--dataset <dataset folder>] --body <id>   # only the numbers
 ```
+
+SKEL bodies (`skel_pop32`, `paths.MAIN_DATASET`) are the default for every result and preview (M8c); the
+stand-in datasets are for tests, CI and quick checks, and their label calls them the CI and no-licence fallback.
 
 It fits the correction (twist from the Kabsch bone pose to the true one, a cubic B-spline in first-pass
 flexion per segment and component) on the manifest's `body:train` bodies: ridge per body, population mean,
