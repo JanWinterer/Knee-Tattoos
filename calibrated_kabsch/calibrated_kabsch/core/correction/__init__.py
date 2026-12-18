@@ -1,6 +1,10 @@
 """The learned post-Kabsch correction (MASTER_PLAN 1 and 4): B_hat = K @ se3_exp(f(x)).
 
-    se3.py   twists <-> rigid transforms (se3_exp, se3_log)
+    se3.py         twists <-> rigid transforms (se3_exp, se3_log)
+    basis.py       cubic B-spline in first-pass flexion (FlexionBasis)
+    model.py       CorrectionModel: Gaussian coefficients per segment, predict, correct
+    posterior.py   fine_tune on calibration holds (Gaussian posterior), flat_prior for the holds-only fit
 
-Part of core: it never sees ground truth. Training targets come from calibrated_kabsch.learning.
+Part of core: it never sees ground truth. Training targets and the population fit come from
+calibrated_kabsch.learning.
 """

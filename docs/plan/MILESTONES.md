@@ -118,6 +118,17 @@ User decisions (2026-12-17):
 Steps: `ck/core/correction/se3.py` (`se3_log`, `se3_exp`, stable near identity and near pi). `ck/learning/targets.py`: run Kabsch with the reference-hold calibration on a shard, return per frame and segment `y = se3_log(inv(K) @ B_true)`.
 Acceptance: hypothesis property tests (round trip, inverse, composition). Target test: on a rigid trial without STA, targets are zero to 1e-9.
 
+### M8b Learning slice
+Added by the user (2026-12-17): a minimal end-to-end version of the learned correction, to see it work early. Small and replaceable; M9 to M11 harden it.
+Steps:
+1. Features: flexion from the first Kabsch pass only. Basis: cubic B-spline in flexion, knots 0, 30, 60, 90, 120 deg.
+2. Population fit on the train bodies of `standin_pop64`: per-body ridge fit of the 6 target components per segment, population mean and covariance of the coefficients (Ledoit-Wolf shrinkage), residual noise.
+3. Fine-tune: Gaussian posterior from K holds (K = 1, 3, 5) of one test body. Also a holds-only fit with a flat prior.
+4. Apply offline: corrected bone pose = `K @ se3_exp(prediction)`, then the knee angles again. The estimator does not change yet.
+5. `python -m knee_viz preview <dataset folder> --body <test body>` writes (a) the learned correction per segment and component against flexion: population mean with a band, the fine-tuned curve after 3 holds, the body's true targets as dots; (b) flexion error over the motion for plain Kabsch, prior plus 3 holds, and holds only. Synthetic and ASSUMED labels on each figure.
+6. Run it for one test body of `linear_rigid` and one of `hysteresis`. Open commands and a 3-line reading with numbers from the run in `PROGRESS.md`.
+Acceptance: B-spline partition of unity; the population fit recovers mean and covariance from synthetic linear-Gaussian bodies; the posterior equals the prior with no holds and least squares with a flat prior; the preview writes both PNGs from a dataset folder.
+
 ### M9 Features and basis
 Steps: `ck/learning/features.py` builds observable features: first-pass flexion, femur cluster rotation change (hip proxy), body anthropometrics. An oracle variant with true hip angles. `ck/core/correction/basis.py`: cubic B-spline in flexion, optional linear hip terms.
 Acceptance: basis partition-of-unity test, feature shapes, the hip proxy matches true hip change on a stand-in trial with still pelvis (tolerance stated in the test).

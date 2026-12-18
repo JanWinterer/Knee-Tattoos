@@ -2,8 +2,8 @@
 
 Trials are saved in output/calibrated_kabsch/trials/<trial>/, run results in
 output/calibrated_kabsch/runs/<trial>/<run>/, the artefact family figure data (and figures) in
-output/calibrated_kabsch/artefacts/, and datasets in output/calibrated_kabsch/datasets/<name>/. All are
-git-ignored.
+output/calibrated_kabsch/artefacts/, datasets in output/calibrated_kabsch/datasets/<name>/, and the learning
+slice previews (M8b) in output/calibrated_kabsch/preview/<dataset>/<body>/. All are git-ignored.
 """
 
 from pathlib import Path
@@ -16,6 +16,8 @@ RUNS = OUTPUT / 'runs'
 ARTEFACTS = OUTPUT / 'artefacts'
 CURVES_CSV, ARTEFACTS_JSON = 'curves.csv', 'artefacts.json'  # artefact figure data (sim/artefacts/curves.py)
 DATASETS = OUTPUT / 'datasets'
+PREVIEW = OUTPUT / 'preview'
+PREVIEW_JSON = 'preview.json'  # learning slice preview of one test body (learning/preview.py)
 
 
 def run_dir(trial_name: str, run_name: str) -> Path:

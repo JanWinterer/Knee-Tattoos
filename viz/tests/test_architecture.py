@@ -1,8 +1,9 @@
 """knee_viz imports only calibrated_kabsch.core, .data, .evaluation and .paths, and prints only in cli.py.
 
 So figures draw saved numbers: they cannot run the pipeline, simulate, or reach the old report package.
-One run-time coupling these import checks cannot see: `python -m knee_viz artefacts <config>` starts
-`python -m calibrated_kabsch artefacts` as its own process to write the figure data; `--curves` only draws.
+Two run-time couplings these import checks cannot see: `python -m knee_viz artefacts <config>` starts
+`python -m calibrated_kabsch artefacts` as its own process to write the figure data (`--curves` only draws), and
+`python -m knee_viz preview <dataset>` starts `python -m calibrated_kabsch preview` (`--saved` only draws).
 The reverse rule (calibrated_kabsch never imports knee_viz) is in calibrated_kabsch/tests/test_architecture.py.
 """
 

@@ -14,8 +14,9 @@ ALLOWED = {
     'data': {'core', 'data', 'paths'},
     'sim': {'core', 'data', 'sim', 'paths'},
     'evaluation': {'core', 'data', 'evaluation'},
-    # training side of the correction (M8): sees truth through data, never sim, pipeline or experiments
-    'learning': {'core', 'data', 'learning'},
+    # training side of the correction (M8): sees truth through data, never sim, pipeline or experiments.
+    # paths: the preview file names knee_viz reads (M8b).
+    'learning': {'core', 'data', 'learning', 'paths'},
     'pipeline': {'core', 'data', 'evaluation', 'paths'},
     'paths': set(),
     # numbers only: figures are in viz/knee_viz. sim: the artefacts command (M6) and generate (M7).

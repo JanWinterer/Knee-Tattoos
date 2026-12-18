@@ -18,13 +18,13 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from calibrated_kabsch.core import knee_angles
 from calibrated_kabsch.core.calibration import Calibration, calibrate_oracle, median_snapshot
 from calibrated_kabsch.core.correction.se3 import se3_log
 from calibrated_kabsch.core.estimate import EstimatorConfig, estimate_frame
 from calibrated_kabsch.core.rigid_transforms import inv_T
 from calibrated_kabsch.core.segments import SEGMENTS
 from calibrated_kabsch.data.trial import Trial
+from calibrated_kabsch.learning.features import first_pass_flexion
 
 POINTS = ('tracked', 'true')
 COMPONENTS = ('rx', 'ry', 'rz', 'tx', 'ty', 'tz')  # y: rotation vector (rad), translation part (m)
@@ -49,7 +49,7 @@ class Targets:
     @property
     def flexion_deg(self) -> np.ndarray:
         """(P,) plain Kabsch flexion, the first-pass flexion a correction can be evaluated at."""
-        return knee_angles.decompose(self.T_FT, self.side)['flexion_deg']
+        return first_pass_flexion(self.K, self.side)
 
 
 def point_set(trial: Trial, points: str) -> dict:

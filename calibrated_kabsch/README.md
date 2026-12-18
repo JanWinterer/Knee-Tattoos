@@ -158,14 +158,16 @@ calibrated_kabsch/
       calibration/           P0 and B0, one file per calibration method
         multi_pose/            B0 per calibration pose: modes, distances, kernels, selectors
       estimate.py            one frame: fit both segments, then the knee pose
-      correction/            the learned post-Kabsch correction: se3.py (twists <-> transforms)
+      correction/            the learned post-Kabsch correction: se3.py (twists <-> transforms), basis.py
+                             (B-spline in flexion), model.py (CorrectionModel), posterior.py (fine-tune on holds)
     data/                  turning each data source into a Trial; file formats (trial and run
                            folders, dataset shards: dataset.py)
     sim/                   synthetic data with known truth (incl. the 6-DOF generator: motion_table,
                            motion_presets, skel6dof, sta_field; body populations: population,
                            anthropometrics; artefacts/: the artefact families, one file each;
                            datasets: dataset_config, shards, generate)
-    learning/              training side of the correction (sees truth): targets.py
+    learning/              training side of the correction (sees truth): targets.py, features.py,
+                           fit_population.py, preview.py (the M8b learning slice)
     evaluation/            errors against the truth; diagnostics.py: per-tattoo diagnostics of a run (the
                            viewers' decomposition, saved as diagnostics.npz)
     pipeline.py            one run: calibrate, estimate, score, write the run folder
@@ -186,9 +188,9 @@ together: `data/trial.py`, then `pipeline.py`.
 | data | core |
 | sim | core, data |
 | evaluation | core, data |
-| learning | core, data (training targets: it sees truth, `core/correction/` never does) |
+| learning | core, data, paths (training targets: it sees truth, `core/correction/` never does) |
 | pipeline | core, data, evaluation |
-| cli | core, data, evaluation, learning, pipeline, sim (the artefacts and generate commands) |
+| cli | core, data, evaluation, learning, pipeline, sim (the artefacts, generate and preview commands) |
 | knee_viz (`viz/`, separate package) | core, data, evaluation, paths |
 
 Nothing in `calibrated_kabsch` imports `knee_viz`: the figures and the 3D viewers (`viz/knee_viz/viewers/`)
@@ -279,6 +281,22 @@ seeded body split) and `family:<name>` for each family of the mix, for leave-bod
 leave-family-out splits. Output: `output/calibrated_kabsch/datasets/<name>/`, plus `generate.json` (time,
 wall time, workers, git state), the one file that differs between two runs. Holds families
 (`frame_error_d0`, `hold_touch_noise`) are refused until M11 makes measured hold frames.
+
+The learning slice (M8b, `learning/preview.py`) is a first end-to-end version of the learned correction,
+applied offline (the estimator is unchanged); M9 to M11 harden it:
+
+```
+.venv/bin/python -m knee_viz preview output/calibrated_kabsch/datasets/standin_pop64 --body standin_004
+.venv/bin/python -m calibrated_kabsch preview --dataset <dataset folder> --body <id>   # only the numbers
+```
+
+It fits the correction (twist from the Kabsch bone pose to the true one, a cubic B-spline in first-pass
+flexion per segment and component) on the manifest's `body:train` bodies: ridge per body, population mean,
+Ledoit-Wolf covariance, residual noise. For each test body it fine-tunes on K of its holds (Gaussian
+posterior; K = 1, 3, 5 asked, capped at the 4 holds a body has), also from a flat prior (holds only), and
+applies `K @ se3_exp(prediction)` to the body's motion shards. Output in
+`output/calibrated_kabsch/preview/<dataset>/<body>/`: CSVs and `preview.json` (SI units), `correction.png`
+and `flexion_error.png`. Synthetic, ASSUMED amplitudes; oracle calibration and simulator holds: TRACKING-ONLY.
 
 When a trial has the true tattoo positions, the error is split in two by running the estimator on
 those too:

@@ -3,6 +3,7 @@
     python -m calibrated_kabsch list
     python -m calibrated_kabsch artefacts <family config or folder> [--out DIR] [--bodies 3] [--seed 0]
     python -m calibrated_kabsch generate --config configs/datasets/<name>.json [--out DIR] [--workers N] [--overwrite]
+    python -m calibrated_kabsch preview --dataset <dataset folder> --body <test body> [--body ...] [--holds 1 3 5]
     python -m calibrated_kabsch run --trial <name or folder> [--fitter kabsch] [--clean-points seen|all] [--name <run>]
 
 Robust per-segment fit (core/robust/, docs/ROBUST_FIT.md), every part off unless asked for:
@@ -34,6 +35,10 @@ artefacts.json, default output/calibrated_kabsch/artefacts/); python -m knee_viz
 
 generate writes a dataset folder (sim/generate.py: dataset.json, manifest.csv, shards/, generate.json), default
 output/calibrated_kabsch/datasets/<name>/. Synthetic: stand-in or SKEL bodies, ASSUMED artefact amplitudes.
+
+preview is the learning slice (M8b, learning/preview.py): the correction fitted on the dataset's train bodies,
+fine-tuned on K holds of each test body and applied offline to its motions (the estimator is unchanged). It
+writes the numbers to output/calibrated_kabsch/preview/<dataset>/<body>/; python -m knee_viz preview draws them.
 """
 
 from __future__ import annotations
@@ -54,6 +59,7 @@ from calibrated_kabsch.core.robust.presets import get_preset
 from calibrated_kabsch.core.segment_fit import FITTERS
 from calibrated_kabsch.data import trial as trial_io
 from calibrated_kabsch.data.trial import Trial
+from calibrated_kabsch.learning.preview import HOLDS, run_preview
 from calibrated_kabsch.sim.artefacts.curves import write_curves
 from calibrated_kabsch.sim.dataset_config import load_dataset_config
 from calibrated_kabsch.sim.generate import GENERATE_JSON, generate
@@ -255,6 +261,31 @@ def generate_dataset(config_path: str, out: str | None, workers: int | None, ove
     return folder
 
 
+def preview_bodies(dataset_folder: str, bodies: list[str], out: str | None, holds: list[int]) -> list[Path]:
+    """The preview command: write the learning slice numbers of each test body and print where."""
+    folder = Path(dataset_folder)
+    try:
+        written = run_preview(
+            folder,
+            bodies,
+            out or paths.PREVIEW / folder.name,
+            tuple(holds),
+            git_commit=pipeline.git_commit(),
+            git_dirty=pipeline.git_dirty(),
+        )
+    except (ValueError, FileNotFoundError) as error:
+        raise SystemExit(f'preview: {error}') from error
+    for body_folder in written:
+        meta = json.loads((body_folder / paths.PREVIEW_JSON).read_text())
+        print(meta['label'])
+        if meta['holds_k'] != sorted(set(meta['holds_k_asked'])):
+            print(
+                f'{meta["body_id"]}: {len(meta["holds"])} holds, so K = {meta["holds_k"]} (asked {meta["holds_k_asked"]})'
+            )
+        print(f'Wrote {body_folder}')
+    return written
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(
         prog='python -m calibrated_kabsch', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -308,7 +339,16 @@ def main(argv=None) -> None:
     gen.add_argument('--out', help=f'dataset folder (default {paths.DATASETS}/<name>)')
     gen.add_argument('--workers', type=int, help='worker processes (default: cores, at most 8; 2 for SKEL)')
     gen.add_argument('--overwrite', action='store_true', help='replace an existing dataset folder')
+    pre = sub.add_parser('preview', help='learning slice on test bodies of a dataset (synthetic, TRACKING-ONLY)')
+    pre.add_argument('--dataset', required=True, help='dataset folder, e.g. output/calibrated_kabsch/datasets/smoke')
+    pre.add_argument('--body', action='append', required=True, help='test body id (body:test); repeat for more')
+    pre.add_argument('--out', help=f'output folder (default {paths.PREVIEW}/<dataset>)')
+    pre.add_argument('--holds', type=int, nargs='+', default=list(HOLDS), help='K holds (default %(default)s)')
     a = ap.parse_args(argv)
+
+    if a.cmd == 'preview':
+        preview_bodies(a.dataset, a.body, a.out, a.holds)
+        return
 
     if a.cmd == 'generate':
         generate_dataset(a.config, a.out, a.workers, a.overwrite)

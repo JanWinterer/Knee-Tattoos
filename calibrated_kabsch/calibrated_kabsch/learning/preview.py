@@ -1,0 +1,325 @@
+"""The learning slice (M8b): fit the correction on a dataset's train bodies, fine-tune it on K holds of a test
+body, apply it offline to that body's motion shards, and write the numbers that knee_viz preview draws.
+
+Per body, every shard gets its targets (targets.py) on the tracked points, calibrated on the body's holds
+shard (its reference hold); the feature is the first-pass flexion (features.py). A hold is a frame group of
+the holds shard (Trial.calib_poses); its observation is the mean target and flexion over its frames (a
+simulator hold measures the true bone pose). K holds are the first K of hold_order: the non-reference holds
+from the one nearest their median flexion outwards, then the reference hold (its correction is ~0, as the
+calibration was made there).
+
+Methods, applied offline (the estimator does not change): kabsch (plain), prior (population mean, no hold),
+prior_<K> (posterior after K holds), holds_only_<K> (flat prior, K holds; its residual noise comes from the
+population fit and barely matters next to the flat prior).
+
+Files in <out>/<body_id>/ (SI units unless a name ends in _deg or _mm):
+    preview.json   labels, dataset, body, basis, fit summary, holds and their order, methods
+    curves.csv     segment, curve, flexion_deg, rx_rad .. tz_m: prior_mean, prior_sd (between bodies),
+                   prior_<K>_mean, prior_<K>_sd, holds_only_<K>_mean for K = curve_holds
+    targets.csv    the body's targets on its motion shards: segment, motion, frame, flexion_deg, rx_rad .. tz_m
+    holds.csv      segment, hold, rank, flexion_deg, rx_rad .. tz_m
+    errors.csv     motion, method, holds, frame, time_s, status, true_flexion_deg, error per DOF (deg, mm)
+    summary.csv    motion, method, holds, dof, median_abs, p95_abs, n_frames
+
+Synthetic data, ASSUMED artefact amplitudes, oracle calibration and simulator holds: TRACKING-ONLY.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from calibrated_kabsch.core import knee_angles
+from calibrated_kabsch.core.correction.basis import FlexionBasis
+from calibrated_kabsch.core.correction.model import CorrectionModel
+from calibrated_kabsch.core.correction.posterior import fine_tune, flat_prior
+from calibrated_kabsch.core.rigid_transforms import inv_T
+from calibrated_kabsch.core.segments import SEGMENTS
+from calibrated_kabsch.data import dataset
+from calibrated_kabsch.data.dataset import HOLDS_MOTION, SHARDS_DIR
+from calibrated_kabsch.data.trial import Trial
+from calibrated_kabsch.learning.fit_population import RIDGE, BodyRows, fit_population
+from calibrated_kabsch.learning.targets import Targets, trial_targets
+from calibrated_kabsch.paths import PREVIEW_JSON
+
+COLUMNS = ('rx_rad', 'ry_rad', 'rz_rad', 'tx_m', 'ty_m', 'tz_m')  # the twist components, as targets.COMPONENTS
+HOLDS = (1, 3, 5)  # K holds asked for; capped at the holds a body has
+CURVE_HOLDS = 3
+FLEXION_GRID_DEG = np.arange(0.0, 121.0, 1.0)
+SLICE_LABEL = (
+    'oracle reference-hold calibration and simulator holds (true bone poses): TRACKING-ONLY; '
+    'learning slice M8b (feature: first-pass flexion only)'
+)
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class HoldObservation:
+    """One hold: its index in the holds shard (0 = the reference hold), frames, mean first-pass flexion (deg)
+    and mean target per segment (6,)."""
+
+    index: int
+    frames: list[int]
+    flexion_deg: float
+    y: dict[str, np.ndarray]
+
+
+def body_trials(folder: Path, rows: pd.DataFrame, body_id: str) -> dict[str, Trial]:
+    """motion -> Trial of every shard of one body."""
+    mine = rows[rows['body_id'] == body_id]
+    if mine.empty:
+        raise ValueError(f'{folder}: no body {body_id!r} in the manifest')
+    return {
+        row.motion: dataset.trial_from_shard(dataset.read_shard(folder / SHARDS_DIR / row.file))
+        for row in mine.itertuples()
+    }
+
+
+def body_targets(trials: dict[str, Trial]) -> dict[str, Targets]:
+    """motion -> targets on the tracked points, every shard calibrated on the holds shard's reference hold."""
+    holds = trials[HOLDS_MOTION]
+    return {motion: trial_targets(trial, calibration_trial=holds) for motion, trial in trials.items()}
+
+
+def ok_rows(targets: Targets) -> np.ndarray:
+    """(P,) True where the frame was fitted and its flexion and targets are finite."""
+    finite = np.isfinite(targets.flexion_deg)
+    for seg in SEGMENTS:
+        finite &= np.isfinite(targets.y[seg]).all(axis=1)
+    return finite & np.array([s == 'OK' for s in targets.status])
+
+
+def training_rows(body_id: str, targets: dict[str, Targets]) -> BodyRows:
+    """Every usable frame of every shard of a body, the holds shard included."""
+    keep = {motion: ok_rows(t) for motion, t in targets.items()}
+    return BodyRows(
+        body_id=body_id,
+        flexion_deg=np.concatenate([t.flexion_deg[keep[m]] for m, t in targets.items()]),
+        y={seg: np.concatenate([t.y[seg][keep[m]] for m, t in targets.items()]) for seg in SEGMENTS},
+    )
+
+
+def hold_observations(holds: Trial, targets: Targets) -> list[HoldObservation]:
+    """The mean target and flexion of each hold over its usable frames; a hold without one is left out."""
+    keep = ok_rows(targets)
+    row_of = {frame: i for i, frame in enumerate(targets.frames)}
+    out = []
+    for index, frames in enumerate(holds.calib_poses or []):
+        rows = [row_of[f] for f in frames if keep[row_of[f]]]
+        if not rows:
+            logger.warning('%s: hold %d has no usable frame', holds.name, index)
+            continue
+        y = {seg: targets.y[seg][rows].mean(axis=0) for seg in SEGMENTS}
+        out.append(HoldObservation(index, list(frames), float(targets.flexion_deg[rows].mean()), y))
+    return out
+
+
+def hold_order(holds: list[HoldObservation]) -> list[HoldObservation]:
+    """Non-reference holds from the one nearest their median flexion outwards (ties: lower flexion first),
+    then the reference hold (index 0)."""
+    others = [h for h in holds if h.index != 0]
+    middle = float(np.median([h.flexion_deg for h in others])) if others else 0.0
+    others.sort(key=lambda h: (abs(h.flexion_deg - middle), h.flexion_deg))
+    return others + [h for h in holds if h.index == 0]
+
+
+def tuned(model: CorrectionModel, holds: list[HoldObservation], label: str) -> CorrectionModel:
+    """fine_tune on these holds."""
+    flexion = [h.flexion_deg for h in holds]
+    y = {seg: np.array([h.y[seg] for h in holds]).reshape(len(holds), 6) for seg in SEGMENTS}
+    return fine_tune(model, flexion, y, label=label)
+
+
+def knee_errors(T_FT: np.ndarray, targets: Targets) -> dict[str, np.ndarray]:
+    """Estimated minus true value of each DOF (deg, mm) per frame."""
+    T_true = inv_T(targets.B_true['FEMUR']) @ targets.B_true['TIBIA']
+    est, true = knee_angles.decompose(T_FT, targets.side), knee_angles.decompose(T_true, targets.side)
+    return {dof: np.asarray(est[dof]) - np.asarray(true[dof]) for dof in knee_angles.DOF}
+
+
+def corrected_knee(model: CorrectionModel, targets: Targets) -> np.ndarray:
+    """(P, 4, 4) knee pose from the corrected bone poses K @ se3_exp(prediction at the first-pass flexion)."""
+    B = model.correct(targets.K, targets.flexion_deg)
+    return inv_T(B['FEMUR']) @ B['TIBIA']
+
+
+def twist_frame(segment: str, y: np.ndarray, **columns) -> pd.DataFrame:
+    """Rows of (P, 6) twists with their columns named COLUMNS, after the given leading columns."""
+    frame = pd.DataFrame({'segment': segment, **columns})
+    return pd.concat([frame, pd.DataFrame(np.asarray(y).reshape(-1, 6), columns=list(COLUMNS))], axis=1)
+
+
+def curve_rows(models: dict[str, CorrectionModel]) -> pd.DataFrame:
+    """curves.csv: the mean (and the between-body SD where it is a Gaussian) of each model on the grid."""
+    parts = []
+    for seg in SEGMENTS:
+        for name, model in models.items():
+            mean, cov = model.predict(seg, FLEXION_GRID_DEG)
+            parts.append(twist_frame(seg, mean, curve=f'{name}_mean', flexion_deg=FLEXION_GRID_DEG))
+            if not name.startswith('holds_only'):
+                sd = np.sqrt(np.clip(np.diagonal(cov, axis1=1, axis2=2), 0.0, None))
+                parts.append(twist_frame(seg, sd, curve=f'{name}_sd', flexion_deg=FLEXION_GRID_DEG))
+    return pd.concat(parts, ignore_index=True)
+
+
+def summary_rows(errors: pd.DataFrame) -> pd.DataFrame:
+    """Median and 95th percentile of the absolute error per motion, method and DOF (usable frames only)."""
+    rows = []
+    for (motion, method, holds), part in errors.groupby(['motion', 'method', 'holds'], sort=False):
+        for dof in knee_angles.DOF:
+            values = np.abs(part[dof].to_numpy())
+            values = values[np.isfinite(values)]
+            rows.append(
+                {
+                    'motion': motion,
+                    'method': method,
+                    'holds': holds,
+                    'dof': dof,
+                    'median_abs': float(np.median(values)) if len(values) else np.nan,
+                    'p95_abs': float(np.percentile(values, 95)) if len(values) else np.nan,
+                    'n_frames': len(values),
+                }
+            )
+    return pd.DataFrame(rows)
+
+
+def preview_body(
+    prior: CorrectionModel,
+    trials: dict[str, Trial],
+    holds_k: tuple[int, ...] = HOLDS,
+    curve_holds: int = CURVE_HOLDS,
+) -> dict:
+    """Every table of one test body (module docstring), plus its holds in order and the methods run."""
+    targets = body_targets(trials)
+    order = hold_order(hold_observations(trials[HOLDS_MOTION], targets[HOLDS_MOTION]))
+    ks = sorted({min(k, len(order)) for k in holds_k} - {0})
+    curve_k = min(curve_holds, len(order))
+    fitted = {  # K -> (prior + K holds, holds only); the curves' K is fitted even if not asked for
+        k: (
+            tuned(prior, order[:k], f'{prior.label}; fine-tuned on {k} holds'),
+            tuned(flat_prior(prior), order[:k], f'holds only, {k} holds'),
+        )
+        for k in sorted({*ks, curve_k} - {0})
+    }
+    methods = {'kabsch': (None, 0), 'prior': (prior, 0)}  # name -> (model, holds)
+    for k in ks:
+        methods[f'prior_{k}'], methods[f'holds_only_{k}'] = (fitted[k][0], k), (fitted[k][1], k)
+    error_parts, target_parts = [], []
+    for motion, t in targets.items():
+        if motion == HOLDS_MOTION:
+            continue
+        trial = trials[motion]
+        T_true = inv_T(t.B_true['FEMUR']) @ t.B_true['TIBIA']
+        base = {
+            'motion': motion,
+            'frame': t.frames,
+            'time_s': [trial.time_s(f) for f in t.frames],
+            'status': t.status,
+            'true_flexion_deg': knee_angles.decompose(T_true, t.side)['flexion_deg'],
+        }
+        for name, (model, holds) in methods.items():
+            T_FT = t.T_FT if model is None else corrected_knee(model, t)
+            error_parts.append(pd.DataFrame({**base, 'method': name, 'holds': holds, **knee_errors(T_FT, t)}))
+        keep = ok_rows(t)
+        frames = np.asarray(t.frames)[keep]
+        for seg in SEGMENTS:
+            target_parts.append(
+                twist_frame(seg, t.y[seg][keep], motion=motion, frame=frames, flexion_deg=t.flexion_deg[keep])
+            )
+    errors = pd.concat(error_parts, ignore_index=True)
+    errors = errors[['motion', 'method', 'holds', 'frame', 'time_s', 'status', 'true_flexion_deg', *knee_angles.DOF]]
+    hold_parts = [
+        twist_frame(
+            seg,
+            [h.y[seg] for h in order],
+            hold=[h.index for h in order],
+            rank=list(range(1, len(order) + 1)),
+            flexion_deg=[h.flexion_deg for h in order],
+        )
+        for seg in SEGMENTS
+    ]
+    curve_models = {'prior': prior}
+    if curve_k:
+        curve_models[f'prior_{curve_k}'], curve_models[f'holds_only_{curve_k}'] = fitted[curve_k]
+    return {
+        'errors': errors,
+        'summary': summary_rows(errors),
+        'targets': pd.concat(target_parts, ignore_index=True),
+        'holds': pd.concat(hold_parts, ignore_index=True),
+        'curves': curve_rows(curve_models),
+        'order': order,
+        'ks': ks,
+        'curve_holds': curve_k,
+        'methods': list(methods),
+    }
+
+
+def train_body_ids(rows: pd.DataFrame) -> list[str]:
+    """Bodies tagged body:train in the manifest (M7 split tags)."""
+    tagged = rows['split_tags'].str.split(';').apply(lambda tags: 'body:train' in tags)
+    return sorted(rows.loc[tagged, 'body_id'].unique())
+
+
+def run_preview(
+    folder: str | Path,
+    body_ids: list[str],
+    out: str | Path,
+    holds_k: tuple[int, ...] = HOLDS,
+    curve_holds: int = CURVE_HOLDS,
+    ridge: float = RIDGE,
+    git_commit: str | None = None,
+    git_dirty: bool | None = None,
+) -> list[Path]:
+    """Fit on the train bodies of the dataset folder, then write <out>/<body_id>/ for each test body."""
+    folder, out = Path(folder), Path(out)
+    manifest = dataset.read_manifest(folder)
+    rows = manifest.shards
+    train = train_body_ids(rows)
+    for body_id in body_ids:
+        if body_id in train:
+            raise ValueError(f'{body_id} is a train body of {folder.name}; preview a test body (body:test)')
+        if body_id not in set(rows['body_id']):
+            raise ValueError(f'{folder}: no body {body_id!r} in the manifest')
+    logger.info('targets of %d train bodies', len(train))
+    bodies = [training_rows(b, body_targets(body_trials(folder, rows, b))) for b in train]
+    basis = FlexionBasis()
+    prior, info = fit_population(bodies, basis, ridge, label=f'prior: {len(train)} train bodies of {manifest.name}')
+    label = f'{manifest.config["label"]}; {SLICE_LABEL}'
+    written = []
+    for body_id in body_ids:
+        trials = body_trials(folder, rows, body_id)
+        tables = preview_body(prior, trials, holds_k, curve_holds)
+        body_out = out / body_id
+        body_out.mkdir(parents=True, exist_ok=True)
+        for name in ('curves', 'targets', 'holds', 'errors', 'summary'):
+            tables[name].to_csv(body_out / f'{name}.csv', index=False)
+        family = rows.loc[rows['body_id'] == body_id, 'family'].iloc[0]
+        meta = {
+            'label': label,
+            'dataset': manifest.name,
+            'dataset_folder': str(folder),
+            'body_id': body_id,
+            'family': family,
+            'git_commit': git_commit,
+            'git_dirty': git_dirty,
+            'basis': basis.to_dict(),
+            'fit': {**info, 'train_bodies': train, 'targets': 'tracked points, calibrated on the holds shard'},
+            'holds': [
+                {'index': h.index, 'frames': [h.frames[0], h.frames[-1]], 'flexion_deg': h.flexion_deg}
+                for h in tables['order']
+            ],
+            'holds_k': tables['ks'],
+            'holds_k_asked': list(holds_k),
+            'curve_holds': tables['curve_holds'],
+            'methods': tables['methods'],
+            'files': ['curves.csv', 'targets.csv', 'holds.csv', 'errors.csv', 'summary.csv'],
+        }
+        (body_out / PREVIEW_JSON).write_text(json.dumps(meta, indent=2) + '\n')
+        written.append(body_out)
+    return written

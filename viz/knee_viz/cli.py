@@ -3,6 +3,7 @@
     python -m knee_viz report <run folder>     figures of one run, written into its folder
     python -m knee_viz report <trial>/<run>     the same, for a run under output/calibrated_kabsch/runs/
     python -m knee_viz artefacts <config>       one PNG per artefact family (synthetic, ASSUMED amplitudes)
+    python -m knee_viz preview <dataset folder> --body <test body>   learning slice figures (M8b)
 
 Make the run first: python -m calibrated_kabsch run --trial <trial> (numbers only).
 
@@ -10,6 +11,10 @@ artefacts takes a family config or a folder of them (configs/artefacts). It runs
 python -m calibrated_kabsch artefacts <config> as its own process, which saves the figure data
 (curves.csv, artefacts.json), and draws the saved files; knee_viz itself never simulates.
 --curves <folder> draws already saved figure data without computing it again.
+
+preview runs python -m calibrated_kabsch preview --dataset <folder> --body <id> as its own process (fit on the
+train bodies, fine-tune on the test body's holds, apply offline), then draws correction.png and
+flexion_error.png into output/calibrated_kabsch/preview/<dataset>/<body>/. --saved draws the saved numbers only.
 """
 
 from __future__ import annotations
@@ -23,6 +28,7 @@ from pathlib import Path
 from calibrated_kabsch import paths
 from calibrated_kabsch.data.run_folder import RUN_JSON
 from knee_viz.plots.artefacts import write_artefact_figures
+from knee_viz.plots.preview import write_preview_figures
 from knee_viz.report import write_report
 
 
@@ -54,6 +60,25 @@ def artefact_figures(a: argparse.Namespace) -> None:
         print(f'Wrote {path}')
 
 
+def preview_figures(a: argparse.Namespace) -> None:
+    """The preview command: compute the numbers in a separate process unless --saved, then draw each body."""
+    out = Path(a.out or paths.PREVIEW / Path(a.dataset).name)
+    if not a.saved:
+        command = [sys.executable, '-m', 'calibrated_kabsch', 'preview', '--dataset', a.dataset, '--out', str(out)]
+        command += [arg for body in a.body for arg in ('--body', body)]
+        if a.holds:
+            command += ['--holds', *map(str, a.holds)]
+        if subprocess.run(command).returncode != 0:
+            raise SystemExit('python -m calibrated_kabsch preview failed')
+    for body in a.body:
+        try:
+            written = write_preview_figures(out / body)
+        except ValueError as error:
+            raise SystemExit(str(error)) from error
+        for path in written:
+            print(f'Wrote {path}')
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(
         prog='python -m knee_viz', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -67,11 +92,20 @@ def main(argv=None) -> None:
     f.add_argument('--bodies', type=int, default=3, help='stand-in bodies (default %(default)s)')
     f.add_argument('--seed', type=int, default=0, help='population seed (default %(default)s)')
     f.add_argument('--curves', help='draw the saved figure data in this folder, compute nothing')
+    p = sub.add_parser('preview', help='learning slice figures of test bodies (synthetic, TRACKING-ONLY)')
+    p.add_argument('dataset', help='dataset folder, e.g. output/calibrated_kabsch/datasets/standin_pop64')
+    p.add_argument('--body', action='append', required=True, help='test body id (body:test); repeat for more')
+    p.add_argument('--out', help=f'folder of the numbers and PNGs (default {paths.PREVIEW}/<dataset>)')
+    p.add_argument('--holds', type=int, nargs='+', help='K holds (default: calibrated_kabsch preview default)')
+    p.add_argument('--saved', action='store_true', help='draw the saved numbers in <out>/<body>, compute nothing')
     a = ap.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')  # library warnings
     if a.cmd == 'artefacts':
         artefact_figures(a)
+        return
+    if a.cmd == 'preview':
+        preview_figures(a)
         return
     folder = resolve_run(a.run)
     try:

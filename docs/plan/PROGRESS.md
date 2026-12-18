@@ -18,7 +18,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M6 Artefact families | DONE | see `git log --grep '^M6'` | 2026-12-17 |
 | M7 Generate command | DONE | see `git log --grep '^M7'` | 2026-12-17 |
 | M8 SE(3) and targets | DONE | see `git log --grep '^M8:'` | 2026-12-17 |
-| M8b Learning slice | TODO | | |
+| M8b Learning slice | DONE | see `git log --grep '^M8b:'` | 2026-12-18 |
 | M9 Features and basis | TODO | | |
 | M10 Correction model and population fit | TODO | | |
 | M11 Holds, fine-tuning, estimator integration | TODO | | |
@@ -45,6 +45,62 @@ Recorded on the Mac (Python 3.12.16, `.venv/bin/python --version`) at `a32a3b8`,
 Newest entry on top. Per milestone: plan, what changed (files), commands run with results, open issues, next step.
 
 Phase tags: `phase-0-done` on `8b89a8d` (M1). `phase-1-done` on the commit that adds the Phase 1 review entry below (the last commit, as the user asked). `phase-2-done` on the commit that adds the Phase 2 review entry below, the same way.
+
+### M8b Learning slice (2026-12-17)
+
+Plan:
+1. `core/correction/`: `basis.py` (cubic B-spline in flexion, clamped at the end knots), `model.py` (`CorrectionModel`: coefficient mean and covariance, residual noise; predict; apply `K @ se3_exp(prediction)`), `posterior.py` (Gaussian posterior from holds, in covariance form, so a singular prior works; flat prior).
+2. `learning/`: `features.py` (first-pass flexion from the Kabsch bone poses), `fit_population.py` (per-body ridge, mean, Ledoit-Wolf covariance, residual noise), `preview.py` (targets of a dataset's bodies, fit on the train bodies, fine-tune on K holds of one test body, apply offline, write CSV and JSON).
+3. `python -m calibrated_kabsch preview` writes the numbers; `python -m knee_viz preview <dataset folder> --body <id>` runs it as its own process (knee_viz may not import learning) and draws the two PNGs.
+4. K = 5 holds cannot be done: `calibration_holds` has 4 holds (0, 30, 60, 90 deg), so the slice runs K = 1, 3 and 4 (all), and K stays a parameter.
+
+What changed:
+- `core/correction/basis.py`: `FlexionBasis`, clamped cubic B-spline, knots 0, 30, 60, 90, 120 deg (7 functions), flexion clamped to the knot range, NaN flexion gives a NaN row.
+- `core/correction/model.py`: `CorrectionModel` (per segment: coefficient mean (42,), covariance (42, 42), residual noise (6, 6); component-major `vec(W)`), `design`, `predict` (mean and between-body covariance of the curve), `correct` (`K @ se3_exp(mean)`).
+- `core/correction/posterior.py`: `fine_tune` (Gaussian posterior after K holds, covariance form `S = Phi C Phi^T + R`, so a singular prior works: coefficients no train body moved stay fixed), `flat_prior` (mean 0, variance 1 per coefficient: the holds-only fit, least squares with >= 7 holds, minimum-norm interpolation with fewer).
+- `learning/features.py`: `first_pass_flexion` (plain Kabsch flexion; `Targets.flexion_deg` now uses it). `learning/fit_population.py`: `ridge_fit` (ridge 1), `ledoit_wolf` (sklearn's formula on standardized coefficients, transcribed: sklearn is not installed and not added; constant coefficients keep variance 0), `fit_population` (mean, shrunk covariance, residual noise pooled and divided by rows less the 7 fitted coefficients per body). `learning/preview.py`: targets of every shard on the tracked points, calibrated on the body's holds shard; one hold = mean target and first-pass flexion over its frames (simulator holds: the true bone pose); hold order: from the median non-reference hold outwards, the reference hold last; methods `kabsch`, `prior`, `prior_<K>`, `holds_only_<K>`; writes `curves.csv`, `targets.csv`, `holds.csv`, `errors.csv`, `summary.csv` and `preview.json` (labels, fit summary with the train flexion range, holds, K asked and run, git commit and dirty flag).
+- `python -m calibrated_kabsch preview --dataset <folder> --body <id> [--holds 1 3 5]` (numbers, prints the label and the K cap). `python -m knee_viz preview <dataset folder> --body <id>` runs it as its own process, then `viz/knee_viz/plots/preview.py` draws `correction.png` (6 components x 2 segments: prior mean with a 1 SD band, prior + 3 holds, the 3 holds, the body's true targets as dots, the range without training data shaded) and `flexion_error.png` (one row per motion: plain Kabsch, prior + 3 holds, holds only; median |error| in each title). Both carry the dataset label, TRACKING-ONLY and the K note. `--saved` draws only. Colours: project palette slots 1 to 3 (validated all-pairs in the dataviz reference; its validator needs node, which is not installed here), grey for the references.
+- `paths.PREVIEW`, `paths.PREVIEW_JSON`. Architecture: `learning` may import `paths` (the preview file names knee_viz reads); the viz architecture docstring names the new run-time coupling. README: folder list, layer table, the preview commands.
+- Found on the way, fixed in its own commit `c957401` (M8): `se3_log` lost up to ~3e-9 m at 1 m just above the series switch (cancellation in `1 - cos`, then in `1 - A / (2B)`). Hypothesis found it in this milestone's test run.
+- Tests (calibrated_kabsch +55 fast): architecture +18 (6 modules x 3), `test_se3.py` +4 (round trip of 1 m just above the switch: fails on the old code, 4 of 4), `test_basis.py` 8 (partition of unity, end interpolation and clamping, spans cubics, NaN, other knots, refusals), `test_model.py` 5, `test_posterior.py` 6 (no holds = prior; equals the precision form of MASTER_PLAN 4.4; flat prior = least squares with 11 holds; interpolates 3 holds; singular prior keeps its fixed coefficients; refuses NaN), `test_features.py` 2, `test_fit_population.py` 6 (400 synthetic linear-Gaussian bodies: mean within 1.5 standard errors, covariance relative Frobenius error 0.135 and 0.152, noise within 5%, shrinkage 0.034; 6 bodies give a full-rank covariance and more shrinkage; Ledoit-Wolf equals the transcribed formula; constant columns; ridge exact; needs 2 bodies), `test_preview.py` 6 (hold order, train split from tags, a 3-body tiny dataset end to end in 1.0 s: files, labels, K = 5 capped to 4, methods, the holds-only curve passes through its holds, refusals, CLI). viz +6: `test_preview.py` 4 fast + 1 slow (generate a tiny dataset, `knee_viz preview` in its own process, 1.8 s), architecture +2.
+
+Commands and results:
+- `make check-fast`: exit 0, 45.6 s wall. ruff: all checks passed, 254 files formatted. calibrated_kabsch 985 passed, 3 deselected (32.09 s). marker_tracking 154 (0.27 s). viz 109 passed, 1 deselected (12.56 s).
+- `make regression`: 4 passed (1.67 s). Goldens (`viz/tests/viewers/test_golden.py`): 5 passed (1.78 s).
+- `.venv/bin/python -m knee_viz preview output/calibrated_kabsch/datasets/standin_pop64 --body standin_004` and the same with `--body standin_019` (first test bodies of the linear_rigid and hysteresis mixes in the manifest), 4.0 s each, at `c957401` plus the M8b working tree (`git_dirty` true in `preview.json`; the commit below holds exactly that tree). Fit: 48 train bodies, 17,568 rows, train first-pass flexion -3.8 to 98.7 deg, Ledoit-Wolf shrinkage femur 0.352, tibia 0.459. Holds in fine-tuning order, first-pass flexion: standin_004 58.9, 88.2, 29.5, 0.0 deg; standin_019 60.0, 89.6, 30.2, 0.0 deg. K asked 1, 3, 5; run 1, 3, 4. Flexion |error| in deg, median / p95, from `summary.csv`. Synthetic, ASSUMED amplitudes, TRACKING-ONLY:
+
+  | body (skin family) | method | exam | random | screw_home |
+  |---|---|---|---|---|
+  | standin_004 (linear_rigid) | plain Kabsch | 0.86 / 2.39 | 0.45 / 2.13 | 1.56 / 2.92 |
+  | | prior, no hold | 1.06 / 3.38 | 0.57 / 3.13 | 2.27 / 3.93 |
+  | | prior + 1 hold | 0.51 / 2.10 | 0.39 / 1.66 | 1.07 / 2.59 |
+  | | prior + 3 holds | 0.29 / 0.94 | 0.38 / 1.12 | 0.83 / 1.43 |
+  | | holds only, 3 | 0.26 / 0.64 | 0.33 / 1.01 | 0.61 / 1.08 |
+  | | prior + 4 holds | 0.28 / 0.94 | 0.38 / 1.12 | 0.83 / 1.43 |
+  | standin_019 (hysteresis) | plain Kabsch | 0.65 / 2.04 | 1.85 / 6.82 | 1.67 / 2.70 |
+  | | prior, no hold | 1.07 / 2.44 | 1.88 / 7.70 | 1.67 / 3.00 |
+  | | prior + 1 hold | 0.57 / 1.99 | 1.87 / 6.97 | 1.68 / 2.62 |
+  | | prior + 3 holds | 0.36 / 1.99 | 1.86 / 6.95 | 1.71 / 2.58 |
+  | | holds only, 3 | 0.43 / 1.99 | 1.83 / 7.05 | 1.75 / 2.55 |
+  | | prior + 4 holds | 0.36 / 1.99 | 1.86 / 6.95 | 1.71 / 2.58 |
+
+  Varus |error| median over all three motions (`errors.csv`): standin_004 plain Kabsch 2.95, prior + 3 holds 0.38, holds only 0.35 deg; standin_019 0.49, 0.27, 0.31 deg.
+- Why the prior alone is worse (one-off check in the session: per-body ridge coefficients of the 48 train bodies): the largest population-mean coefficient is 0.018 rad (femur), the between-body SD reaches 0.054 rad. The simulated skin slides point in a different direction per body, so the mean is small and not this body's curve; for standin_004 it adds femur rotation about X the body does not have (RMS of the target 1.05 deg, of target minus prior mean 1.58 deg, exam shard).
+
+Reading (two bodies, not a statistic; M12 evaluates):
+- linear_rigid: three holds take the exam flexion error from 0.86 to 0.29 deg median (p95 2.39 to 0.94) and varus from 2.95 to 0.38 deg. The holds do the work: holds only is as good (0.26 / 0.64) and the prior alone is worse than plain Kabsch.
+- hysteresis: the exam improves (0.65 to 0.36), random and screw home do not (1.85 to 1.86, 1.67 to 1.71; p95 6.82 to 6.95). A curve in flexion alone cannot hold a lag that depends on the direction of motion.
+- K = 4 equals K = 3: the fourth hold is the reference hold, whose target is ~0 by construction.
+
+Open issues:
+- K = 5 impossible: 4 holds per body (above). M11 decides whether the holds shard gets more holds.
+- Basis range: knots to 120 deg, training flexion only to 98.7 deg. Above it the ridge pulls the curves and their spread to 0 (shaded in `correction.png`). M9: knots from the data range, or motions that reach 120 deg.
+- The population mean carries little here (above). M9 features (hip, body) and the M12 splits must show whether a prior helps at all.
+- Holds only with 3 holds and 7 functions is a minimum-norm interpolation: fine between the holds, arbitrary outside them.
+- `fine_tune` in covariance form is ill-conditioned with more holds than functions and tiny noise (S singular but for R; see `test_posterior.py`). Fine for K <= 4 and real noise.
+- CI fast-suite time (M8). The new tests add ~1 s to calibrated_kabsch and ~1 s to viz.
+
+Next: M9 Features and basis.
 
 ### M8 SE(3) and targets (2026-12-17)
 
@@ -83,6 +139,7 @@ Commands and results:
 Open issues:
 - CI fast-suite time (above).
 - `calibration_holds` has 4 holds (0, 30, 60, 90 deg), so fine-tuning can use at most K = 4 holds per body (M8b, M11).
+- Fixed after the M8 commit, in `c957401`: `se3_log` precision just above the series switch (see M8b).
 
 Next: M8b Learning slice.
 
