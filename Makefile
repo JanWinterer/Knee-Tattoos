@@ -14,7 +14,7 @@ setup:
 	$(PY) -m pip install -U pip
 	if [ -d models/skel ]; then $(PY) -m pip install -r requirements.txt; fi
 	$(PY) -m pip install -e calibrated_kabsch -r marker_tracking/requirements.txt \
-		scipy==1.17.1 pandas==3.0.6 matplotlib==3.11.2 pytest==9.2.0 ruff==0.17.7 hypothesis
+		scipy==1.17.1 pandas==3.0.6 matplotlib==3.11.2 pytest==9.2.0 pytest-xdist==3.9.0 ruff==0.17.7 hypothesis
 	if [ -d viz ]; then $(PY) -m pip install -e viz; fi
 
 lint:

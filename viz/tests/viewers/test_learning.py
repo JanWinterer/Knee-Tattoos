@@ -44,6 +44,7 @@ def built(tmp_path_factory):
     return folder, root / 'files', root / 'page.html'
 
 
+@pytest.mark.slow
 def test_page_builds_with_all_four_methods_and_the_labels(built, capsys):
     folder, files, page = built
     cli.main(['learning', '--dataset', str(folder), '--files', str(files), '--out', str(page), '--saved'])
@@ -97,6 +98,7 @@ def test_magnifier_scales_the_deviation_from_truth():
     assert np.isnan(big[2]).all() and learning.magnified(true, est, 1) is est
 
 
+@pytest.mark.slow
 def test_refuses_files_of_another_config(built, tmp_path):
     _, files, _ = built
     import shutil

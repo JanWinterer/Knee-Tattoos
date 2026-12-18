@@ -34,6 +34,7 @@ def written(tmp_path_factory):
     return folder, root / 'out', pred.write_predictions(folder, root / 'out', ks=(0, 1, 2, 3))
 
 
+@pytest.mark.slow
 def test_every_body_gets_held_out_predictions_of_every_method(written):
     folder, out, index = written
     manifest = dataset.read_manifest(folder)
@@ -65,6 +66,7 @@ def test_every_body_gets_held_out_predictions_of_every_method(written):
     assert folds == {0, 1, 2}
 
 
+@pytest.mark.slow
 def test_ranking_and_body_choice(written):
     _, out, index = written
     ranking = pd.read_csv(out / pred.RANKING_CSV)
@@ -101,6 +103,7 @@ def test_the_ranking_k_is_required(tmp_path):
         pred.write_predictions(tmp_path, tmp_path / 'out', ks=(0, 1))
 
 
+@pytest.mark.slow
 def test_rank_k_sets_the_ranking(written, tmp_path):
     folder, out, _ = written
     with pytest.raises(ValueError, match='K = 5'):

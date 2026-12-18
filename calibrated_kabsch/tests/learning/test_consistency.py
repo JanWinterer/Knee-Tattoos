@@ -159,6 +159,7 @@ def tiny(tmp_path_factory):
     return folder, out
 
 
+@pytest.mark.slow
 def test_writes_every_file_with_labels_and_both_rows(tiny):
     folder, out = tiny
     for name in con.FILES:
@@ -205,6 +206,7 @@ def test_writes_every_file_with_labels_and_both_rows(tiny):
     assert '## Prior strength: chosen tau' in text and 'against plain Kabsch, every family pooled' in text
 
 
+@pytest.mark.slow
 def test_tau_is_tuned_per_fold_and_recorded(tiny):
     _, out = tiny
     record = json.loads((out / paths.CONSISTENCY_JSON).read_text())
@@ -250,6 +252,7 @@ def test_tau_is_tuned_per_fold_and_recorded(tiny):
     assert TAU_GRID[0] == pytest.approx(1e-3) and TAU_GRID[-1] == pytest.approx(1e5) and len(TAU_GRID) == 17
 
 
+@pytest.mark.slow
 def test_tau_never_sees_the_test_bodies(tiny, monkeypatch):
     folder, _ = tiny
     seen = []
@@ -271,6 +274,7 @@ def test_tau_never_sees_the_test_bodies(tiny, monkeypatch):
     assert next(calls, None) is None
 
 
+@pytest.mark.slow
 def test_cli_prints_the_sanity_row(tiny, tmp_path, capsys):
     folder, _ = tiny
     cli.main(['consistency', '--dataset', str(folder), '--out', str(tmp_path), '--holds', '1'])
@@ -318,6 +322,7 @@ def test_cli_prints_the_sanity_line_only_with_an_explicit_zero(tmp_path, monkeyp
         assert (line in printed) if line else ('Sanity' not in printed)
 
 
+@pytest.mark.slow
 def test_cli_refuses_a_dataset_whose_config_hash_differs_from_its_config_file(tiny, tmp_path, monkeypatch):
     folder, _ = tiny
     monkeypatch.setattr(paths, 'DATASET_CONFIGS', tmp_path / 'configs')
@@ -343,6 +348,7 @@ def test_the_committed_step_6_configs_match_their_datasets():
         assert cli.check_config_hash(folder) is not None
 
 
+@pytest.mark.slow
 def test_oracle_floor_row_is_labelled_never_flagged_and_never_a_verdict(tiny):
     _, out = tiny
     errors = pd.read_csv(out / 'errors.csv')
@@ -392,6 +398,7 @@ def test_holds_saved_is_the_smallest_k_at_which_holds_only_reaches_the_row():
     assert '| d | f | A | 0 | 1.25 | 2.50 | 0 | 0 | -50 % |' in lines
 
 
+@pytest.mark.slow
 def test_table_rows_give_the_rmse_next_to_median_and_p95_and_the_cells_show_all_three(tiny):
     errors = pd.DataFrame(
         {

@@ -2,12 +2,20 @@ name: ci
 on: [push, pull_request]
 jobs:
   test:
+    # Two jobs in parallel: fast (lint, the not-slow tests, marker_tracking) and slow (the tests marked slow).
+    name: test (${{ matrix.suite }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [fast, slow]
     env:  # one BLAS thread, as in the Makefile test targets
       OMP_NUM_THREADS: "1"
       OPENBLAS_NUM_THREADS: "1"
       MKL_NUM_THREADS: "1"
       VECLIB_MAXIMUM_THREADS: "1"
+      # pytest-xdist workers, one per runner core; loadfile keeps each module (and its fixtures) on one worker.
+      XDIST: -n auto --dist loadfile
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -17,12 +25,22 @@ jobs:
       # marker_tracking is not installable (no [project] table); its tests run from its folder.
       - run: >-
           pip install -e calibrated_kabsch -r marker_tracking/requirements.txt
-          scipy==1.17.1 pandas==3.0.6 matplotlib==3.11.2 pytest==9.2.0 ruff==0.17.7 hypothesis
+          scipy==1.17.1 pandas==3.0.6 matplotlib==3.11.2 pytest==9.2.0 pytest-xdist==3.9.0 ruff==0.17.7 hypothesis
       - run: if [ -d viz ]; then pip install -e viz; fi
-      - run: ruff check .
-      - run: ruff format --check .
+      - if: matrix.suite == 'fast'
+        run: ruff check .
+      - if: matrix.suite == 'fast'
+        run: ruff format --check .
       # GitHub sets CI=true: the regression and robust off-baseline tests then compare float columns with
       # assert_allclose(rtol=1e-9, atol=1e-12) instead of byte for byte.
-      - run: pytest -q -m "not slow" --durations=40 calibrated_kabsch/tests
-      - run: cd marker_tracking && pytest -q
-      - run: if [ -d viz/tests ]; then pytest -q -m "not slow" --durations=20 viz/tests; fi
+      - if: matrix.suite == 'fast'
+        run: pytest -q $XDIST -m "not slow" --durations=20 calibrated_kabsch/tests
+      - if: matrix.suite == 'fast'
+        run: cd marker_tracking && pytest -q
+      - if: matrix.suite == 'fast'
+        run: if [ -d viz/tests ]; then pytest -q $XDIST -m "not slow" --durations=10 viz/tests; fi
+      # Slow tests: the ones that need SKEL models skip here, as locally without them.
+      - if: matrix.suite == 'slow'
+        run: pytest -q $XDIST -m slow -rs --durations=20 calibrated_kabsch/tests
+      - if: matrix.suite == 'slow'
+        run: if [ -d viz/tests ]; then pytest -q $XDIST -m slow -rs --durations=10 viz/tests; fi
