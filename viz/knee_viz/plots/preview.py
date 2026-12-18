@@ -2,11 +2,12 @@
 
 Reads preview.json and the CSVs of one test body folder (calibrated_kabsch/learning/preview.py) and writes
     correction.png      the learned correction per segment and twist component against first-pass flexion:
-                        population prior mean with a 1 SD band between bodies, the prior fine-tuned on K holds,
-                        the holds, and the body's true targets on its motions as dots
-    flexion_error.png   flexion error over each motion: plain Kabsch, prior + K holds, holds only
-K is the preview's curve_holds (3 unless fewer holds exist). Every figure carries the dataset's labels
-(synthetic, ASSUMED amplitudes) and TRACKING-ONLY (oracle calibration, simulator holds).
+                        population prior mean with a 1 SD band between bodies, the prior fine-tuned on the
+                        reference hold and K extra holds, the holds, and the body's true targets as dots
+    flexion_error.png   flexion error over each motion: plain Kabsch, prior + K, holds only with K
+K is the preview's curve_holds, the extra holds besides the reference hold that every method gets (M8c step 6;
+3 unless fewer exist). Every figure carries the dataset's labels (synthetic, ASSUMED amplitudes) and
+TRACKING-ONLY (oracle calibration, simulator holds).
 """
 
 from __future__ import annotations
@@ -44,6 +45,11 @@ def read_preview(folder: str | Path) -> tuple[dict, dict[str, pd.DataFrame]]:
     if not (folder / PREVIEW_JSON).exists():
         raise ValueError(f'{folder}: no {PREVIEW_JSON}; run python -m calibrated_kabsch preview first')
     meta = json.loads((folder / PREVIEW_JSON).read_text())
+    if 'extra_hold_order_deg' not in meta:
+        raise ValueError(
+            f'{folder}: written before M8c step 6 (K counted the reference hold); run python -m calibrated_kabsch '
+            'preview again'
+        )
     return meta, {Path(name).stem: pd.read_csv(folder / name) for name in meta['files']}
 
 
@@ -53,13 +59,20 @@ def display(column: str, values) -> np.ndarray:
     return np.degrees(values) if column.endswith('_rad') else values * 1000.0
 
 
+def holds_text(k: int) -> str:
+    """The holds of K extra holds: the reference hold always comes with them."""
+    return 'reference hold' if k == 0 else f'reference + {k} holds'
+
+
 def holds_note(meta: dict) -> str:
-    """Which holds the K-hold curves use, and the K asked for when the body has fewer holds."""
+    """Which holds the K curves use (the reference hold and K extra holds), and the K asked for when the body
+    has fewer extra holds."""
     k = meta['curve_holds']
-    used = ', '.join(f'{h["flexion_deg"]:.0f}' for h in meta['holds'][:k])
-    note = f'{k} holds at first-pass flexion {used} deg' if k else 'no holds'
+    used = ', '.join(f'{h["flexion_deg"]:.0f}' for h in meta['holds'][: k + 1])
+    note = f'K = {k}: the {holds_text(k)} at first-pass flexion {used} deg'
     if meta['holds_k'] != sorted(set(meta['holds_k_asked'])):
-        note += f'; K asked {meta["holds_k_asked"]}, the body has {len(meta["holds"])} holds, so K = {meta["holds_k"]}'
+        extra = len(meta['holds']) - 1
+        note += f'; K asked {meta["holds_k_asked"]}, the body has {extra} extra holds, so K = {meta["holds_k"]}'
     return note
 
 
@@ -118,14 +131,14 @@ def plot_correction(meta: dict, tables: dict[str, pd.DataFrame], path: str | Pat
     """correction.png: one row per twist component, one column per segment."""
     k = meta['curve_holds']
     curves, targets, holds = tables['curves'], tables['targets'], tables['holds']
-    shaded = f'prior_{k}' if k else 'prior'
+    shaded = f'prior_{k}'
     band = band_of(meta, shaded)
     band_text = ', '.join(f'{a:.0f} to {b:.0f}' for a, b in band)
     lines = wrapped(
         [
             meta['label'],
             f'Artefacts: {meta["family"]}. Correction = twist from the Kabsch bone pose to the true one; '
-            f'{holds_note(meta)}. Shaded: {FLAG} for {f"prior + {k} holds" if k else "the prior"} (band {band_text} deg, '
+            f'{holds_note(meta)}. Shaded: {FLAG} for the prior + {holds_text(k)} (band {band_text} deg, '
             'the flexion it was fitted on): every curve holds its edge value there.',
         ]
     )
@@ -219,14 +232,15 @@ def plot_flexion_error(meta: dict, tables: dict[str, pd.DataFrame], path: str | 
     prior + K holds frames are flagged OUT_OF_FLEX_BAND."""
     k = meta['curve_holds']
     errors, summary = tables['errors'], tables['summary']
-    methods = [('kabsch', 'plain Kabsch', BASELINE)]
-    if k:
-        methods += [(f'prior_{k}', f'prior + {k} holds', ORANGE), (f'holds_only_{k}', f'holds only ({k})', AQUA)]
+    methods = [
+        ('kabsch', 'plain Kabsch', BASELINE),
+        (f'prior_{k}', f'prior + {holds_text(k)}', ORANGE),
+        (f'holds_only_{k}', f'holds only, {holds_text(k)}', AQUA),
+    ]
     motions = list(dict.fromkeys(errors['motion']))
     shade = (
-        f' Shaded: frames of prior + {k} holds flagged {FLAG} (first-pass flexion outside its band, edge value held).'
-        if k
-        else ''
+        f' Shaded: frames of the prior + {holds_text(k)} flagged {FLAG} (first-pass flexion outside its band, edge '
+        'value held).'
     )
     lines = wrapped(
         [meta['label'], f'Artefacts: {meta["family"]}. {holds_note(meta)}; the estimator is unchanged.{shade}']
@@ -236,15 +250,15 @@ def plot_flexion_error(meta: dict, tables: dict[str, pd.DataFrame], path: str | 
     for row, motion in enumerate(motions):
         ax = axes[row, 0]
         ax.axhline(0.0, color=TEXT_2, linewidth=1.0, linestyle=(0, (6, 4)), zorder=1)
-        if k:
-            for start, stop in flagged_spans(errors[(errors['motion'] == motion) & (errors['method'] == f'prior_{k}')]):
-                ax.axvspan(start, stop, color=NO_DATA, linewidth=0, zorder=0)
+        for start, stop in flagged_spans(errors[(errors['motion'] == motion) & (errors['method'] == f'prior_{k}')]):
+            ax.axvspan(start, stop, color=NO_DATA, linewidth=0, zorder=0)
         numbers = []
         for method, name, colour in methods:
             part = errors[(errors['motion'] == motion) & (errors['method'] == method)]
             ax.plot(part['time_s'], part['flexion_deg'], color=colour, linewidth=1.5, label=name, zorder=2)
             numbers.append(f'{name} {median_abs(summary, motion, method):.2f}')
-        numbers.append(f'(prior alone {median_abs(summary, motion, "prior"):.2f})')
+        if k and 'prior_0' in meta['methods']:
+            numbers.append(f'(prior + reference hold {median_abs(summary, motion, "prior_0"):.2f})')
         ax.set_title(
             f'{MOTION_NAMES.get(motion, motion)}: median |error| (deg) {", ".join(numbers)}',
             loc='left',

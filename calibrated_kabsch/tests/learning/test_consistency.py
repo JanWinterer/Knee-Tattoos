@@ -1,5 +1,5 @@
-"""Population consistency results (learning/consistency.py): the family-stratified split, the clear-margin
-verdicts, the sanity row, and an end-to-end run on a tiny dataset.
+"""Population consistency results (learning/consistency.py): the 4-fold split stratified by mix, the
+clear-margin verdicts, the sanity row, and an end-to-end run on a tiny dataset.
 
 Synthetic: stand-in bodies (ASSUMED amplitudes), oracle calibration and simulator holds: TRACKING-ONLY.
 """
@@ -24,34 +24,36 @@ def manifest_rows(n_a: int, n_b: int) -> pd.DataFrame:
     return pd.DataFrame({'body_id': ids, 'family': [MIX_A] * n_a + [MIX_B] * n_b})
 
 
-def test_split_is_stratified_seeded_and_complete():
+def test_fold_split_tests_every_body_once_per_mix():
+    """User, 2026-12-18: 4 folds by body, stratified by mix; every body in exactly one test fold."""
     rows = manifest_rows(8, 16)
-    split = con.stratified_split(rows)
-    assert [len(split[MIX_A]), len(split[MIX_B])] == [2, 4]
-    assert split == con.stratified_split(rows.iloc[::-1])  # row order does not matter
-    assert set(split[MIX_A]) <= set(rows['body_id'][:8]) and set(split[MIX_B]) <= set(rows['body_id'][8:])
-    assert con.stratified_split(rows, seed=1) != split
-    assert len(con.stratified_split(manifest_rows(2, 3))[MIX_A]) == 1  # at least 1, at most n - 1
+    fold = con.fold_split(rows)
+    assert set(fold) == set(rows['body_id']) and set(fold.values()) == {0, 1, 2, 3}
+    for mix, n in ((MIX_A, 2), (MIX_B, 4)):  # each fold holds a quarter of each mix
+        ids = rows.loc[rows['family'] == mix, 'body_id']
+        assert [sum(fold[b] == f for b in ids) for f in range(4)] == [n] * 4
+    assert fold == con.fold_split(rows.iloc[::-1])  # row order does not matter
+    assert con.fold_split(rows, seed=1) != fold
+    assert sorted(con.fold_split(manifest_rows(3, 3)).values()) == [0, 0, 1, 1, 2, 2]  # fewer bodies than folds
     with pytest.raises(ValueError, match='at least 2'):
-        con.stratified_split(manifest_rows(1, 3))
-
-
-def test_split_rows_a_and_b():
-    s = con.Split.of(manifest_rows(8, 16))
-    assert len(s.test) == 2 and len(s.train_all) == 18 and len(s.train_family) == 6
-    assert set(s.train_family) <= set(s.train_all) and not set(s.test) & set(s.train_all)
+        con.fold_split(manifest_rows(1, 3))
     assert con.skin_family(MIX_A) == 'linear_rigid'
-    with pytest.raises(ValueError, match='no body of the family'):
-        con.Split.of(manifest_rows(8, 16), family='hysteresis')
+    assert con.dataset_consistency({'linear_rigid': {'population_consistency': 0.5}, 'press': {}}) == 0.5
+    assert con.dataset_consistency({'linear_rigid': {}, 'press': {}}) == 0.0
+    with pytest.raises(ValueError, match='different'):
+        con.dataset_consistency({'a': {'population_consistency': 0.5}, 'b': {'population_consistency': 0.9}})
 
 
-def frame(method: str, row: str, holds: int, body: str, errors: list[float], consistency: float = 0.0):
+def frame(
+    method: str, row: str, holds: int, body: str, errors: list[float], consistency: float = 0.0, family=con.MAIN_FAMILY
+):
     n = len(errors)
     return pd.DataFrame(
         {
             'dataset': f'd{consistency}',
             'generator': 'standin',
             'consistency': consistency,
+            'family': family,
             'body_id': body,
             'motion': 'exam',
             'method': method,
@@ -66,15 +68,15 @@ def frame(method: str, row: str, holds: int, body: str, errors: list[float], con
     )
 
 
-def errors_for(prior_scale: dict[str, float], consistency: float = 0.0) -> pd.DataFrame:
+def errors_for(prior_scale: dict[str, float], consistency: float = 0.0, family=con.MAIN_FAMILY) -> pd.DataFrame:
     """Holds only errors 1..20 on four bodies; prior row r is holds only times prior_scale[body] (row B equal
     to holds only)."""
     base = list(np.arange(1.0, 21.0))
     parts = []
     for body, scale in prior_scale.items():
-        parts.append(frame('holds_only', '', 1, body, base, consistency))
-        parts.append(frame('prior_holds', 'A', 1, body, [scale * e for e in base], consistency))
-        parts.append(frame('prior_holds', 'B', 1, body, base, consistency))
+        parts.append(frame('holds_only', '', 1, body, base, consistency, family))
+        parts.append(frame('prior_holds', 'A', 1, body, [scale * e for e in base], consistency, family))
+        parts.append(frame('prior_holds', 'B', 1, body, base, consistency, family))
     return pd.concat(parts, ignore_index=True)
 
 
@@ -113,9 +115,19 @@ def test_first_clear_and_sanity():
     none = errors_for({'p': 1.0, 'q': 1.0, 'r': 1.0, 's': 1.0}, consistency=0.0)
     v = verdicts_of(pd.concat([none, clear], ignore_index=True))
     assert con.first_clear(v) == {'standin': {'A': {'consistency': 0.9, 'holds': 1}, 'B': None}}
-    assert con.sanity(v) == {'ok': True, 'clear_wins_at_consistency_0': []}
+    assert con.sanity(v) == {
+        'ok': True,
+        'family': con.MAIN_FAMILY,
+        'clear_wins_at_consistency_0': [],
+        'secondary_clear_wins_at_consistency_0': [],
+    }
     bad = con.sanity(verdicts_of(errors_for({'p': 0.5, 'q': 0.5, 'r': 0.5, 's': 0.5})))
-    assert not bad['ok'] and bad['clear_wins_at_consistency_0'] == [{'dataset': 'd0.0', 'row': 'A', 'holds': 1}]
+    hit = {'dataset': 'd0.0', 'family': con.MAIN_FAMILY, 'row': 'A', 'holds': 1}
+    assert not bad['ok'] and bad['clear_wins_at_consistency_0'] == [hit]
+    # a clear win of another family at consistency 0 is listed but does not decide
+    other = con.sanity(verdicts_of(errors_for({'p': 0.5, 'q': 0.5, 'r': 0.5, 's': 0.5}, family='hip_driven')))
+    assert other['ok'] and other['secondary_clear_wins_at_consistency_0'][0]['family'] == 'hip_driven'
+    assert con.first_clear(verdicts_of(errors_for({'p': 0.5}, family='hip_driven'))) == {}
 
 
 TINY = {
@@ -132,10 +144,10 @@ TINY = {
 
 @pytest.fixture(scope='module')
 def tiny(tmp_path_factory):
-    """(dataset folder, output folder) after one run with K = 1, 2."""
+    """(dataset folder, output folder) after one run with K = 0, 1, 2 extra holds."""
     root = tmp_path_factory.mktemp('consistency')
     folder = gen.generate(config_from_dict(TINY), root / 'tiny', workers=1)
-    out = con.run_consistency([folder], root / 'out', ks=(1, 2), command='test', git_commit='abc', git_dirty=False)
+    out = con.run_consistency([folder], root / 'out', ks=(0, 1, 2), command='test', git_commit='abc', git_dirty=False)
     return folder, out
 
 
@@ -149,29 +161,33 @@ def test_writes_every_file_with_labels_and_both_rows(tiny):
     (d,) = record['datasets']
     assert d['consistency'] == 0.5 and d['generator'] == 'standin' and record['git_commit'] == 'abc'
     rows = dataset.read_manifest(folder).shards
-    split = con.Split.of(rows)
-    assert d['test_bodies'] == split.test and len(split.test) == 1
-    assert d['fits']['A']['n_bodies'] == 4 and d['fits']['B']['n_bodies'] == 2  # 3 bodies per mix, 1 held out
+    # 3 bodies per mix and 4 folds: folds 0 to 2 test one body of each mix, every body once
+    assert [f['fold'] for f in d['folds']] == [0, 1, 2]
+    tested = [b for f in d['folds'] for b in f['test_bodies']]
+    assert sorted(tested) == sorted(set(rows['body_id']))
+    for f in d['folds']:
+        assert f['fits']['A']['n_bodies'] == 4 and not set(f['fits']['A']['train_bodies']) & set(f['test_bodies'])
+        assert {fam: fit['n_bodies'] for fam, fit in f['fits']['B'].items()} == {'linear_rigid': 2, 'hip_driven': 2}
+    assert record['families'] == ['linear_rigid', 'hip_driven'] and record['extra_hold_order_deg'][0] == 90.0
     table = pd.read_csv(out / 'table.csv').fillna({'row': ''})
     methods = set(zip(table['method'], table['row'], table['holds'], strict=True))
     assert methods == {
         ('kabsch', '', 0),
-        ('prior', 'A', 0),
-        ('prior', 'B', 0),
-        *{('prior_holds', r, k) for r in 'AB' for k in (1, 2)},
-        ('holds_only', '', 1),
-        ('holds_only', '', 2),
+        *{('prior_holds', r, k) for r in 'AB' for k in (0, 1, 2)},
+        *{('holds_only', '', k) for k in (0, 1, 2)},
     }
     assert (table['n_frames'] == table['n_in_band'] + table['n_flagged']).all()
     verdicts = pd.read_csv(out / 'verdicts.csv')
-    assert len(verdicts) == 2 * 2 * 2 and set(verdicts['n_bodies']) == {1}  # rows x K x DOF
+    assert len(verdicts) == 2 * 2 * 3 * 2 and set(verdicts['n_bodies']) == {3}  # families x rows x K x DOF
+    text = (out / 'table.md').read_text()
+    assert '## Main table: linear_rigid' in text and '## Secondary table: hip_driven' in text
 
 
 def test_cli_prints_the_sanity_row(tiny, tmp_path, capsys):
     folder, _ = tiny
     cli.main(['consistency', '--dataset', str(folder), '--out', str(tmp_path), '--holds', '1'])
     printed = capsys.readouterr().out
-    assert 'TRACKING-ONLY' in printed and 'Sanity (consistency 0, no clear win): passed' in printed
-    assert 'First clear win, standin, row A' in printed
+    assert 'TRACKING-ONLY' in printed and 'Sanity (linear_rigid, consistency 0, no clear win): passed' in printed
+    assert 'First clear win, linear_rigid, standin, row A' in printed
     record = json.loads((tmp_path / paths.CONSISTENCY_JSON).read_text())
     assert record['command'].startswith('python -m calibrated_kabsch consistency --dataset')

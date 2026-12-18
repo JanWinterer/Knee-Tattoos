@@ -3,8 +3,8 @@
     python -m calibrated_kabsch list
     python -m calibrated_kabsch artefacts <family config or folder> [--out DIR] [--bodies 3] [--seed 0]
     python -m calibrated_kabsch generate --config configs/datasets/<name>.json [--out DIR] [--workers N] [--overwrite]
-    python -m calibrated_kabsch preview [--dataset <dataset folder>] --body <test body> [--body ...] [--holds 1 3 5]
-    python -m calibrated_kabsch consistency [--dataset <dataset folder> ...] [--out DIR] [--holds 1 2 3 5]
+    python -m calibrated_kabsch preview [--dataset <dataset folder>] --body <test body> [--body ...] [--holds 0 1 3 5]
+    python -m calibrated_kabsch consistency [--dataset <dataset folder> ...] [--out DIR] [--holds 0 1 2 3 5]
     python -m calibrated_kabsch run --trial <name or folder> [--fitter kabsch] [--clean-points seen|all] [--name <run>]
 
 Robust per-segment fit (core/robust/, docs/ROBUST_FIT.md), every part off unless asked for:
@@ -290,7 +290,7 @@ def preview_bodies(dataset_folder: str, bodies: list[str], out: str | None, hold
         print(meta['label'])
         if meta['holds_k'] != sorted(set(meta['holds_k_asked'])):
             print(
-                f'{meta["body_id"]}: {len(meta["holds"])} holds, so K = {meta["holds_k"]} (asked {meta["holds_k_asked"]})'
+                f'{meta["body_id"]}: {len(meta["holds"]) - 1} extra holds, so K = {meta["holds_k"]} (asked {meta["holds_k_asked"]})'
             )
         print(f'Wrote {body_folder}')
     return written
@@ -312,11 +312,12 @@ def consistency_results(folders: list[str] | None, out: str | None, holds: list[
         raise SystemExit(f'consistency: {error}') from error
     record = json.loads((written / paths.CONSISTENCY_JSON).read_text())
     print(record['label'])
-    print(f'Sanity (consistency 0, no clear win): {"passed" if record["sanity"]["ok"] else "FAILED"}')
+    family = record['family']
+    print(f'Sanity ({family}, consistency 0, no clear win): {"passed" if record["sanity"]["ok"] else "FAILED"}')
     for generator, rows in record['first_clear'].items():
         for row, hit in rows.items():
             where = 'never' if hit is None else f'consistency {hit["consistency"]}, K = {hit["holds"]}'
-            print(f'First clear win, {generator}, row {row}: {where}')
+            print(f'First clear win, {family}, {generator}, row {row}: {where}')
     print(f'Wrote {written}')
     return written
 
@@ -378,12 +379,22 @@ def main(argv=None) -> None:
     pre.add_argument('--dataset', default=str(paths.MAIN_DATASET), help='dataset folder (default %(default)s)')
     pre.add_argument('--body', action='append', required=True, help='test body id (body:test); repeat for more')
     pre.add_argument('--out', help=f'output folder (default {paths.PREVIEW}/<dataset>)')
-    pre.add_argument('--holds', type=int, nargs='+', default=list(HOLDS), help='K holds (default %(default)s)')
+    pre.add_argument(
+        '--holds',
+        type=int,
+        nargs='+',
+        default=list(HOLDS),
+        help='K extra holds besides the reference hold (default %(default)s)',
+    )
     con = sub.add_parser('consistency', help='M8c results: prior against holds only (synthetic, TRACKING-ONLY)')
     con.add_argument('--dataset', action='append', help='dataset folder; repeat (default: the six M8c variants)')
     con.add_argument('--out', help=f'output folder (default {paths.CONSISTENCY})')
     con.add_argument(
-        '--holds', type=int, nargs='+', default=list(consistency.HOLDS), help='K holds (default %(default)s)'
+        '--holds',
+        type=int,
+        nargs='+',
+        default=list(consistency.HOLDS),
+        help='K extra holds besides the reference hold (default %(default)s)',
     )
     a = ap.parse_args(argv)
 

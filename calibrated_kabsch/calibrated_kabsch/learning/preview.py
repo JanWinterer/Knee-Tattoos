@@ -4,24 +4,29 @@ body, apply it offline to that body's motion shards, and write the numbers that 
 Per body, every shard gets its targets (targets.py) on the tracked points, calibrated on the body's holds
 shard (its reference hold); the feature is the first-pass flexion (features.py). A hold is a frame group of
 the holds shard (Trial.calib_poses); its observation is the mean target and flexion over its frames (a
-simulator hold measures the true bone pose). K holds are the first K of hold_order: the non-reference holds
-from the one nearest their median flexion outwards, then the reference hold (its correction is ~0, as the
-calibration was made there).
+simulator hold measures the true bone pose).
 
-Methods, applied offline (the estimator does not change): kabsch (plain), prior (population mean, no hold),
-prior_<K> (posterior after K holds), holds_only_<K> (flat prior, K holds; its residual noise comes from the
-population fit and barely matters next to the flat prior).
+Holds (user, 2026-12-18; MASTER_PLAN 5.5): every method gets the reference hold (index 0, where the calibration
+was made) for free; K counts the extra holds, added in the fixed order EXTRA_HOLD_ORDER_DEG. hold_order finds
+each by its true flexion (the nominal angles are in the dataset config, which learning does not read).
+
+Methods, applied offline (the estimator does not change): kabsch (plain), prior_<K> (posterior after the
+reference hold and K extra holds; prior_0 is the prior with the reference hold only), holds_only_<K> (flat
+prior, the same holds; its residual noise comes from the population fit and barely matters next to the flat
+prior).
 
 Flexion band (core/correction/band.py, MASTER_PLAN 4.7): each fitted method holds its edge value outside the
-flexion range it was fitted on (prior: the train rows; holds only: the holds used; prior + holds: both), and
-its frames there carry the flag OUT_OF_FLEX_BAND. Plain Kabsch has no correction and no flag.
+flexion range it was fitted on (prior: the train rows; holds only: the holds used, the reference hold among
+them; prior + holds: both), and its frames there carry the flag OUT_OF_FLEX_BAND. Plain Kabsch has no
+correction and no flag.
 
 Files in <out>/<body_id>/ (SI units unless a name ends in _deg or _mm):
     preview.json   labels, dataset, body, basis, fit summary, holds and their order, methods
-    curves.csv     segment, curve, flexion_deg, rx_rad .. tz_m: prior_mean, prior_sd (between bodies),
-                   prior_<K>_mean, prior_<K>_sd, holds_only_<K>_mean for K = curve_holds
+    curves.csv     segment, curve, flexion_deg, rx_rad .. tz_m: prior_mean, prior_sd (the population prior,
+                   between bodies, no hold), prior_<K>_mean, prior_<K>_sd, holds_only_<K>_mean for K = curve_holds
     targets.csv    the body's targets on its motion shards: segment, motion, frame, flexion_deg, rx_rad .. tz_m
-    holds.csv      segment, hold, rank, flexion_deg, rx_rad .. tz_m
+    holds.csv      segment, hold, rank (0: the reference hold, k: the k-th extra hold), flexion_deg,
+                   true_flexion_deg, rx_rad .. tz_m
     errors.csv     motion, method, holds, frame, time_s, status, flags ('' or OUT_OF_FLEX_BAND),
                    first_pass_flexion_deg, true_flexion_deg, error per DOF (deg, mm; flexion_deg is the error)
     summary.csv    motion, method, holds, dof, median_abs, p95_abs, n_frames (flagged frames included),
@@ -55,8 +60,10 @@ from calibrated_kabsch.learning.targets import Targets, trial_targets
 from calibrated_kabsch.paths import PREVIEW_JSON
 
 COLUMNS = ('rx_rad', 'ry_rad', 'rz_rad', 'tx_m', 'ty_m', 'tz_m')  # the twist components, as targets.COMPONENTS
-HOLDS = (1, 3, 5)  # K holds asked for; capped at the holds a body has
+HOLDS = (0, 1, 3, 5)  # K extra holds asked for; capped at the extra holds a body has
 CURVE_HOLDS = 3
+EXTRA_HOLD_ORDER_DEG = (90.0, 30.0, 60.0, 110.0, 15.0)  # user, 2026-12-18, fixed before any result
+HOLD_MATCH_DEG = 2.5  # a hold is the one at a named angle when its true flexion is this close
 FLEXION_GRID_DEG = np.arange(0.0, 121.0, 1.0)
 SLICE_LABEL = (
     'oracle reference-hold calibration and simulator holds (true bone poses): TRACKING-ONLY; '
@@ -68,12 +75,13 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class HoldObservation:
-    """One hold: its index in the holds shard (0 = the reference hold), frames, mean first-pass flexion (deg)
-    and mean target per segment (6,)."""
+    """One hold: its index in the holds shard (0 = the reference hold), frames, mean first-pass and true
+    flexion (deg) and mean target per segment (6,)."""
 
     index: int
     frames: list[int]
     flexion_deg: float
+    true_flexion_deg: float
     y: dict[str, np.ndarray]
 
 
@@ -116,6 +124,9 @@ def hold_observations(holds: Trial, targets: Targets) -> list[HoldObservation]:
     """The mean target and flexion of each hold over its usable frames; a hold without one is left out."""
     keep = ok_rows(targets)
     row_of = {frame: i for i, frame in enumerate(targets.frames)}
+    true_flexion = knee_angles.decompose(inv_T(targets.B_true['FEMUR']) @ targets.B_true['TIBIA'], targets.side)[
+        'flexion_deg'
+    ]
     out = []
     for index, frames in enumerate(holds.calib_poses or []):
         rows = [row_of[f] for f in frames if keep[row_of[f]]]
@@ -123,17 +134,31 @@ def hold_observations(holds: Trial, targets: Targets) -> list[HoldObservation]:
             logger.warning('%s: hold %d has no usable frame', holds.name, index)
             continue
         y = {seg: targets.y[seg][rows].mean(axis=0) for seg in SEGMENTS}
-        out.append(HoldObservation(index, list(frames), float(targets.flexion_deg[rows].mean()), y))
+        flexion, true = float(targets.flexion_deg[rows].mean()), float(np.mean(np.asarray(true_flexion)[rows]))
+        out.append(HoldObservation(index, list(frames), flexion, true, y))
     return out
 
 
-def hold_order(holds: list[HoldObservation]) -> list[HoldObservation]:
-    """Non-reference holds from the one nearest their median flexion outwards (ties: lower flexion first),
-    then the reference hold (index 0)."""
-    others = [h for h in holds if h.index != 0]
-    middle = float(np.median([h.flexion_deg for h in others])) if others else 0.0
-    others.sort(key=lambda h: (abs(h.flexion_deg - middle), h.flexion_deg))
-    return others + [h for h in holds if h.index == 0]
+def hold_order(
+    holds: list[HoldObservation], order_deg: tuple[float, ...] = EXTRA_HOLD_ORDER_DEG
+) -> list[HoldObservation]:
+    """The reference hold (index 0) first, then the extra holds in the order of order_deg, each the hold whose
+    true flexion is within HOLD_MATCH_DEG of the angle. An angle without a hold is skipped; a hold at no named
+    angle is left out (logged)."""
+    reference = [h for h in holds if h.index == 0]
+    if not reference:
+        raise ValueError('no usable reference hold (index 0): every method needs it')
+    extra = []
+    for angle in order_deg:
+        near = [h for h in holds if h.index != 0 and abs(h.true_flexion_deg - angle) <= HOLD_MATCH_DEG]
+        if len(near) > 1:
+            raise ValueError(f'holds {[h.index for h in near]} are all within {HOLD_MATCH_DEG} deg of {angle} deg')
+        extra += near
+    used = {h.index for h in reference + extra}
+    left = [h.index for h in holds if h.index not in used]
+    if left:
+        logger.warning('holds %s are at no angle of %s deg: left out', left, list(order_deg))
+    return reference + extra
 
 
 def tuned(model: CorrectionModel, holds: list[HoldObservation], label: str) -> CorrectionModel:
@@ -216,20 +241,25 @@ def preview_body(
     trials: dict[str, Trial],
     holds_k: tuple[int, ...] = HOLDS,
     curve_holds: int = CURVE_HOLDS,
+    targets: dict[str, Targets] | None = None,
 ) -> dict:
-    """Every table of one test body (module docstring), plus its holds in order and the methods run."""
-    targets = body_targets(trials)
+    """Every table of one test body (module docstring), plus its holds in order and the methods run. targets:
+    body_targets(trials) when the caller has them already."""
+    if any(k < 0 for k in (*holds_k, curve_holds)):
+        raise ValueError(f'K counts extra holds and cannot be negative: {list(holds_k)}, curve {curve_holds}')
+    targets = body_targets(trials) if targets is None else targets
     order = hold_order(hold_observations(trials[HOLDS_MOTION], targets[HOLDS_MOTION]))
-    ks = sorted({min(k, len(order)) for k in holds_k} - {0})
-    curve_k = min(curve_holds, len(order))
-    fitted = {  # K -> (prior + K holds, holds only); the curves' K is fitted even if not asked for
+    extra = len(order) - 1
+    ks = sorted({min(k, extra) for k in holds_k})
+    curve_k = min(curve_holds, extra)
+    fitted = {  # K -> (prior + K, holds only), on the reference hold and K extra holds; curve_k fitted anyway
         k: (
-            tuned(prior, order[:k], f'{prior.label}; fine-tuned on {k} holds'),
-            tuned(flat_prior(prior), order[:k], f'holds only, {k} holds'),
+            tuned(prior, order[: k + 1], f'{prior.label}; fine-tuned on the reference hold and {k} extra holds'),
+            tuned(flat_prior(prior), order[: k + 1], f'holds only: the reference hold and {k} extra holds'),
         )
-        for k in sorted({*ks, curve_k} - {0})
+        for k in sorted({*ks, curve_k})
     }
-    methods = {'kabsch': (None, 0), 'prior': (prior, 0)}  # name -> (model, holds)
+    methods = {'kabsch': (None, 0)}  # name -> (model, extra holds)
     for k in ks:
         methods[f'prior_{k}'], methods[f'holds_only_{k}'] = (fitted[k][0], k), (fitted[k][1], k)
     error_parts, target_parts = [], []
@@ -275,14 +305,14 @@ def preview_body(
             seg,
             [h.y[seg] for h in order],
             hold=[h.index for h in order],
-            rank=list(range(1, len(order) + 1)),
+            rank=list(range(len(order))),
             flexion_deg=[h.flexion_deg for h in order],
+            true_flexion_deg=[h.true_flexion_deg for h in order],
         )
         for seg in SEGMENTS
     ]
     curve_models = {'prior': prior}
-    if curve_k:
-        curve_models[f'prior_{curve_k}'], curve_models[f'holds_only_{curve_k}'] = fitted[curve_k]
+    curve_models[f'prior_{curve_k}'], curve_models[f'holds_only_{curve_k}'] = fitted[curve_k]
     return {
         'errors': errors,
         'summary': summary_rows(errors),
@@ -351,9 +381,16 @@ def run_preview(
             'basis': basis.to_dict(),
             'fit': {**info, 'train_bodies': train, 'targets': 'tracked points, calibrated on the holds shard'},
             'holds': [
-                {'index': h.index, 'frames': [h.frames[0], h.frames[-1]], 'flexion_deg': h.flexion_deg}
-                for h in tables['order']
+                {
+                    'index': h.index,
+                    'rank': rank,
+                    'frames': [h.frames[0], h.frames[-1]],
+                    'flexion_deg': h.flexion_deg,
+                    'true_flexion_deg': h.true_flexion_deg,
+                }
+                for rank, h in enumerate(tables['order'])
             ],
+            'extra_hold_order_deg': list(EXTRA_HOLD_ORDER_DEG),
             'holds_k': tables['ks'],
             'holds_k_asked': list(holds_k),
             'curve_holds': tables['curve_holds'],

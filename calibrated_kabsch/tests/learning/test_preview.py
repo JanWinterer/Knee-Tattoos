@@ -11,6 +11,7 @@ import pytest
 
 from calibrated_kabsch import cli, paths
 from calibrated_kabsch.core import knee_angles
+from calibrated_kabsch.core.correction.band import FlexionBand
 from calibrated_kabsch.data import dataset
 from calibrated_kabsch.learning.preview import HoldObservation, hold_order, run_preview, train_body_ids
 from calibrated_kabsch.paths import PREVIEW_JSON
@@ -29,15 +30,23 @@ TINY = {
 }
 
 
-def hold(index: int, flexion: float) -> HoldObservation:
-    return HoldObservation(index, [index], flexion, {})
+def hold(index: int, true_flexion: float) -> HoldObservation:
+    """A hold whose first-pass flexion is 2 deg off its true flexion (the order goes by the true one)."""
+    return HoldObservation(index, [index], true_flexion + 2.0, true_flexion, {})
 
 
-def test_hold_order_starts_in_the_middle_and_ends_with_the_reference():
-    holds = [hold(0, 0.0), hold(1, 30.0), hold(2, 60.0), hold(3, 90.0)]
-    assert [h.index for h in hold_order(holds)] == [2, 1, 3, 0]  # median 60: 60, then 30 and 90 (tie: lower)
-    assert [h.index for h in hold_order([hold(0, 0.0), hold(1, 45.0)])] == [1, 0]
-    assert hold_order([hold(0, 0.0)]) == [hold(0, 0.0)]
+def test_hold_order_is_the_reference_then_the_fixed_order():
+    """User, 2026-12-18: the reference hold first (free for every method), then 90, 30, 60, 110, 15 deg."""
+    six = [hold(i, f) for i, f in enumerate((0.0, 15.0, 30.0, 60.0, 90.0, 110.0))]
+    assert [h.index for h in hold_order(six)] == [0, 4, 2, 3, 5, 1]
+    four = [hold(i, f) for i, f in enumerate((0.0, 30.0, 60.0, 90.0))]
+    assert [h.index for h in hold_order(four[::-1])] == [0, 3, 1, 2]  # input order does not matter
+    assert [h.index for h in hold_order([hold(0, 0.0), hold(1, 88.0), hold(2, 45.0)])] == [0, 1]  # 45: no angle
+    assert [h.index for h in hold_order([hold(0, 0.0)])] == [0]
+    with pytest.raises(ValueError, match='reference hold'):
+        hold_order([hold(1, 30.0)])
+    with pytest.raises(ValueError, match='within'):
+        hold_order([hold(0, 0.0), hold(1, 29.0), hold(2, 31.0)])
 
 
 def test_train_bodies_come_from_the_split_tags():
@@ -52,13 +61,13 @@ def test_train_bodies_come_from_the_split_tags():
 
 @pytest.fixture(scope='module')
 def tiny(tmp_path_factory):
-    """(dataset folder, test body id, preview output folder) after one run with K = 1, 3, 5."""
+    """(dataset folder, test body id, preview output folder) after one run with K = 0, 1, 3, 5 extra holds."""
     root = tmp_path_factory.mktemp('preview')
     folder = gen.generate(config_from_dict(TINY), root / 'tiny', workers=1)
     rows = dataset.read_manifest(folder).shards
     test = sorted(set(rows['body_id']) - set(train_body_ids(rows)))
     assert len(test) == 1
-    run_preview(folder, test, root / 'out', holds_k=(1, 3, 5), git_commit='abc', git_dirty=False)
+    run_preview(folder, test, root / 'out', holds_k=(0, 1, 3, 5), git_commit='abc', git_dirty=False)
     return folder, test[0], root / 'out' / test[0]
 
 
@@ -73,9 +82,11 @@ def test_writes_every_table_with_its_labels(tiny):
         and meta['git_dirty'] is False
         and meta['fit']['n_bodies'] == 2
     )
-    # the stand-in holds shard has 4 holds: K = 5 is capped at 4, and the reference hold comes last
-    assert meta['holds_k'] == [1, 3, 4] and meta['holds_k_asked'] == [1, 3, 5] and meta['curve_holds'] == 3
-    assert [h['index'] for h in meta['holds']][-1] == 0
+    # the stand-in holds shard has 4 holds (0, 30, 60, 90 deg): 3 extra holds, so K = 5 is capped at 3; the
+    # reference hold comes first, then 90, 30, 60 deg
+    assert meta['holds_k'] == [0, 1, 3] and meta['holds_k_asked'] == [0, 1, 3, 5] and meta['curve_holds'] == 3
+    assert [h['index'] for h in meta['holds']] == [0, 3, 1, 2] and [h['rank'] for h in meta['holds']] == [0, 1, 2, 3]
+    np.testing.assert_allclose([h['true_flexion_deg'] for h in meta['holds']], [0, 90, 30, 60], atol=0.5)
     for name in meta['files']:
         assert (out / name).exists()
     errors = pd.read_csv(out / 'errors.csv')
@@ -84,13 +95,12 @@ def test_writes_every_table_with_its_labels(tiny):
         == meta['methods']
         == [
             'kabsch',
-            'prior',
+            'prior_0',
+            'holds_only_0',
             'prior_1',
             'holds_only_1',
             'prior_3',
             'holds_only_3',
-            'prior_4',
-            'holds_only_4',
         ]
     )
     assert set(errors['motion']) == {'knee_bend'}
@@ -100,7 +110,8 @@ def test_writes_every_table_with_its_labels(tiny):
 
 
 def test_the_holds_pull_the_curve_to_the_hold_targets(tiny):
-    """At its holds, the holds-only curve passes through the hold targets (flat prior, 3 holds < 7 functions)."""
+    """At its holds, the holds-only curve passes through the hold targets (flat prior, the reference hold and 3
+    extra holds: 4 holds < 7 functions)."""
     _, _, out = tiny
     curves, holds = pd.read_csv(out / 'curves.csv'), pd.read_csv(out / 'holds.csv')
     for seg in ('FEMUR', 'TIBIA'):
@@ -124,9 +135,9 @@ def test_cli_reports_the_capped_holds(tiny, tmp_path, capsys):
     folder, body, _ = tiny
     cli.main(['preview', '--dataset', str(folder), '--body', body, '--out', str(tmp_path), '--holds', '1', '5'])
     printed = capsys.readouterr().out
-    assert 'TRACKING-ONLY' in printed and 'K = [1, 4] (asked [1, 5])' in printed
+    assert 'TRACKING-ONLY' in printed and '3 extra holds, so K = [1, 3] (asked [1, 5])' in printed
     meta = json.loads((tmp_path / body / PREVIEW_JSON).read_text())
-    assert meta['holds_k'] == [1, 4] and meta['curve_holds'] == 3  # the curves' K is fitted though not asked
+    assert meta['holds_k'] == [1, 3] and meta['curve_holds'] == 3
     with pytest.raises(SystemExit, match='preview: '):
         cli.main(['preview', '--dataset', str(folder), '--body', 'nobody', '--out', str(tmp_path)])
 
@@ -148,23 +159,27 @@ def test_out_of_band_frames_are_flagged_and_summarised_both_ways(tiny):
     errors = pd.read_csv(out / 'errors.csv', keep_default_na=False, na_values=[''])
     errors['flags'] = errors['flags'].fillna('')
     assert meta['bands']['kabsch'] is None
-    holds_flexion = [h['flexion_deg'] for h in meta['holds']]
-    assert meta['bands']['holds_only_1']['intervals_deg'] == [[holds_flexion[0], holds_flexion[0]]]
-    assert meta['bands']['prior']['intervals_deg'] == [meta['fit']['flexion_range_deg']]
+    reference, ninety = (meta['holds'][i]['flexion_deg'] for i in (0, 1))
+    # the reference hold is in every fitted band: alone a point, with the 90 deg hold their range
+    assert meta['bands']['holds_only_0']['intervals_deg'] == [[reference, reference]]
+    assert meta['bands']['holds_only_1']['intervals_deg'] == [[reference, ninety]]
+    prior_0 = FlexionBand.of(meta['fit']['flexion_range_deg']).union(FlexionBand.of([reference]))
+    assert meta['bands']['prior_0'] == json.loads(json.dumps(prior_0.to_dict()))  # training range + reference
     for method, part in errors.groupby('method'):
         flagged = part['flags'] == 'OUT_OF_FLEX_BAND'
         assert set(part['flags']) <= {'', 'OUT_OF_FLEX_BAND'}
         if meta['bands'][method] is None:
             assert not flagged.any()
             continue
-        (low, high), *rest = meta['bands'][method]['intervals_deg']
-        assert not rest
         x = part['first_pass_flexion_deg'].to_numpy()
-        np.testing.assert_array_equal(flagged.to_numpy(), np.isfinite(x) & ((x < low) | (x > high)), err_msg=method)
-    assert (errors.loc[errors['method'] == 'holds_only_1', 'flags'] == 'OUT_OF_FLEX_BAND').any()
+        inside = np.zeros(len(x), bool)
+        for low, high in meta['bands'][method]['intervals_deg']:
+            inside |= (x >= low) & (x <= high)
+        np.testing.assert_array_equal(flagged.to_numpy(), np.isfinite(x) & ~inside, err_msg=method)
+    assert (errors.loc[errors['method'] == 'holds_only_0', 'flags'] == 'OUT_OF_FLEX_BAND').any()
     summary = pd.read_csv(out / 'summary.csv')
     assert (summary['n_frames'] == summary['n_in_band'] + summary['n_flagged']).all()
-    for method in ('holds_only_1', 'holds_only_3'):  # holds_only_1's band is one point: no frame in it
+    for method in ('holds_only_0', 'holds_only_3'):  # holds_only_0's band is one point: no frame in it
         one = summary[(summary['method'] == method) & (summary['dof'] == 'flexion_deg')].iloc[0]
         part = errors[(errors['method'] == method) & np.isfinite(errors['flexion_deg'])]  # the flexion error
         in_band = np.abs(part.loc[part['flags'] == '', 'flexion_deg'])

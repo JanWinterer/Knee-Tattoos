@@ -22,7 +22,7 @@ LABEL = (
 )
 COLUMNS = ['rx_rad', 'ry_rad', 'rz_rad', 'tx_m', 'ty_m', 'tz_m']
 FILES = ['curves.csv', 'targets.csv', 'holds.csv', 'errors.csv', 'summary.csv']
-METHODS = ['kabsch', 'prior', 'prior_1', 'holds_only_1', 'prior_3', 'holds_only_3', 'prior_4', 'holds_only_4']
+METHODS = ['kabsch', 'prior_0', 'holds_only_0', 'prior_1', 'holds_only_1', 'prior_3', 'holds_only_3']
 
 
 def twists(n: int, scale: float = 0.01) -> np.ndarray:
@@ -34,7 +34,7 @@ def fake_preview(folder, body='standin_004'):
     out = folder / body
     out.mkdir(parents=True)
     grid = np.arange(0.0, 121.0, 1.0)
-    holds = [(2, 60.0), (1, 30.0), (3, 90.0), (0, 0.0)]
+    holds = [(0, 0.0), (3, 90.0), (1, 30.0), (2, 60.0)]  # the reference hold, then 90, 30, 60 deg
     curves, targets, hold_rows = [], [], []
     for seg in ('FEMUR', 'TIBIA'):
         for curve in ('prior_mean', 'prior_sd', 'prior_3_mean', 'prior_3_sd', 'holds_only_3_mean'):
@@ -48,7 +48,7 @@ def fake_preview(folder, body='standin_004'):
         )
         hold_rows.append(
             pd.DataFrame(twists(4), columns=COLUMNS).assign(
-                segment=seg, hold=[h for h, _ in holds], rank=[1, 2, 3, 4], flexion_deg=[f for _, f in holds]
+                segment=seg, hold=[h for h, _ in holds], rank=[0, 1, 2, 3], flexion_deg=[f for _, f in holds]
             )
         )
     errors, summary = [], []
@@ -81,8 +81,9 @@ def fake_preview(folder, body='standin_004'):
         'family': 'linear_rigid+nonuniform',
         'fit': {'n_bodies': 48, 'flexion_range_deg': [0.0, 95.0]},
         'holds': [{'index': h, 'frames': [0, 9], 'flexion_deg': f} for h, f in holds],
-        'holds_k': [1, 3, 4],
-        'holds_k_asked': [1, 3, 5],
+        'holds_k': [0, 1, 3],
+        'holds_k_asked': [0, 1, 3, 5],
+        'extra_hold_order_deg': [90.0, 30.0, 60.0, 110.0, 15.0],
         'curve_holds': 3,
         'methods': METHODS,
         'files': FILES,
@@ -104,10 +105,28 @@ def test_every_figure_carries_the_labels_and_the_holds_note(tmp_path, monkeypatc
     write_preview_figures(fake_preview(tmp_path))
     assert len(texts) == 2
     for text in texts:
-        for word in ('synthetic', 'ASSUMED', 'TRACKING-ONLY', 'K asked [1, 3, 5]', '4 holds, so K = [1, 3, 4]'):
-            assert word in text.replace('\n', ' ')
-    assert 'OUT_OF_FLEX_BAND for prior + 3 holds (band 0 to 95 deg' in texts[0].replace('\n', ' ')  # no bands: fit
+        text = text.replace('\n', ' ')
+        for word in (
+            'synthetic',
+            'ASSUMED',
+            'TRACKING-ONLY',
+            'K asked [0, 1, 3, 5]',
+            '3 extra holds, so K = [0, 1, 3]',
+        ):
+            assert word in text
+        assert 'K = 3: the reference + 3 holds at first-pass flexion 0, 90, 30, 60 deg' in text
+    assert 'OUT_OF_FLEX_BAND for the prior + reference + 3 holds (band 0 to 95 deg' in texts[0].replace('\n', ' ')
     assert 'flagged OUT_OF_FLEX_BAND' in texts[1].replace('\n', ' ')
+
+
+def test_folders_from_before_step_6_are_refused(tmp_path):
+    """M8c step 6 changed what K means (extra holds besides the reference hold): older folders are not drawn."""
+    out = fake_preview(tmp_path)
+    meta = json.loads((out / PREVIEW_JSON).read_text())
+    del meta['extra_hold_order_deg']
+    (out / PREVIEW_JSON).write_text(json.dumps(meta))
+    with pytest.raises(ValueError, match='before M8c step 6'):
+        write_preview_figures(out)
 
 
 def test_the_band_comes_from_preview_json(tmp_path, monkeypatch):
