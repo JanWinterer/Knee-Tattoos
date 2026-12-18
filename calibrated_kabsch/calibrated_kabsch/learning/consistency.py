@@ -98,7 +98,7 @@ from calibrated_kabsch.learning.residual import fit_residual_prior
 from calibrated_kabsch.paths import CONSISTENCY_JSON, DATASET_CONFIGS, DATASETS
 
 MAIN_FAMILY = 'linear_rigid'  # the test family of the reading (MILESTONES M8c step 6)
-HOLDS = (0, 1, 2, 3, 5)  # extra holds besides the reference hold
+HOLDS = (0, 1, 2, 3, 4, 5)  # extra holds besides the reference hold (K = 4 added, user 2026-12-18)
 DOFS = ('flexion_deg', 'varus_deg')
 N_FOLDS, SPLIT_SEED = 4, 0
 MARGIN, WIN_SHARE = 0.8, 0.75  # clear margin (user, 2026-12-18)

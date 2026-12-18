@@ -19,7 +19,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M7 Generate command | DONE | see `git log --grep '^M7'` | 2026-12-17 |
 | M8 SE(3) and targets | DONE | see `git log --grep '^M8:'` | 2026-12-17 |
 | M8b Learning slice | DONE | see `git log --grep '^M8b:'` | 2026-12-18 |
-| M8c Population consistency, SKEL default | IN PROGRESS (step 7 viewer, oracle floor, holds saved, --rank-k done; next step 6 on all six datasets) | | |
+| M8c Population consistency, SKEL default | IN PROGRESS (step 7 viewer, oracle floor, holds saved, --rank-k done; K = 4 added; next step 6 on all six datasets) | | |
 | M9 Features and basis | TODO | | |
 | M10 Correction model and population fit | TODO | | |
 | M11 Holds, fine-tuning, estimator integration | TODO | | |
@@ -381,6 +381,10 @@ Oracle floor, holds saved, `--rank-k`, code (done, 2026-12-18):
 - `make check-fast`: exit 0. ruff: all checks passed. calibrated_kabsch 1133 passed, 3 deselected (88.69 s); marker_tracking 154 (1.15 s); viz 118 passed, 1 deselected (56.49 s). `make regression`: 4 passed. Goldens: 5 passed. The times are not the suite's: the machine was busy (`sysctl vm.loadavg` 3.5 after the run; regression took 6.2 s instead of 1.7 s).
 
 Stopped here: the context passed half (it was already past half when the user's decisions arrived, so only this step ran). Next, in this order: (1) step 6 on all six datasets with the oracle floor row and holds saved (`OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 .venv/bin/python -m calibrated_kabsch consistency`, defaults, into `output/calibrated_kabsch/consistency/`; it starts with the consistency 0 sanity row, stop and report if it fails; about 20 min); (2) `python -m knee_viz consistency`, the error-vs-K figure with the oracle floor as a dashed line (not written yet); (3) the 5-line reading (SKEL skinning shared flexion pattern at every consistency; K = 0 with tau per K; where along K the gain over holds only sits; how close holds only gets to the oracle floor; holds saved); (4) step 8 (CI time, one thread in the tests, slow marks, `test_consistency.py`).
+
+User decision (2026-12-18, before the full step 6 run), recorded here and in MASTER_PLAN 5.5 before any new number:
+- Approved: oracle ridge 1.0; the oracle at K 0 in the tables and as one dashed line across all K in the figure; "reaches" = holds only's median at or below the row's.
+- K = 4 added to the K grid (K = 0, 1, 2, 3, 4, 5; extra holds in the fixed order 90, 30, 60, 110, 15 deg, so K = 4 adds 110 deg), so holds saved is one exact number at every K up to 5. Default of `consistency.HOLDS`; the tuned K (rows A and B, tau per K) follow the run's K, so K = 4 gets its own tau.
 
 ### M8b Learning slice (2026-12-17)
 
