@@ -22,6 +22,7 @@ MAIN_DATASET = DATASETS / 'skel_pop32'  # default of every result and preview (M
 PREVIEW = OUTPUT / 'preview'
 PREVIEW_JSON = 'preview.json'  # learning slice preview of one test body (learning/preview.py)
 CONSISTENCY = OUTPUT / 'consistency'
+LEARNING = OUTPUT / 'learning'  # predictions and meshes for the learning viewer (learning/predictions.py)
 CONSISTENCY_JSON = 'consistency.json'  # population consistency results (learning/consistency.py, M8c)
 
 

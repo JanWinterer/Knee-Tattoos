@@ -56,6 +56,7 @@ from __future__ import annotations
 
 import json
 import logging
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -196,9 +197,37 @@ def tuned_prior_per_k(raw, bodies: list[str], rows: pd.DataFrame, data: dict, fi
     return raw.scaled_per_k(strengths), record
 
 
-def dataset_errors(folder: Path, ks: tuple[int, ...], n_folds: int = N_FOLDS) -> tuple[pd.DataFrame, dict]:
-    """Per-frame errors of every body of one dataset, each tested in its fold, and its record (folds, fits,
-    tuning)."""
+@dataclass
+class FoldData:
+    """One dataset loaded for the fold scheme: the fold and skin family of each body, and per body its trials,
+    targets, training rows and tuning data (holds in order)."""
+
+    folder: Path
+    manifest: dataset.Manifest
+    rows: pd.DataFrame
+    fold_of: dict[str, int]
+    family_of: dict[str, str]
+    trials: dict
+    targets: dict
+    train_rows: dict
+    data: dict
+    basis: FlexionBasis
+
+    @property
+    def bodies(self) -> list[str]:
+        return sorted(self.fold_of)
+
+    def spline_fit(self, train: list[str], label: str):
+        return fit_population([self.train_rows[b] for b in train], self.basis, RIDGE, label=label)[0]
+
+    def residual_fit(self, ks_fit):
+        """The population fit of a residual prior for these K (prior_strength.PriorFit)."""
+        orders = {b: d.order for b, d in self.data.items()}
+        return lambda train, label: fit_residual_prior(train, self.train_rows, orders, ks_fit, self.basis, RIDGE, label)
+
+
+def load_fold_data(folder: Path, n_folds: int = N_FOLDS) -> FoldData:
+    """Read a dataset and make every body's targets once (fold_split for the folds)."""
     manifest = dataset.read_manifest(folder)
     rows = manifest.shards
     fold_of = fold_split(rows, n_folds)
@@ -209,36 +238,48 @@ def dataset_errors(folder: Path, ks: tuple[int, ...], n_folds: int = N_FOLDS) ->
     targets = {b: body_targets(trials[b]) for b in bodies}
     train_rows = {b: training_rows(b, targets[b]) for b in bodies}
     data = {b: tuning_body(b, trials[b], targets[b]) for b in bodies}
-    orders = {b: data[b].order for b in bodies}
-    basis = FlexionBasis()
+    return FoldData(Path(folder), manifest, rows, fold_of, family_of, trials, targets, train_rows, data, FlexionBasis())
 
-    def spline(train: list[str], label: str):
-        return fit_population([train_rows[b] for b in train], basis, RIDGE, label=label)[0]
 
-    def residual(ks_fit):
-        return lambda train, label: fit_residual_prior(train, train_rows, orders, ks_fit, basis, RIDGE, label)
+def tune_holds(ks: tuple[int, ...]) -> tuple[int, ...]:
+    """The K that get their own tau in rows A and B: the run's K and the preview's curve K."""
+    return tuple(sorted({*ks, CURVE_HOLDS}))
 
-    tune_ks = tuple(sorted({*ks, CURVE_HOLDS}))  # preview_body also fits the curve K; each gets its own tau
-    inner_residual = residual(range(max(tune_ks) + 1))
-    test_residual = residual(range(max(tune_ks) + 1))
+
+def row_a_prior(d: FoldData, train: list[str], tag: str, ks: tuple[int, ...], n_folds: int = N_FOLDS):
+    """Row A of a fold: the residual prior on these train bodies of every mix, tau tuned per K; (prior, the fit
+    as made, the tuning record)."""
+    fit = d.residual_fit(range(max(tune_holds(ks)) + 1))
+    raw = fit(train, f'{ROWS["A"]}: {tag}')
+    prior, tuning = tuned_prior_per_k(raw, train, d.rows, d.data, fit, n_folds, tune_holds(ks))
+    return prior, raw, tuning
+
+
+def dataset_errors(folder: Path, ks: tuple[int, ...], n_folds: int = N_FOLDS) -> tuple[pd.DataFrame, dict]:
+    """Per-frame errors of every body of one dataset, each tested in its fold, and its record (folds, fits,
+    tuning)."""
+    d = load_fold_data(folder, n_folds)
+    manifest, rows, fold_of, family_of = d.manifest, d.rows, d.fold_of, d.family_of
+    bodies, trials, targets, train_rows, data = d.bodies, d.trials, d.targets, d.train_rows, d.data
+    tune_ks = tune_holds(ks)
+    residual = d.residual_fit(range(max(tune_ks) + 1))
     parts, folds = [], []
     for fold in sorted(set(fold_of.values())):
         test = [b for b in bodies if fold_of[b] == fold]
         train = [b for b in bodies if fold_of[b] != fold]
         tag = f'{manifest.name}, fold {fold}'
-        raw_s, fit_s = fit_population([train_rows[b] for b in train], basis, RIDGE, label=f'{ROWS["A-spline"]}: {tag}')
+        raw_s, fit_s = fit_population(
+            [train_rows[b] for b in train], d.basis, RIDGE, label=f'{ROWS["A-spline"]}: {tag}'
+        )
         priors = {'A-untuned': raw_s.scaled(1.0, 1.0, label=f'{ROWS["A-untuned"]}: {tag}')}
-        priors['A-spline'], tuning_s = tuned_prior(raw_s, train, rows, data, spline, n_folds)
-        raw_a = test_residual(train, f'{ROWS["A"]}: {tag}')
-        priors['A'], tuning_a = tuned_prior_per_k(raw_a, train, rows, data, inner_residual, n_folds, tune_ks)
+        priors['A-spline'], tuning_s = tuned_prior(raw_s, train, rows, data, d.spline_fit, n_folds)
+        priors['A'], raw_a, tuning_a = row_a_prior(d, train, tag, ks, n_folds)
         priors_b, fits_b, tuning_b = {}, {}, {}
         for family in sorted({family_of[b] for b in test}):
             mine = [b for b in train if family_of[b] == family]
-            raw_b = test_residual(mine, f'{ROWS["B"]} {family}: {tag}')
+            raw_b = residual(mine, f'{ROWS["B"]} {family}: {tag}')
             fits_b[family] = {'train_bodies': mine, 'per_k': raw_b.info}
-            priors_b[family], tuning_b[family] = tuned_prior_per_k(
-                raw_b, mine, rows, data, inner_residual, n_folds, tune_ks
-            )
+            priors_b[family], tuning_b[family] = tuned_prior_per_k(raw_b, mine, rows, data, residual, n_folds, tune_ks)
         for body in test:
             meta = {'family': family_of[body], 'fold': fold, 'body_id': body}
             run = {

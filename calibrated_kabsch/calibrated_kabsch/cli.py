@@ -5,6 +5,7 @@
     python -m calibrated_kabsch generate --config configs/datasets/<name>.json [--out DIR] [--workers N] [--overwrite]
     python -m calibrated_kabsch preview [--dataset <dataset folder>] --body <test body> [--body ...] [--holds 0 1 3 5]
     python -m calibrated_kabsch consistency [--dataset <dataset folder> ...] [--out DIR] [--holds 0 1 2 3 5]
+    python -m calibrated_kabsch learning --dataset <dataset folder> [--out DIR] [--motion exam] [--holds 0 1 2 3]
     python -m calibrated_kabsch run --trial <name or folder> [--fitter kabsch] [--clean-points seen|all] [--name <run>]
 
 Robust per-segment fit (core/robust/, docs/ROBUST_FIT.md), every part off unless asked for:
@@ -47,6 +48,12 @@ consistency is the M8c results table (learning/consistency.py): prior (all famil
 prior + K holds and holds only on the linear_rigid test bodies of the consistency variants of skel_pop32 and
 standin_pop64 (default: all six), with the clear-margin verdicts. It writes output/calibrated_kabsch/consistency/;
 python -m knee_viz consistency draws error against K.
+
+learning writes the files of the learning viewer (M8c step 7): learning/predictions.py (every body held out in its
+fold, plain Kabsch, holds only and row A prior plus holds for K = 0 to 3; the ranking by row A's improvement over
+holds only at K = 2) and, for the median and the worst body, the skin and bone meshes of one motion
+(sim/body_view.py; SKEL bodies need the licensed models). Default output/calibrated_kabsch/learning/<dataset>/;
+python -m knee_viz learning builds the page.
 """
 
 from __future__ import annotations
@@ -68,9 +75,10 @@ from calibrated_kabsch.core.robust.presets import get_preset
 from calibrated_kabsch.core.segment_fit import FITTERS
 from calibrated_kabsch.data import trial as trial_io
 from calibrated_kabsch.data.trial import Trial
-from calibrated_kabsch.learning import consistency
+from calibrated_kabsch.learning import consistency, predictions
 from calibrated_kabsch.learning.preview import HOLDS, run_preview
 from calibrated_kabsch.sim.artefacts.curves import write_curves
+from calibrated_kabsch.sim.body_view import write_body_view
 from calibrated_kabsch.sim.dataset_config import load_dataset_config
 from calibrated_kabsch.sim.generate import GENERATE_JSON, generate
 
@@ -314,6 +322,34 @@ def check_config_hash(folder: str | Path) -> str | None:
     return resolved
 
 
+def learning_files(folder: str, out: str | None, motion: str, holds: list[int]) -> Path:
+    """The learning command: predictions of every body, then the meshes of the median and the worst body."""
+    folder_path = Path(folder)
+    out_path = Path(out) if out else paths.LEARNING / folder_path.name
+    try:
+        if check_config_hash(folder_path) is None:
+            raise ValueError(
+                f'{folder_path}: no config file {paths.DATASET_CONFIGS / folder_path.name}.json; the mesh needs it'
+            )
+        config = load_dataset_config(paths.DATASET_CONFIGS / f'{folder_path.name}.json')
+        index = predictions.write_predictions(folder_path, out_path / 'predictions', tuple(holds))
+        for which in ('median', 'worst'):
+            body = index[which]['body_id']
+            write_body_view(config, folder_path, body, motion, out_path / 'mesh')
+    except (ValueError, FileNotFoundError, RuntimeError) as error:
+        raise SystemExit(f'learning: {error}') from error
+    print(index['label'])
+    for which in ('median', 'worst'):
+        b = index[which]
+        print(
+            f'{which} body: {b["body_id"]} ({b["family"]}), rank {b["rank"]} of {b["of"]}; median |flexion error| '
+            f'holds only {b["holds_only_median_abs_deg"]:.2f}, row A {b["prior_A_median_abs_deg"]:.2f} deg at K = '
+            f'{index["rank_holds"]}'
+        )
+    print(f'Wrote {out_path}')
+    return out_path
+
+
 def consistency_results(folders: list[str] | None, out: str | None, holds: list[int], command: str) -> Path:
     """The consistency command: write the M8c results table and print the sanity row and the first clear wins."""
     folders = folders or [str(f) for f in consistency.DEFAULT_DATASETS]
@@ -432,7 +468,22 @@ def main(argv=None) -> None:
         default=list(consistency.HOLDS),
         help='K extra holds besides the reference hold (default %(default)s)',
     )
+    lrn = sub.add_parser('learning', help='files of the learning viewer (synthetic, TRACKING-ONLY)')
+    lrn.add_argument('--dataset', default=str(paths.MAIN_DATASET), help='dataset folder (default %(default)s)')
+    lrn.add_argument('--out', help=f'output folder (default {paths.LEARNING}/<dataset>)')
+    lrn.add_argument('--motion', default='exam', help='motion of the meshes (default %(default)s)')
+    lrn.add_argument(
+        '--holds',
+        type=int,
+        nargs='+',
+        default=list(predictions.HOLDS),
+        help='K extra holds besides the reference hold (default %(default)s; must include 2)',
+    )
     a = ap.parse_args(argv)
+
+    if a.cmd == 'learning':
+        learning_files(a.dataset, a.out, a.motion, a.holds)
+        return
 
     if a.cmd == 'consistency':
         command = 'python -m calibrated_kabsch ' + ' '.join(argv if argv is not None else sys.argv[1:])

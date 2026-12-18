@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Learned correction on a held-out body</title>
+<style>
+/* Colours: grey = truth, orange = plain Kabsch, blue = holds only, aqua = prior plus holds (row A). */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1514);--ink:light-dark(#12201f,#e7eeec);--ink2:light-dark(#5b6967,#9fb0ad);--line:light-dark(#e3e8e7,#26322f);--panel:light-dark(#f4f7f6,#151e1d);--drape:light-dark(#1b6e6a,#17524f);--scene:light-dark(#eef3f2,#111a19);--truth:light-dark(#8a8a8a,#b0b0b0);--kabsch:light-dark(#f47230,#e76624);--holds:light-dark(#257de0,#338ced);--prior:light-dark(#00a383,#00b894);--warn:light-dark(#8a3b00,#ffcf99);--warnbg:light-dark(#fff1e0,#3a2510)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 Geist,system-ui,-apple-system,"Segoe UI",sans-serif}
+.banner{background:var(--warnbg);color:var(--warn);font-weight:600;font-size:14px;letter-spacing:.02em;padding:8px max(4vw,16px);border-bottom:1px solid var(--line)}
+.band{padding:18px max(4vw,16px)}
+.wrap{max-width:1320px;margin:0 auto}
+header.band{background:var(--drape);color:#f2f7f6}
+h1{font-weight:500;font-size:clamp(24px,3.2vw,36px);line-height:1.1;margin:0 0 8px}
+.lede{max-width:95ch;margin:0;color:#d5e6e3;font-size:14px}
+.controls{display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin-bottom:12px}
+.group{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.group>span{color:var(--ink2);font-size:13px;margin-right:2px}
+button{font:inherit;font-size:14px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;min-height:38px;padding:0 12px;cursor:pointer}
+button[aria-pressed=true]{background:var(--drape);color:#fff;border-color:var(--drape)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--prior);outline-offset:2px}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:16px}
+.scene{position:relative;min-height:560px;background:var(--scene);border-radius:10px;overflow:hidden}
+.scene canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.tag{position:absolute;left:12px;top:10px;font-size:14px;font-weight:600;background:color-mix(in srgb,var(--bg) 80%,transparent);padding:4px 10px;border-radius:6px}
+.tag.mag{color:var(--warn);background:var(--warnbg)}
+.hint{position:absolute;left:12px;bottom:10px;font-size:12px;color:var(--ink2);background:color-mix(in srgb,var(--bg) 85%,transparent);padding:3px 8px;border-radius:6px}
+.side{background:var(--panel);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px;font-size:14px}
+.legend label{display:flex;align-items:center;gap:8px;padding:3px 0;cursor:pointer}
+.legend input{flex:none;width:16px;height:16px}
+.sw{flex:none}
+#bodyInfo,#holdInfo{overflow-wrap:anywhere}
+.sw{display:inline-block;width:14px;height:14px;border-radius:3px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th{font-weight:500;color:var(--ink2);text-align:right;padding:3px 4px;border-bottom:1px solid var(--line)}
+td{padding:4px;text-align:right;font-variant-numeric:tabular-nums;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+.small{color:var(--ink2);font-size:12.5px}
+.transport{display:flex;align-items:center;gap:12px;margin-top:12px}
+#seek{flex:1}
+.charts{display:grid;grid-template-columns:1fr;gap:12px;margin-top:16px}
+.card{background:var(--panel);border-radius:10px;padding:10px 12px}
+.card h3{font-weight:500;font-size:15px;margin:0 0 4px}
+.fig{position:relative;height:170px}
+.fig svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+svg text{font:12px Geist,system-ui,sans-serif;fill:var(--ink2)}
+footer{color:var(--ink2);font-size:12.5px}
+footer p{max-width:110ch;margin:0 0 6px}
+@media(max-width:900px){.stage{grid-template-columns:1fr}.scene{min-height:420px}}
+</style>
+</head>
+<body>
+<div class="banner" id="banner"></div>
+<header class="band"><div class="wrap">
+  <h1 id="title">Learned correction on a held-out body</h1>
+  <p class="lede" id="lede"></p>
+</div></header>
+
+<section class="band"><div class="wrap">
+  <div class="controls">
+    <div class="group" id="bodyBtns"><span>Body</span></div>
+    <div class="group" id="kBtns"><span>K extra holds</span></div>
+    <div class="group" id="magBtns"><span>Error magnifier</span></div>
+  </div>
+  <div class="stage">
+    <div class="scene" id="scene"><div class="tag" id="magTag"></div><div class="hint">Drag to orbit · scroll to zoom</div></div>
+    <aside class="side">
+      <div><b id="clock">frame 0</b> <span class="small" id="flex"></span></div>
+      <div class="legend" id="legend"></div>
+      <table aria-label="Errors at this frame"><thead><tr><th>Method</th><th>Flexion err</th><th>Varus err</th></tr></thead><tbody id="rows"></tbody></table>
+      <div class="small" id="bodyInfo"></div>
+      <div class="small" id="holdInfo"></div>
+    </aside>
+  </div>
+  <div class="transport">
+    <button id="play" type="button" aria-pressed="false">Play</button>
+    <input id="seek" type="range" min="0" max="1" value="0" aria-label="Frame">
+    <select id="speed" aria-label="Playback speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+  </div>
+  <div class="charts">
+    <div class="card"><h3>True flexion (deg), the holds used at this K dashed</h3><div class="fig"><svg id="cF"></svg></div></div>
+    <div class="card"><h3>Flexion error (deg), estimate minus truth; ticks below: frames within <span id="nearDeg"></span> deg of a hold used</h3><div class="fig"><svg id="cE"></svg></div></div>
+    <div class="card"><h3>Varus error (deg), estimate minus truth</h3><div class="fig"><svg id="cV"></svg></div></div>
+  </div>
+</div></section>
+<footer class="band"><div class="wrap" id="foot"></div></footer>
+
+<script src="vendor/three/three.min.js"></script>
+<script src="vendor/three/OrbitControls.js"></script>
+<script>/*__INLINE_DATA__*/</script>
+<script>
+'use strict';
+const D = window.LEARN, $ = id => document.getElementById(id);
+const b64 = (s, T) => { const bin = atob(s), u = new Uint8Array(bin.length); for (let k = 0; k < bin.length; k++) u[k] = bin.charCodeAt(k); return new T(u.buffer); };
+const probe = document.createElement('i'); probe.style.display = 'none'; document.body.appendChild(probe);
+const css = n => { probe.style.color = `var(${n})`; return getComputedStyle(probe).color; };  // resolved rgb(), light or dark
+const COL = {truth: '--truth', kabsch: '--kabsch', holds_only: '--holds', prior_A: '--prior'};
+const SHOW = {truth: true, kabsch: true, holds_only: true, prior_A: true, skin: true, markers: true};
+const NAMES = {truth: 'truth', kabsch: D.methods.kabsch, holds_only: D.methods.holds_only, prior_A: D.methods.prior_A};
+let which = 'median', K = D.holds.includes(2) ? 2 : D.holds[0], mag = 1, i = 0, playing = false, last = 0, acc = 0;
+let R, S, C, ctl, G = {};
+
+$('banner').textContent = D.banner;
+$('lede').textContent = `Dataset ${D.dataset}. Every body is held out: its fold's prior never saw it. ${D.label}.`;
+$('nearDeg').textContent = D.hold_near_deg;
+$('foot').innerHTML = `<p>${D.banner}.</p><p>Body choice: ${D.ranking}, at K = ${D.rank_holds}; rank 1 is the largest improvement. The median body sits at the middle rank, the worst at the last.</p><p>Error magnifier: each estimated bone pose E = inv(B_true) B_est is drawn as B_true exp(m log E); m = 1 shows the estimate as it is. The error panels and the table are never magnified. Config hash ${D.config_hash.slice(0, 12)}.</p>`;
+
+function button(parent, text, onClick) { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.onclick = onClick; $(parent).appendChild(b); return b; }
+const bodyB = {median: button('bodyBtns', 'Median body', () => setBody('median')), worst: button('bodyBtns', 'Worst body', () => setBody('worst'))};
+const kB = Object.fromEntries(D.holds.map(k => [k, button('kBtns', String(k), () => { K = k; refresh(); })]));
+const magB = Object.fromEntries(D.magnify.map(m => [m, button('magBtns', `×${m}`, () => { mag = m; refresh(); })]));
+for (const key of ['truth', 'kabsch', 'holds_only', 'prior_A', 'skin', 'markers']) {
+  const l = document.createElement('label'), c = document.createElement('input'); c.type = 'checkbox'; c.checked = true;
+  c.onchange = () => { SHOW[key] = c.checked; applyVisibility(); };
+  l.appendChild(c);
+  if (COL[key]) { const s = document.createElement('span'); s.className = 'sw'; s.style.background = `var(${COL[key]})`; l.appendChild(s); }
+  l.appendChild(document.createTextNode(key === 'skin' ? 'skin (with its artefacts)' : key === 'markers' ? 'tattoo markers (observed)' : key === 'truth' ? 'truth (femur, tibia)' : NAMES[key]));
+  $('legend').appendChild(l);
+}
+
+function mat(arr, p) { const o = p * 12, m = new THREE.Matrix4(); m.set(arr[o], arr[o+1], arr[o+2], arr[o+3], arr[o+4], arr[o+5], arr[o+6], arr[o+7], arr[o+8], arr[o+9], arr[o+10], arr[o+11], 0, 0, 0, 1); return m; }
+
+function initScene() {
+  R = new THREE.WebGLRenderer({antialias: true}); R.setPixelRatio(Math.min(devicePixelRatio, 2)); R.setClearColor(new THREE.Color(css('--scene')));
+  $('scene').prepend(R.domElement);
+  S = new THREE.Scene();
+  S.add(new THREE.HemisphereLight(0xffffff, 0x445555, 0.9)); const dl = new THREE.DirectionalLight(0xffffff, 0.7); dl.position.set(1, 2, 2); S.add(dl);
+  C = new THREE.PerspectiveCamera(32, 1, 0.01, 20);
+  ctl = new THREE.OrbitControls(C, R.domElement); ctl.enableDamping = true;
+  new ResizeObserver(resize).observe($('scene'));
+}
+function resize() { const r = $('scene').getBoundingClientRect(); R.setSize(r.width, r.height, false); C.aspect = r.width / Math.max(r.height, 1); C.updateProjectionMatrix(); }
+
+function buildBody() {
+  for (const k in G) if (G[k] && G[k].parent) S.remove(G[k]);
+  G = {}; const B = D.bodies[which];
+  B._skin = b64(B.skin.pos, Float32Array); B._mk = b64(B.markers.pos, Float32Array);
+  B._truth = {FEMUR: b64(B.truth.FEMUR, Float32Array), TIBIA: b64(B.truth.TIBIA, Float32Array)};
+  B._poses = {};
+  for (const n in B.poses) { B._poses[n] = {}; for (const m in B.poses[n]) B._poses[n][m] = {FEMUR: b64(B.poses[n][m].FEMUR, Float32Array), TIBIA: b64(B.poses[n][m].TIBIA, Float32Array)}; }
+  const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(B.skin.nv * 3), 3)); sg.setIndex(new THREE.BufferAttribute(b64(B.skin.faces, Uint32Array), 1));
+  G.skin = new THREE.Mesh(sg, new THREE.MeshLambertMaterial({color: 0xd9b8a0, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide})); S.add(G.skin);
+  G.markers = new THREE.Group(); const mg = new THREE.SphereGeometry(0.006, 10, 8);
+  for (let n = 0; n < B.markers.n; n++) { const s = new THREE.Mesh(mg, new THREE.MeshLambertMaterial({color: B.markers.seg[n] === 'FEMUR' ? 0x1b6e6a : 0x6a2c91})); G.markers.add(s); }
+  S.add(G.markers);
+  const geo = {};
+  for (const seg of ['FEMUR', 'TIBIA']) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(b64(B.bones[seg].pos, Float32Array), 3)); g.setIndex(new THREE.BufferAttribute(b64(B.bones[seg].faces, Uint32Array), 1)); g.computeVertexNormals(); geo[seg] = g; }
+  G.bones = {};
+  for (const key of ['truth', 'kabsch', 'holds_only', 'prior_A']) {
+    const solid = key === 'truth';
+    const mat_ = new THREE.MeshLambertMaterial({color: new THREE.Color(css(COL[key])), transparent: !solid, opacity: solid ? 1 : 0.5, depthWrite: solid});
+    G.bones[key] = {};
+    for (const seg of ['FEMUR', 'TIBIA']) { const m = new THREE.Mesh(geo[seg], mat_); m.matrixAutoUpdate = false; S.add(m); G.bones[key][seg] = m; }
+  }
+  // camera on the knee at frame 0
+  const kn = new THREE.Vector3().setFromMatrixPosition(mat(B._truth.TIBIA, 0));
+  ctl.target.copy(kn); C.position.set(kn.x - 1.3, kn.y + 0.2, kn.z + 1.3); ctl.update();
+  $('seek').max = B.n - 1; i = Math.min(i, B.n - 1);
+}
+
+function methodName(key) { return key === 'kabsch' ? 'kabsch' : `${key}_${K}`; }
+
+function applyVisibility() {
+  if (!G.skin) return;
+  G.skin.visible = SHOW.skin; G.markers.visible = SHOW.markers;
+  for (const key in G.bones) for (const seg in G.bones[key]) G.bones[key][seg].visible = SHOW[key];
+  drawCharts();
+}
+
+function setFrame(p) {
+  const B = D.bodies[which]; i = p; $('seek').value = p;
+  const pos = G.skin.geometry.attributes.position; pos.array.set(B._skin.subarray(p * B.skin.nv * 3, (p + 1) * B.skin.nv * 3)); pos.needsUpdate = true; G.skin.geometry.computeVertexNormals();
+  G.markers.children.forEach((s, n) => { const o = (p * B.markers.n + n) * 3, x = B._mk[o]; s.visible = Number.isFinite(x); if (s.visible) s.position.set(x, B._mk[o+1], B._mk[o+2]); });
+  for (const seg of ['FEMUR', 'TIBIA']) {
+    G.bones.truth[seg].matrix.copy(mat(B._truth[seg], p));
+    for (const key of ['kabsch', 'holds_only', 'prior_A']) {
+      const arr = B._poses[methodName(key)]['x' + mag][seg], m = G.bones[key][seg];
+      m.visible = SHOW[key] && Number.isFinite(arr[p * 12]); if (Number.isFinite(arr[p * 12])) m.matrix.copy(mat(arr, p));
+    }
+  }
+  $('clock').textContent = `frame ${p} of ${B.n - 1}`;
+  const tf = B.true_flexion[p]; $('flex').textContent = tf == null ? '' : `true flexion ${tf.toFixed(1)}°`;
+  const fmt = v => v == null ? '–' : (v >= 0 ? '+' : '') + v.toFixed(2) + '°';
+  $('rows').innerHTML = ['kabsch', 'holds_only', 'prior_A'].map(key => { const e = B.errors[methodName(key)]; return `<tr><td><span class="sw" style="background:var(${COL[key]})"></span> ${key === 'kabsch' ? 'Kabsch' : key === 'holds_only' ? `holds only, K = ${K}` : `prior + holds, K = ${K}`}</td><td>${fmt(e.flexion[p])}</td><td>${fmt(e.varus[p])}</td></tr>`; }).join('');
+  for (const id in charts) { const c = charts[id]; c.cursor.setAttribute('x1', c.X(p)); c.cursor.setAttribute('x2', c.X(p)); }
+}
+
+const charts = {};
+function chart(id, series, opts) {
+  const svg = $(id), r = svg.getBoundingClientRect(), W = r.width, H = r.height, m = {l: 44, r: 10, t: 8, b: 22};
+  const n = D.bodies[which].n, X = p => m.l + (W - m.l - m.r) * p / Math.max(n - 1, 1);
+  let lo = Infinity, hi = -Infinity; for (const s of series) for (const v of s.v) if (v != null) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  for (const h of opts.hlines || []) { lo = Math.min(lo, h); hi = Math.max(hi, h); }
+  if (opts.zero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+  if (!(hi > lo)) { lo -= 1; hi += 1; } const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+  const Y = v => m.t + (H - m.t - m.b) * (1 - (v - lo) / (hi - lo));
+  let out = '';
+  const ticks = 4; for (let k = 0; k <= ticks; k++) { const v = lo + (hi - lo) * k / ticks; out += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="${css('--line')}"/><text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end">${v.toFixed(Math.abs(hi - lo) < 4 ? 1 : 0)}</text>`; }
+  if (opts.zero) out += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(0)}" y2="${Y(0)}" stroke="${css('--ink2')}" stroke-width="1"/>`;
+  for (const h of opts.hlines || []) out += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(h)}" y2="${Y(h)}" stroke="${css('--ink2')}" stroke-dasharray="5 4"/><text x="${W - m.r}" y="${Y(h) - 3}" text-anchor="end">hold ${h.toFixed(0)}°</text>`;
+  for (const t of opts.ticks || []) out += `<line x1="${X(t)}" x2="${X(t)}" y1="${H - m.b}" y2="${H - m.b + 6}" stroke="${css('--ink')}" stroke-width="2"/>`;
+  out += `<text x="${(W + m.l) / 2}" y="${H - 4}" text-anchor="middle">frame</text>`;
+  for (const s of series) {
+    let d = '', pen = false; s.v.forEach((v, p) => { if (v == null) { pen = false; return; } d += (pen ? 'L' : 'M') + X(p).toFixed(1) + ' ' + Y(v).toFixed(1); pen = true; });
+    out += `<path d="${d}" fill="none" stroke="${css(s.col)}" stroke-width="${s.w || 1.8}"/>`;
+  }
+  out += `<line class="cur" y1="${m.t}" y2="${H - m.b}" stroke="${css('--ink')}" stroke-width="1"/>`;
+  svg.innerHTML = out;
+  const cursor = svg.querySelector('.cur'); charts[id] = {X, cursor};
+  svg.onpointerdown = e => { const rr = svg.getBoundingClientRect(); const p = Math.round((e.clientX - rr.left - m.l) / (W - m.l - m.r) * (n - 1)); setFrame(Math.max(0, Math.min(n - 1, p))); };
+}
+function drawCharts() {
+  const B = D.bodies[which];
+  const used = B.holds.slice(0, K + 1).map(h => h.true_flexion_deg);
+  const near = B.near_holds[String(K)] || [];
+  chart('cF', [{v: B.true_flexion, col: '--truth', w: 2.2}], {hlines: used});
+  const series = dof => ['kabsch', 'holds_only', 'prior_A'].filter(k => SHOW[k]).map(k => ({v: B.errors[methodName(k)][dof], col: COL[k]}));
+  chart('cE', series('flexion'), {zero: true, ticks: near});
+  chart('cV', series('varus'), {zero: true, ticks: near});
+  setFrame(i);
+}
+
+function refresh() {
+  for (const k in kB) kB[k].setAttribute('aria-pressed', Number(k) === K);
+  for (const m in magB) magB[m].setAttribute('aria-pressed', Number(m) === mag);
+  for (const w in bodyB) bodyB[w].setAttribute('aria-pressed', w === which);
+  const tag = $('magTag'); tag.textContent = mag === 1 ? 'Bones as estimated (×1)' : `Bone deviation from truth magnified ×${mag}`; tag.className = mag === 1 ? 'tag' : 'tag mag';
+  const B = D.bodies[which], c = B.which;
+  $('bodyInfo').innerHTML = `${which === 'median' ? 'Median' : 'Worst'} body <b>${B.body_id}</b>, rank ${c.rank} of ${c.of} (${B.family}, mix ${B.mix}, test fold ${B.fold}). At K = ${D.rank_holds}: median |flexion error| holds only ${c.holds_only_median_abs_deg.toFixed(2)}°, prior + holds ${c.prior_A_median_abs_deg.toFixed(2)}° (motions pooled). Motion shown: ${B.motion}.`;
+  const t = B.tau_per_k[String(K)];
+  $('holdInfo').innerHTML = `Holds used at K = ${K}: ${B.holds.slice(0, K + 1).map(h => `${h.nominal_deg.toFixed(0)}° (true ${h.true_flexion_deg.toFixed(1)}°)`).join(', ')}. Reference hold always first.` + (t ? ` Row A tau ${t[0].toPrecision(3)}, noise scale ${t[1].toPrecision(3)} (fold's inner cross-validation).` : '');
+  applyVisibility();
+}
+function setBody(w) { which = w; buildBody(); refresh(); }
+
+function loop(now) {
+  if (playing) { acc += (now - last) / 1000 * 30 * Number($('speed').value); while (acc >= 1) { acc -= 1; setFrame((i + 1) % D.bodies[which].n); } }
+  last = now; ctl.update(); R.render(S, C); requestAnimationFrame(loop);
+}
+$('play').onclick = () => { playing = !playing; $('play').textContent = playing ? 'Pause' : 'Play'; $('play').setAttribute('aria-pressed', playing); };
+$('seek').oninput = e => setFrame(Number(e.target.value));
+window.addEventListener('resize', () => drawCharts());
+// optional start state from the address: #body=worst&k=1&mag=10&frame=60
+const H = new URLSearchParams(location.hash.slice(1));
+if (D.holds.includes(Number(H.get('k')))) K = Number(H.get('k'));
+if (D.magnify.includes(Number(H.get('mag')))) mag = Number(H.get('mag'));
+if (H.has('frame')) i = Math.max(0, Number(H.get('frame')) || 0);
+initScene(); resize(); setBody(H.get('body') === 'worst' ? 'worst' : 'median'); requestAnimationFrame(loop);
+</script>
+</body>
+</html>

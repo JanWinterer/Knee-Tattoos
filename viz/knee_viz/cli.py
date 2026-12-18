@@ -4,6 +4,7 @@
     python -m knee_viz report <trial>/<run>     the same, for a run under output/calibrated_kabsch/runs/
     python -m knee_viz artefacts <config>       one PNG per artefact family (synthetic, ASSUMED amplitudes)
     python -m knee_viz preview [<dataset folder>] --body <test body>   learning slice figures (M8b)
+    python -m knee_viz learning --dataset <dataset folder> --out <page.html>   learning viewer (M8c)
 
 Make the run first: python -m calibrated_kabsch run --trial <trial> (numbers only).
 
@@ -17,6 +18,10 @@ train bodies, fine-tune on the test body's holds, apply offline), then draws cor
 flexion_error.png into output/calibrated_kabsch/preview/<dataset>/<body>/. --saved draws the saved numbers only.
 The default dataset is skel_pop32 (SKEL bodies, the main dataset); stand-in datasets are the CI and no-licence
 fallback and say so in their label.
+learning runs python -m calibrated_kabsch learning --dataset <folder> --out <files> as its own process (held-out
+predictions of every body, the meshes of the median and the worst body), then writes one offline page from the
+files only. --saved builds the page from the files already in <files> (default
+output/calibrated_kabsch/learning/<dataset>).
 """
 
 from __future__ import annotations
@@ -32,6 +37,7 @@ from calibrated_kabsch.data.run_folder import RUN_JSON
 from knee_viz.plots.artefacts import write_artefact_figures
 from knee_viz.plots.preview import write_preview_figures
 from knee_viz.report import write_report
+from knee_viz.viewers.learning import learning_payload, write_learning_viewer
 
 
 def resolve_run(arg: str) -> Path:
@@ -81,6 +87,27 @@ def preview_figures(a: argparse.Namespace) -> None:
             print(f'Wrote {path}')
 
 
+def learning_viewer(a: argparse.Namespace) -> Path:
+    """The learning command: compute the files in a separate process unless --saved, then write the page."""
+    files = Path(a.files or paths.LEARNING / Path(a.dataset).name)
+    if not a.saved:
+        command = [sys.executable, '-m', 'calibrated_kabsch', 'learning', '--dataset', a.dataset, '--out', str(files)]
+        command += ['--motion', a.motion]
+        if subprocess.run(command).returncode != 0:
+            raise SystemExit('python -m calibrated_kabsch learning failed')
+    try:
+        payload = learning_payload(files)
+        out = write_learning_viewer(files, a.out)
+    except ValueError as error:
+        raise SystemExit(str(error)) from error
+    for which in ('median', 'worst'):
+        c = payload['bodies'][which]['which']
+        print(f'{which} body: {c["body_id"]}, rank {c["rank"]} of {c["of"]} ({c["family"]})')
+    print(f'Wrote {out.resolve()}')
+    print(f'Open it: open "{out.resolve()}"')
+    return out
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(
         prog='python -m knee_viz', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -102,6 +129,12 @@ def main(argv=None) -> None:
     p.add_argument('--out', help=f'folder of the numbers and PNGs (default {paths.PREVIEW}/<dataset>)')
     p.add_argument('--holds', type=int, nargs='+', help='K holds (default: calibrated_kabsch preview default)')
     p.add_argument('--saved', action='store_true', help='draw the saved numbers in <out>/<body>, compute nothing')
+    lv = sub.add_parser('learning', help='learning viewer: truth, Kabsch, holds only, prior + holds (synthetic)')
+    lv.add_argument('--dataset', default=str(paths.MAIN_DATASET), help='dataset folder (default %(default)s)')
+    lv.add_argument('--out', required=True, help='the HTML page to write')
+    lv.add_argument('--files', help=f'folder of the learning files (default {paths.LEARNING}/<dataset>)')
+    lv.add_argument('--motion', default='exam', help='motion shown (default %(default)s)')
+    lv.add_argument('--saved', action='store_true', help='build the page from the saved files, compute nothing')
     a = ap.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')  # library warnings
@@ -110,6 +143,9 @@ def main(argv=None) -> None:
         return
     if a.cmd == 'preview':
         preview_figures(a)
+        return
+    if a.cmd == 'learning':
+        learning_viewer(a)
         return
     folder = resolve_run(a.run)
     try:

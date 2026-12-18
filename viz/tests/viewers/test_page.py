@@ -11,8 +11,8 @@ from knee_viz.viewers import page
 TEMPLATES = sorted(p.name for p in page.TEMPLATES.glob('*.html'))
 
 
-def test_the_four_templates_are_there():
-    assert TEMPLATES == ['demo.html', 'multi_pose.html', 'robust.html', 'skel.html']
+def test_the_five_templates_are_there():
+    assert TEMPLATES == ['demo.html', 'learning.html', 'multi_pose.html', 'robust.html', 'skel.html']
 
 
 @pytest.mark.parametrize('template', TEMPLATES)
