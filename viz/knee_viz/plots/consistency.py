@@ -5,8 +5,9 @@ One PNG per test family, error_vs_k_<family>.png in the results folder: rows fle
 generators (SKEL, stand-in). Per consistency level, one step of a single blue ramp (darker = more consistent):
 prior + K holds of row A (solid), holds only (dotted, drawn on top with hollow markers, so where it equals row A
 it shows as rings on the solid line) and the oracle floor (dashed, one line across all K, as it does not depend on
-K; CALIB_ORACLE, never a result). Values: median |error| (deg) over the test bodies and motions, every frame
-(flagged frames included), as table.md. Plain Kabsch is in table.md, not here: it would set the scale.
+K; CALIB_ORACLE, never a result). Values: RMSE of |error| (deg) over the test bodies and motions, every frame
+(flagged frames included), as table.md: the oracle is a least-squares fit, so it is compared on RMSE, not the
+median (user, 2026-12-18). Plain Kabsch is in table.md, not here: it would set the scale.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from knee_viz.style import LABELS, TEXT, TEXT_2, plt, style_axis
 ROW = 'A'  # the main, realistic row (all families)
 DOFS = ('flexion_deg', 'varus_deg')
 ORACLE = 'oracle_floor'
+STAT = 'rmse_abs'  # the plotted value (user, 2026-12-18: compare against the oracle on RMSE and p95)
 # Ordinal blue ramp, steps 250 to 700 of the dataviz reference palette (250 is the lightest that clears 2:1 on white)
 RAMP = ('#84b9f3', '#6aabf1', '#519ced', '#338ced', '#257de0', '#2370cd', '#1b64be', '#1757ac', '#0f4a96', '#0e3d7e')
 GENERATORS = {'skel': 'SKEL bodies', 'standin': 'stand-in bodies (CI and no-licence fallback)'}
@@ -51,16 +53,18 @@ def read_consistency(folder: str | Path) -> tuple[dict, pd.DataFrame]:
     if not (folder / CONSISTENCY_JSON).exists():
         raise ValueError(f'{folder}: no {CONSISTENCY_JSON}; run python -m calibrated_kabsch consistency first')
     record = json.loads((folder / CONSISTENCY_JSON).read_text())
-    table = pd.read_csv(folder / 'table.csv', keep_default_na=False, na_values={'median_abs': ['', 'nan']})
+    table = pd.read_csv(folder / 'table.csv', keep_default_na=False, na_values={STAT: ['', 'nan']})
     if ORACLE not in set(table['method']):
         raise ValueError(f'{folder}: no {ORACLE} rows (written before the oracle floor); run the command again')
+    if STAT not in table.columns:
+        raise ValueError(f'{folder}: no {STAT} column (written before the RMSE); run the command again')
     return record, table
 
 
 def curve(part: pd.DataFrame, method: str, row: str = '') -> pd.Series:
-    """median_abs by K of one method (and row) in one panel and consistency level."""
+    """STAT by K of one method (and row) in one panel and consistency level."""
     rows = part[(part['method'] == method) & (part['row'] == row)]
-    return rows.set_index('holds')['median_abs'].sort_index()
+    return rows.set_index('holds')[STAT].sort_index()
 
 
 def draw(record: dict, table: pd.DataFrame, family: str):
@@ -75,13 +79,13 @@ def draw(record: dict, table: pd.DataFrame, family: str):
     ks = sorted(set(part.loc[part['method'] == 'holds_only', 'holds']))
     lines = [
         record['label'],
-        'Median |error| over the test bodies and motions, every frame (OUT_OF_FLEX_BAND frames included), as '
+        'RMSE of |error| over the test bodies and motions, every frame (OUT_OF_FLEX_BAND frames included), as '
         f'table.md. K = extra holds besides the 0 deg reference hold, added in the order '
         f'{", ".join(f"{d:g}" for d in record["extra_hold_order_deg"])} deg. Plain Kabsch: table.md.',
         'Oracle floor: CALIB_ORACLE, each test body\'s own best flexion curve fitted on its own test motions '
         '(in-sample), never a result; one value per dataset, drawn across all K. It is a least-squares fit in se(3) '
-        'log coordinates: a floor for the squared pose error, not for the median, so it can lie above holds only '
-        'here (its p95 in table.md).',
+        'log coordinates per bone, hence RMSE here (medians and p95 in table.md); it minimises the squared twist '
+        'error of each bone, not of one knee angle, so it is not a guaranteed floor for this RMSE either.',
         f'Source: table.csv of {record["command"]} (git {str(record.get("git_commit", ""))[:7]}'
         f'{", dirty" if record.get("git_dirty") else ""}).',
     ]
@@ -119,7 +123,7 @@ def draw(record: dict, table: pd.DataFrame, family: str):
                 floor = curve(level, ORACLE)
                 if not floor.empty:
                     ax.plot([ks[0], ks[-1]], [floor.iloc[0]] * 2, color=ink, linestyle=STYLES[ORACLE][1], lw=1.2)
-            style_axis(ax, f'{LABELS[dof]}: median |error| (deg)' if col == 0 else '')
+            style_axis(ax, f'{LABELS[dof]}: RMSE of |error| (deg)' if col == 0 else '')
             ax.set_xticks(ks)
             ax.set_ylim(bottom=0.0)
             if r == 0:

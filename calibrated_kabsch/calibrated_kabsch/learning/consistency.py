@@ -16,7 +16,8 @@ skin families of the mixes: MAIN_FAMILY gets the reading, the others are seconda
 
 Prior strength (user, 2026-12-18; prior_strength.py): rows A, B and A-spline are scaled by tau and the noise scale
 s, chosen per fold and row by inner cross-validation over that row's training bodies only (inner split: fold_split
-of those bodies). Rows A and B choose them per K (each with its K-th residual prior, the objective at that K);
+of those bodies). Rows A and B choose them per K (each with its K-th residual prior, the objective at that K) and
+per DOF (user, 2026-12-18: one tau per K could not serve flexion and varus; prior_strength.per_dof_choice);
 A-spline one pair for every K, tuned on TUNE_HOLDS.
 
 Sanity row (user, 2026-12-18): only datasets with an explicit consistency of 0, the key population_consistency in
@@ -27,7 +28,12 @@ Methods: kabsch, prior_holds (the prior after the reference hold and K extra hol
 never in a verdict; K 0 like kabsch, it does not depend on K); for prior_holds the row (ROWS), '' else.
 
 Holds saved (user, 2026-12-18): for rows A and B at K = 0 and 1, per dataset and family, the smallest K of the run
-at which holds only's median |flexion error| (all frames) is at most the row's; '> <largest K>' if none.
+at which holds only's median |flexion error| (all frames) is at most the row's; '> <largest K>' if none. At K = 0
+also the fraction of the first hold's gain (user, 2026-12-18): (holds only K0 - row) / (holds only K0 - holds only
+K1), unrounded medians.
+
+RMSE (user, 2026-12-18): sqrt(mean |error|^2) over the same frames as median and p95, in every table. The oracle
+floor is a least-squares fit: compare against it on RMSE and p95, not the median.
 
 Clear margin (user, 2026-12-18): a row beats holds only at a dataset, family, consistency and K when, for
 flexion and for varus, (a) its median |error| is at most 0.8 x holds only, (b) its p95 |error| is not larger,
@@ -40,16 +46,21 @@ Files in <out>/ (errors in deg):
                       flags, first_pass_flexion_deg, flexion_deg, varus_deg
     per_body.csv      dataset .. family, method, row, holds, body_id, dof, median_abs
     table.csv         dataset, generator, consistency, family, method, row, holds, dof, median_abs, p95_abs,
-                      n_frames, median_abs_in_band, p95_abs_in_band, n_in_band, n_flagged
+                      rmse_abs, n_frames, median_abs_in_band, p95_abs_in_band, rmse_abs_in_band, n_in_band,
+                      n_flagged
     verdicts.csv      dataset, generator, consistency, family, row, holds, dof, median_abs,
-                      reference_median_abs, ratio, p95_abs, reference_p95_abs, wins, n_bodies, median_ok,
+                      reference_median_abs, ratio, p95_abs, reference_p95_abs, rmse_abs, reference_rmse_abs,
+                      wins, n_bodies, median_ok,
                       p95_ok, wins_ok, clear, clear_both (flexion and varus); the reference is holds only
     kabsch_verdicts.csv  the same against plain Kabsch, every family pooled (family 'all')
-    holds_saved.csv   dataset, generator, consistency, family, row, holds, median_abs (flexion, deg),
-                      holds_only_needs (K, NaN if none), holds_only_needs_text, holds_saved (that K minus holds)
+    holds_saved.csv   dataset, generator, consistency, family, row, holds, median_abs, rmse_abs (flexion, deg),
+                      holds_only_needs (K, NaN if none), holds_only_needs_text, holds_saved (that K minus holds),
+                      fraction_of_first_hold (K = 0 rows; NaN else)
     tau.csv           dataset, generator, consistency, fold, row, family, holds (the K of a per-K tau; empty for
-                      A-spline), tuned, tau, noise_scale, objective, objective_untuned, tau_at_edge,
-                      noise_at_edge, at_grid_edge, n_bodies
+                      A-spline), dof (rows A and B; empty for A-spline), tuned, tau, noise_scale, median (the
+                      DOF's inner median at its tau), median_assembled, objective (rows A, B: the assembled
+                      prior's), objective_uniform, tau_uniform, objective_untuned, tau_at_edge, noise_at_edge,
+                      at_grid_edge, n_bodies
     table.md          the tables and verdicts in Markdown (main family, then the secondary ones, the tau per fold
                       with the grid-edge counts, against plain Kabsch), with the labels; rows TABLE_ROWS only
     consistency.json  labels, command settings, datasets (folds, fits, tuning grids), sanity, first clear wins
@@ -103,8 +114,8 @@ DOFS = ('flexion_deg', 'varus_deg')
 N_FOLDS, SPLIT_SEED = 4, 0
 MARGIN, WIN_SHARE = 0.8, 0.75  # clear margin (user, 2026-12-18)
 ROWS = {
-    'A': 'residual prior, all families, tau tuned',
-    'B': 'residual prior, same family, tau tuned (upper bound)',
+    'A': 'residual prior, all families, tau per K and DOF',
+    'B': 'residual prior, same family, tau per K and DOF (upper bound)',
     'A-spline': 'spline prior, all families, tau tuned',
     'A-untuned': 'spline prior, all families, untuned (tau = 1)',
 }
@@ -131,7 +142,11 @@ TAU_COLUMNS = [
     'tuned',
     'tau',
     'noise_scale',
+    'median',
+    'median_assembled',
     'objective',
+    'objective_uniform',
+    'tau_uniform',
     'objective_untuned',
     'tau_at_edge',
     'noise_at_edge',
@@ -201,10 +216,10 @@ def tuned_prior(raw, bodies: list[str], rows: pd.DataFrame, data: dict, fit, n_f
 
 
 def tuned_prior_per_k(raw, bodies: list[str], rows: pd.DataFrame, data: dict, fit, n_folds: int, ks):
-    """The residual prior raw with a tau and noise scale per K of ks (prior_strength.tune_prior_per_k), and the
-    record."""
+    """The residual prior raw with a tau and noise scale per K of ks and per DOF (prior_strength.tune_prior_per_k),
+    and the record."""
     inner = fold_split(rows[rows['body_id'].isin(bodies)], n_folds)
-    record = tune_prior_per_k(bodies, inner, data, fit, tuple(ks))
+    record = tune_prior_per_k(bodies, inner, data, fit, tuple(ks), per_dof=True)
     strengths = {k: (t['tau'], t['noise_scale']) for k, t in record['per_k'].items()}
     return raw.scaled_per_k(strengths), record
 
@@ -355,12 +370,14 @@ def holds_saved_rows(table: pd.DataFrame, rows: tuple[str, ...] = ('A', 'B'), ks
     for key, part in flex.groupby([*KEYS, 'family'], sort=False):
         holds_only = part[part['method'] == 'holds_only'].set_index('holds')['median_abs'].sort_index()
         largest = int(holds_only.index.max())
+        first_gain = holds_only.get(0, np.nan) - holds_only.get(1, np.nan)
         for row in rows:
             for k in ks:
                 mine = part[(part['method'] == 'prior_holds') & (part['row'] == row) & (part['holds'] == k)]
                 if mine.empty:
                     continue
                 median = float(mine['median_abs'].iloc[0])
+                fraction = (holds_only.get(0, np.nan) - median) / first_gain if k == 0 else np.nan
                 reach = [int(h) for h, v in holds_only.items() if v <= median]
                 need = min(reach) if reach else None
                 out.append(
@@ -369,9 +386,11 @@ def holds_saved_rows(table: pd.DataFrame, rows: tuple[str, ...] = ('A', 'B'), ks
                         'row': row,
                         'holds': k,
                         'median_abs': median,
+                        'rmse_abs': float(mine['rmse_abs'].iloc[0]),
                         'holds_only_needs': np.nan if need is None else need,
                         'holds_only_needs_text': f'> {largest}' if need is None else str(need),
                         'holds_saved': np.nan if need is None else need - k,
+                        'fraction_of_first_hold': float(fraction),
                     }
                 )
     return pd.DataFrame(out)
@@ -383,18 +402,22 @@ def holds_saved_section(saved: pd.DataFrame, names: list[str], families: list[st
         '## Holds saved (flexion, all frames)',
         '',
         'For rows A and B at K = 0 and 1: the smallest K of this run at which holds only reaches the same median '
-        '|flexion error|, and the holds saved (that K minus the row\'s K; "> 5": never within the run).',
+        '|flexion error|, and the holds saved (that K minus the row\'s K; "> 5": never within the run). At K = 0 also '
+        'the fraction of the first hold\'s gain, (holds only K0 - row) / (holds only K0 - holds only K1), unrounded '
+        'medians; negative: worse than holds only. RMSE for reference (holds saved is defined on the median).',
         '',
-        '| dataset | family | row | K | median (deg) | holds only needs K | holds saved |',
-        '|---|---|---|---|---|---|---|',
+        '| dataset | family | row | K | median (deg) | RMSE (deg) | holds only needs K | holds saved '
+        '| fraction of the first hold |',
+        '|---|---|---|---|---|---|---|---|---|',
     ]
     for family in families:
         for name in names:
             for r in saved[(saved['dataset'] == name) & (saved['family'] == family)].itertuples(index=False):
                 gain = '' if np.isnan(r.holds_saved) else f'{int(r.holds_saved)}'
+                fraction = '' if np.isnan(r.fraction_of_first_hold) else f'{100 * r.fraction_of_first_hold:.0f} %'
                 lines.append(
-                    f'| {name} | {family} | {r.row} | {r.holds} | {r.median_abs:.2f} | {r.holds_only_needs_text} '
-                    f'| {gain if gain else r.holds_only_needs_text} |'
+                    f'| {name} | {family} | {r.row} | {r.holds} | {r.median_abs:.2f} | {r.rmse_abs:.2f} '
+                    f'| {r.holds_only_needs_text} | {gain if gain else r.holds_only_needs_text} | {fraction} |'
                 )
     return [*lines, '']
 
@@ -412,16 +435,24 @@ def tau_rows(records: list[dict]) -> pd.DataFrame:
             ]
             for row, family, k, t in tunings:
                 here = {'fold': f['fold'], 'row': row, 'family': family, 'holds': k}
-                out.append({**base, **here, **{c: t.get(c) for c in TAU_COLUMNS}})
+                per_dof = t.get('per_dof') or {'': {}}
+                for dof, d in per_dof.items():
+                    out.append({**base, **here, 'dof': dof, **{c: d.get(c, t.get(c)) for c in TAU_COLUMNS}})
     return pd.DataFrame(out)
 
 
 GROUP = [*KEYS, 'family', 'method', 'row', 'holds']
 
 
+def rmse(values: np.ndarray) -> float:
+    """sqrt(mean of squared values) over the finite ones; NaN if none."""
+    values = values[np.isfinite(values)]
+    return float(np.sqrt(np.mean(np.square(values)))) if len(values) else np.nan
+
+
 def table_rows(errors: pd.DataFrame) -> pd.DataFrame:
-    """Median and p95 |error| per dataset, family, method, row, K and DOF, pooled over the test bodies of every
-    fold and their motions, flagged frames included and excluded."""
+    """Median, p95 and RMSE of |error| per dataset, family, method, row, K and DOF, pooled over the test bodies of
+    every fold and their motions, flagged frames included and excluded."""
     out = []
     for key, part in errors.groupby(GROUP, sort=False):
         flagged = part['flags'].fillna('').to_numpy() != ''
@@ -435,9 +466,11 @@ def table_rows(errors: pd.DataFrame) -> pd.DataFrame:
                     'dof': dof,
                     'median_abs': median,
                     'p95_abs': p95,
+                    'rmse_abs': rmse(values),
                     'n_frames': n,
                     'median_abs_in_band': median_in,
                     'p95_abs_in_band': p95_in,
+                    'rmse_abs_in_band': rmse(values[~flagged]),
                     'n_in_band': n_in,
                     'n_flagged': n - n_in,
                 }
@@ -477,6 +510,8 @@ def verdict_rows(table: pd.DataFrame, per_body: pd.DataFrame, reference: str = '
             'ratio': median / ref_median,
             'p95_abs': p95,
             'reference_p95_abs': ref_p95,
+            'rmse_abs': tab.loc[key, 'rmse_abs'],
+            'reference_rmse_abs': tab.loc[ref, 'rmse_abs'],
             'wins': wins,
             'n_bodies': n,
             'median_ok': bool(median <= MARGIN * ref_median),
@@ -536,8 +571,8 @@ def _plain(value):
     return value.item() if isinstance(value, np.generic) else value
 
 
-def _cell(median: float, p95: float) -> str:
-    return f'{median:.2f} / {p95:.2f}'
+def _cell(median: float, p95: float, rmse_value: float) -> str:
+    return f'{median:.2f} / {p95:.2f} / {rmse_value:.2f}'
 
 
 def method_name(method: str, row: str, holds: int) -> str:
@@ -552,7 +587,7 @@ def method_name(method: str, row: str, holds: int) -> str:
 
 
 def family_section(table: pd.DataFrame, verdicts: pd.DataFrame, family: str, names: list[str]) -> list[str]:
-    """Markdown of one test family: per DOF and frame set, median / p95 |error| (deg), datasets side by side;
+    """Markdown of one test family: per DOF and frame set, median / p95 / RMSE of |error| (deg), datasets side by side;
     then the verdicts."""
     order = {'kabsch': 0, 'holds_only': 1, 'prior_holds': 2, ORACLE: 3}
     table = table[(table['family'] == family) & (table['row'].isin(TABLE_ROWS) | (table['row'] == ''))]
@@ -567,7 +602,7 @@ def family_section(table: pd.DataFrame, verdicts: pd.DataFrame, family: str, nam
     lines = []
     for dof in DOFS:
         for suffix, title in (('', 'all frames, flagged included'), ('_in_band', 'flagged frames excluded')):
-            lines += [f'### {family}: {dof[:-4]} |error| (deg), median / p95, {title}', '']
+            lines += [f'### {family}: {dof[:-4]} |error| (deg), median / p95 / RMSE, {title}', '']
             lines += ['| method | ' + ' | '.join(names) + ' |', '|---|' + '---|' * len(names)]
             for m in methods.itertuples(index=False):
                 cells = []
@@ -577,7 +612,7 @@ def family_section(table: pd.DataFrame, verdicts: pd.DataFrame, family: str, nam
                         cells.append('')
                         continue
                     h = cells_of.loc[key]
-                    cell = _cell(h[f'median_abs{suffix}'], h[f'p95_abs{suffix}'])
+                    cell = _cell(h[f'median_abs{suffix}'], h[f'p95_abs{suffix}'], h[f'rmse_abs{suffix}'])
                     if suffix and h['n_flagged']:
                         cell += f' ({h["n_flagged"]} of {h["n_frames"]} flagged)'
                     cells.append(cell)
@@ -592,9 +627,10 @@ def verdict_table(verdicts: pd.DataFrame, names: list[str], title: str, against:
     lines = [
         title,
         '',
-        f'| dataset | row | K | flexion ratio | flexion p95 (prior / {against}) | flexion wins | varus ratio '
-        f'| varus p95 (prior / {against}) | varus wins | clear |',
-        '|---|---|---|---|---|---|---|---|---|---|',
+        f'| dataset | row | K | flexion ratio | flexion p95 (prior / {against}) | flexion RMSE (prior / {against}) '
+        f'| flexion wins | varus ratio | varus p95 (prior / {against}) | varus RMSE (prior / {against}) | varus wins '
+        '| clear |',
+        '|---|---|---|---|---|---|---|---|---|---|---|---|',
     ]
     wide = verdicts.set_index(['dataset', 'row', 'holds', 'dof'])
     for name in names:
@@ -605,8 +641,9 @@ def verdict_table(verdicts: pd.DataFrame, names: list[str], title: str, against:
                 f, v = wide.loc[(name, row, k, DOFS[0])], wide.loc[(name, row, k, DOFS[1])]
                 lines.append(
                     f'| {name} | {row} | {k} | {f["ratio"]:.2f} | {f["p95_abs"]:.2f} / {f["reference_p95_abs"]:.2f} '
-                    f'| {f["wins"]} of {f["n_bodies"]} bodies | {v["ratio"]:.2f} '
-                    f'| {v["p95_abs"]:.2f} / {v["reference_p95_abs"]:.2f} | {v["wins"]} of {v["n_bodies"]} bodies '
+                    f'| {f["rmse_abs"]:.2f} / {f["reference_rmse_abs"]:.2f} | {f["wins"]} of {f["n_bodies"]} bodies '
+                    f'| {v["ratio"]:.2f} | {v["p95_abs"]:.2f} / {v["reference_p95_abs"]:.2f} '
+                    f'| {v["rmse_abs"]:.2f} / {v["reference_rmse_abs"]:.2f} | {v["wins"]} of {v["n_bodies"]} bodies '
                     f'| {"yes" if f["clear_both"] else "no"} |'
                 )
     return lines
@@ -614,14 +651,15 @@ def verdict_table(verdicts: pd.DataFrame, names: list[str], title: str, against:
 
 def tau_section(taus: pd.DataFrame, names: list[str], family: str) -> list[str]:
     """Markdown: the chosen tau (noise scale) per dataset and fold: A-spline one per fold; rows A and B of the main
-    family one per K (the other families of row B in tau.csv)."""
+    family one per K and DOF, flexion and varus shown (the other DOFs and families of row B in tau.csv)."""
     lines = [
         '## Prior strength: chosen tau (noise scale) per fold',
         '',
         f'Inner cross-validation over each row\'s training bodies only; tau grid {TAU_GRID[0]:g} to {TAU_GRID[-1]:g} '
         f'({len(TAU_GRID)} values), noise scale grid {NOISE_GRID[0]:g} to {NOISE_GRID[-1]:g} ({len(NOISE_GRID)}); '
-        'objective: median |flexion| + median |varus| error of prior + K holds. Rows A and B: one tau per K, the '
-        f'objective at that K. A-spline: one tau, the objective averaged over K = {", ".join(map(str, TUNE_HOLDS))}. '
+        'A-spline: one tau, objective median |flexion| + median |varus| error of prior + K holds averaged over '
+        f'K = {", ".join(map(str, TUNE_HOLDS))}. Rows A and B: one tau per K and DOF, the grid value with the lowest '
+        'median |error| of that DOF at that K (flexion and varus here, all six DOFs in tau.csv). '
         f'* at a grid edge; "untuned": too few bodies for an inner split. Row B: {family} only here.',
         '',
     ]
@@ -633,17 +671,17 @@ def tau_section(taus: pd.DataFrame, names: list[str], family: str) -> list[str]:
 
     folds = sorted(taus['fold'].unique())
     lines += [
-        '| dataset | row | K | ' + ' | '.join(f'fold {f}' for f in folds) + ' |',
-        '|---|---|---|' + '---|' * len(folds),
+        '| dataset | row | K | DOF | ' + ' | '.join(f'fold {f}' for f in folds) + ' |',
+        '|---|---|---|---|' + '---|' * len(folds),
     ]
-    shown = taus[(taus['row'] != 'B') | (taus['family'] == family)]
+    shown = taus[((taus['row'] != 'B') | (taus['family'] == family)) & taus['dof'].isin(['', *DOFS])]
     for name in names:
         part = shown[shown['dataset'] == name]
-        for (row, k), here in part.groupby(['row', 'holds'], sort=False, dropna=False):
+        for (row, k, dof), here in part.groupby(['row', 'holds', 'dof'], sort=False, dropna=False):
             pick = {r.fold: r._asdict() for r in here.itertuples(index=False)}
             cells = [cell(pick[f]) if f in pick else '' for f in folds]
             k_text = 'all' if pd.isna(k) else str(int(k))
-            lines.append(f'| {name} | {row} | {k_text} | ' + ' | '.join(cells) + ' |')
+            lines.append(f'| {name} | {row} | {k_text} | {dof[:-4] if dof else "all"} | ' + ' | '.join(cells) + ' |')
     return [*lines, '', *edge_lines(taus), '']
 
 
@@ -695,7 +733,10 @@ def markdown(
         'between the holds plus a learned residual (tau -> 0: holds only). Row B is an upper bound: its prior is '
         'trained on the test family only. Row A-spline: the spline posterior of the same training bodies as A. '
         'Rows A, B and A-spline are scaled by tau and the noise scale, chosen per fold by inner cross-validation '
-        'over their training bodies (rows A and B: per K). Row A-untuned (spline, tau = 1) is in the CSV files only.',
+        'over their training bodies (rows A and B: per K and per DOF). Row A-untuned (spline, tau = 1) is in the CSV '
+        'files only.',
+        f'Cells: median / p95 / RMSE of |error|. The oracle floor ({CALIB_ORACLE}, never a result) is a least-squares '
+        'fit: compare against it on RMSE and p95, not the median.',
         f'Clear when, for flexion and varus: median at most {MARGIN} x holds only, p95 not larger, and the prior '
         f'wins in at least {WIN_SHARE:.0%} of the test bodies pooled over the folds (per-body median over its '
         'motions). All frames.',

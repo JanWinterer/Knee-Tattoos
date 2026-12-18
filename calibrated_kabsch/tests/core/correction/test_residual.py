@@ -145,3 +145,48 @@ def test_hold_log_likelihood_sums_the_residuals_of_every_hold_per_k():
     two = (x[:2], {s: v[:2] for s, v in y.items()})
     assert p.hold_log_likelihood(*two, (2,)) == pytest.approx(p.hold_log_likelihood(*two, (1,)))
     assert p.hold_log_likelihood(x, y) == pytest.approx(p.hold_log_likelihood(x, y, range(6)))
+
+
+DOF_NAMES = ('flexion', 'varus', 'internal rotation', 'lateral shift', 'anterior drawer', 'distraction')
+
+
+@pytest.mark.parametrize('k', range(6))
+@pytest.mark.parametrize('d', range(6), ids=DOF_NAMES)
+def test_tau_per_dof_zero_is_exactly_holds_only_in_that_dof_and_the_residual_elsewhere(k, d):
+    """tau_d = 0: component d of prior plus holds equals holds only's for both segments at every K, the other
+    components keep a residual; all six 0 is holds only exactly."""
+    taus = tuple(0.0 if j == d else 2.0 + j for j in range(6))
+    noise = tuple(0.5 + j / 10 for j in range(6))
+    x, y = holds(k)
+    line = PiecewiseLinearCorrection.from_holds(x, y, 'holds only')
+    for p in (prior(taus, noise), prior().scaled_per_k({j: (taus, noise) for j in range(6)})):
+        post = p.posterior(x, y)
+        for seg in SEGS:
+            curve, ref = post.predict(seg, GRID)[0], line.predict(seg, GRID)[0]
+            np.testing.assert_array_equal(curve[:, d], ref[:, d])
+            assert np.abs(np.delete(curve - ref, d, axis=1)).max() > 1e-4
+    assert_holds_only(prior((0.0,) * 6, noise).posterior(x, y), x, y)
+
+
+def test_tau_per_dof_scales_each_component_and_six_equal_values_are_the_scalar():
+    raw = prior().models[2]
+    taus, noise = (4.0, 1.0, 0.25, 9.0, 0.0, 1.0), (1.0, 4.0, 1.0, 1.0, 0.25, 9.0)
+    m = prior(taus, noise).model(2)
+    p = raw.basis.size
+    for seg in SEGS:
+        mean = m.mean[seg].reshape(6, p)
+        np.testing.assert_allclose(mean, np.sqrt(taus)[:, None] * raw.mean[seg].reshape(6, p))
+        blocks = m.cov[seg].reshape(6, p, 6, p)
+        np.testing.assert_allclose(blocks[0, :, 3, :], 6.0 * raw.cov[seg].reshape(6, p, 6, p)[0, :, 3, :])
+        np.testing.assert_allclose(m.noise[seg], raw.noise[seg] * np.sqrt(np.outer(noise, noise)))
+    same, scalar = prior((2.5,) * 6, (0.5,) * 6).model(2), prior(2.5, 0.5).model(2)
+    for seg in SEGS:
+        for part in ('mean', 'cov', 'noise'):
+            np.testing.assert_allclose(getattr(same, part)[seg], getattr(scalar, part)[seg], rtol=1e-12)
+    with pytest.raises(ValueError, match='one value or 6'):
+        prior((1.0, 1.0), 1.0)
+    with pytest.raises(ValueError, match='tau'):
+        prior((1.0, -1.0, 1.0, 1.0, 1.0, 1.0))
+    with pytest.raises(ValueError, match='tau 0 at K = 1'):
+        prior((0.0,) * 6).hold_log_likelihood(*holds(2), ks=(1,))
+    assert np.isfinite(prior(taus, noise).hold_log_likelihood(*holds(2), ks=(1, 2)))

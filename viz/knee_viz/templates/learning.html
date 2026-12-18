@@ -233,7 +233,8 @@ function refresh() {
   const B = D.bodies[which], c = B.which;
   $('bodyInfo').innerHTML = `${which === 'median' ? 'Median' : 'Worst'} body <b>${B.body_id}</b>, rank ${c.rank} of ${c.of} (${B.family}, mix ${B.mix}, test fold ${B.fold}). At K = ${D.rank_holds}: median |flexion error| holds only ${c.holds_only_median_abs_deg.toFixed(2)}°, prior + holds ${c.prior_A_median_abs_deg.toFixed(2)}° (motions pooled). Motion shown: ${B.motion}.`;
   const t = B.tau_per_k[String(K)];
-  $('holdInfo').innerHTML = `Holds used at K = ${K}: ${B.holds.slice(0, K + 1).map(h => `${h.nominal_deg.toFixed(0)}° (true ${h.true_flexion_deg.toFixed(1)}°)`).join(', ')}. Reference hold always first.` + (t ? ` Row A tau ${t[0].toPrecision(3)}, noise scale ${t[1].toPrecision(3)} (fold's inner cross-validation).` : '');
+  const tauText = v => Array.isArray(v) ? `per DOF (flexion, varus, rotation, ml, ap, pd) ${v.map(x => x.toPrecision(2)).join(', ')}` : v.toPrecision(3);
+  $('holdInfo').innerHTML = `Holds used at K = ${K}: ${B.holds.slice(0, K + 1).map(h => `${h.nominal_deg.toFixed(0)}° (true ${h.true_flexion_deg.toFixed(1)}°)`).join(', ')}. Reference hold always first.` + (t ? ` Row A tau ${tauText(t[0])}, noise scale ${tauText(t[1])} (fold's inner cross-validation).` : '');
   applyVisibility();
 }
 function setBody(w) { which = w; buildBody(); refresh(); }

@@ -32,7 +32,7 @@ HOLD_NEAR_DEG = 2.0  # frames whose true flexion is this close to a hold used ar
 METHODS = {
     'kabsch': 'plain Kabsch',
     'holds_only': 'holds only (straight lines between the holds)',
-    'prior_A': 'prior plus holds (row A: residual prior, all families, tau tuned per K)',
+    'prior_A': 'prior plus holds (row A: residual prior, all families, tau tuned per K and DOF)',
 }
 BANNER = 'SYNTHETIC · ASSUMED amplitudes · TRACKING-ONLY (oracle calibration, simulator holds) · not for clinical use'
 SEGMENTS = ('FEMUR', 'TIBIA')

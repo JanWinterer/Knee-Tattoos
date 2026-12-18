@@ -32,13 +32,13 @@ def fake_results(folder, with_oracle=True):
             for family in FAMILIES:
                 for dof in ('flexion_deg', 'varus_deg'):
                     key = dict(dataset=dataset, generator=generator, consistency=c, family=family, dof=dof)
-                    rows.append({**key, 'method': 'kabsch', 'row': '', 'holds': 0, 'median_abs': 0.8})
+                    rows.append({**key, 'method': 'kabsch', 'row': '', 'holds': 0, 'rmse_abs': 0.8})
                     if with_oracle:
                         value = oracle_value(generator, c, dof)
-                        rows.append({**key, 'method': 'oracle_floor', 'row': '', 'holds': 0, 'median_abs': value})
+                        rows.append({**key, 'method': 'oracle_floor', 'row': '', 'holds': 0, 'rmse_abs': value})
                     for k in KS:
                         only = 0.4 / (1 + k)
-                        rows.append({**key, 'method': 'holds_only', 'row': '', 'holds': k, 'median_abs': only})
+                        rows.append({**key, 'method': 'holds_only', 'row': '', 'holds': k, 'rmse_abs': only})
                         for row in ('A', 'B', 'A-spline'):
                             rows.append(
                                 {
@@ -46,7 +46,7 @@ def fake_results(folder, with_oracle=True):
                                     'method': 'prior_holds',
                                     'row': row,
                                     'holds': k,
-                                    'median_abs': only * (1 - c / 2),
+                                    'rmse_abs': only * (1 - c / 2),
                                 }
                             )
     table = pd.DataFrame(rows).assign(p95_abs=1.0, n_frames=100)
@@ -79,7 +79,7 @@ def test_one_figure_per_family_with_labels(tmp_path):
     record, table = read_consistency(folder)
     fig = draw(record, table, FAMILIES[0])
     words = texts(fig) + fig._suptitle.get_text()
-    for word in (LABEL, 'CALIB_ORACLE', 'never a result', 'synthetic', 'TRACKING-ONLY', 'consistency 0.9', 'row A'):
+    for word in (LABEL, 'CALIB_ORACLE', 'never a result', 'synthetic', 'TRACKING-ONLY', 'consistency 0.9', 'RMSE'):
         assert word in words, word
     assert [ax.get_title(loc='left').split('\n')[0] for ax in fig.axes[:2]] == [
         'SKEL bodies',
@@ -121,6 +121,16 @@ def test_refused_without_results_or_oracle(tmp_path):
     record, table = read_consistency(fake_results(tmp_path / 'new'))
     with pytest.raises(ValueError, match='no rows of the family'):
         draw(record, table, 'nonlinear_flexion')
+    old = fake_results(tmp_path / 'before_rmse')
+    pd.read_csv(old / 'table.csv').rename(columns={'rmse_abs': 'median_abs'}).to_csv(old / 'table.csv', index=False)
+    with pytest.raises(ValueError, match='rmse_abs'):
+        read_consistency(old)
+
+
+def test_skel_only_results_draw_one_column(tmp_path):
+    record, table = read_consistency(fake_results(tmp_path / 'consistency'))
+    fig = draw(record, table[table['generator'] == 'skel'], FAMILIES[0])
+    assert len(fig.axes) == 2 and fig.axes[0].get_title(loc='left').startswith('SKEL bodies')
 
 
 def test_cli_draws_the_saved_results(tmp_path, capsys):

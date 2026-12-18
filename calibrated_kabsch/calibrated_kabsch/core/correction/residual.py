@@ -9,6 +9,11 @@ Prior strength: tau scales the residual as a whole, covariance x tau and mean x 
 sqrt(tau)), and the residual noise is times noise_scale. tau = 1 is the fitted prior; tau = 0 is exactly holds
 only (no residual, and the band of the holds). Per K (user, 2026-12-18): per_k gives each K its own tau and noise
 scale; with per_k set, a K without one is refused.
+
+Per DOF (user, 2026-12-18): tau and the noise scale may each be 6 values, one per twist component (rx flexion,
+ry varus, rz internal rotation, tx, ty, tz; the bone's own anatomical frame): component d of a residual draw times
+sqrt(tau_d), so mean_d x sqrt(tau_d), covariance block (i, j) x sqrt(tau_i tau_j), noise (i, j) x sqrt(s_i s_j).
+tau_d = 0: component d of prior plus holds is holds only's exactly. One value is the scalar scaling above.
 """
 
 from __future__ import annotations
@@ -22,6 +27,27 @@ from calibrated_kabsch.core.correction.model import N_COMPONENTS, CorrectionMode
 from calibrated_kabsch.core.correction.piecewise import PiecewiseLinearCorrection
 from calibrated_kabsch.core.correction.posterior import fine_tune, hold_log_likelihood
 from calibrated_kabsch.core.correction.se3 import se3_exp
+
+Strength = float | tuple[float, ...]  # one value, or one per twist component (N_COMPONENTS)
+
+
+def as_strength(value) -> Strength:
+    """A float, or a tuple of N_COMPONENTS floats; anything else refused."""
+    v = np.asarray(value, dtype=float)
+    if v.ndim == 0:
+        return float(v)
+    if v.shape != (N_COMPONENTS,):
+        raise ValueError(f'a prior strength is one value or {N_COMPONENTS}, got shape {v.shape}')
+    return tuple(float(x) for x in v)
+
+
+def strength_text(value: Strength) -> str:
+    return f'{value:g}' if isinstance(value, float) else '[' + ', '.join(f'{x:g}' for x in value) + ']'
+
+
+def is_zero(tau: Strength) -> bool:
+    """Every component 0: holds only."""
+    return bool(np.all(np.asarray(tau) == 0))
 
 
 @dataclass(frozen=True)
@@ -65,38 +91,43 @@ def holds_residual(line: PiecewiseLinearCorrection, flexion_deg, y: dict[str, np
 @dataclass(frozen=True)
 class ResidualPrior:
     """K -> residual prior as fitted (mean, cov, noise per segment), with the prior strength tau and noise scale:
-    one pair for every K, or per_k, K -> (tau, noise scale)."""
+    one pair for every K, or per_k, K -> (tau, noise scale). Each value is one float or one per DOF (6)."""
 
     models: dict[int, CorrectionModel]
     label: str
-    tau: float = 1.0
-    noise_scale: float = 1.0
+    tau: Strength = 1.0
+    noise_scale: Strength = 1.0
     info: dict = field(default_factory=dict, compare=False)
-    per_k: dict[int, tuple[float, float]] = field(default_factory=dict)
+    per_k: dict[int, tuple[Strength, Strength]] = field(default_factory=dict)
 
     def __post_init__(self):
         if not self.models:
             raise ValueError('a residual prior needs a model for at least one K')
         for tau, s in [(self.tau, self.noise_scale), *self.per_k.values()]:
-            if not (np.isfinite(tau) and tau >= 0 and np.isfinite(s) and s > 0):
-                raise ValueError(f'tau {tau} must be >= 0 and noise_scale {s} > 0, both finite')
+            t, n = np.asarray(as_strength(tau)), np.asarray(as_strength(s))
+            if not (np.isfinite(t).all() and (t >= 0).all() and np.isfinite(n).all() and (n > 0).all()):
+                raise ValueError(f'tau {tau} must be >= 0 and noise_scale {s} > 0, all finite')
 
-    def scaled(self, tau: float, noise_scale: float = 1.0, label: str | None = None) -> ResidualPrior:
+    def scaled(self, tau: Strength, noise_scale: Strength = 1.0, label: str | None = None) -> ResidualPrior:
         """The same fitted models with this prior strength and noise scale for every K (not compounded)."""
-        label = label if label is not None else f'{self.label}; tau {tau:g}, noise scale {noise_scale:g}'
-        return ResidualPrior(dict(self.models), label, float(tau), float(noise_scale), self.info)
+        tau, noise_scale = as_strength(tau), as_strength(noise_scale)
+        text = f'tau {strength_text(tau)}, noise scale {strength_text(noise_scale)}'
+        label = label if label is not None else f'{self.label}; {text}'
+        return ResidualPrior(dict(self.models), label, tau, noise_scale, self.info)
 
-    def scaled_per_k(self, strengths: dict[int, tuple[float, float]], label: str | None = None) -> ResidualPrior:
+    def scaled_per_k(self, strengths: dict[int, tuple[Strength, Strength]], label: str | None = None) -> ResidualPrior:
         """The same fitted models with K -> (tau, noise scale); a K not in strengths is refused later."""
         unknown = sorted(set(strengths) - set(self.models))
         if unknown:
             raise KeyError(f'strengths for K = {unknown}, but the prior is fitted for {sorted(self.models)}')
-        strengths = {int(k): (float(t), float(s)) for k, (t, s) in strengths.items()}
-        text = ', '.join(f'K = {k}: tau {t:g}, s {s:g}' for k, (t, s) in sorted(strengths.items()))
+        strengths = {int(k): (as_strength(t), as_strength(s)) for k, (t, s) in strengths.items()}
+        text = ', '.join(
+            f'K = {k}: tau {strength_text(t)}, s {strength_text(s)}' for k, (t, s) in sorted(strengths.items())
+        )
         label = label if label is not None else f'{self.label}; {text}'
         return ResidualPrior(dict(self.models), label, info=self.info, per_k=strengths)
 
-    def strength(self, k: int) -> tuple[float, float]:
+    def strength(self, k: int) -> tuple[Strength, Strength]:
         """(tau, noise scale) of the K-th prior."""
         if not self.per_k:
             return self.tau, self.noise_scale
@@ -105,24 +136,33 @@ class ResidualPrior:
         return self.per_k[k]
 
     def model(self, k: int) -> CorrectionModel:
-        """The K-th residual prior with its tau and noise scale applied (tau > 0)."""
+        """The K-th residual prior with its tau and noise scale applied (module docstring; tau not all 0)."""
         if k not in self.models:
             raise KeyError(f'no residual prior for K = {k}; fitted for {sorted(self.models)}')
         m = self.models[k]
         tau, noise_scale = self.strength(k)
-        root = np.sqrt(tau)
-        mean = {seg: root * v for seg, v in m.mean.items()}
-        cov = {seg: tau * c for seg, c in m.cov.items()}
-        noise = {seg: noise_scale * n for seg, n in m.noise.items()}
+        if isinstance(tau, float):
+            root = np.sqrt(tau)
+            mean = {seg: root * v for seg, v in m.mean.items()}
+            cov = {seg: tau * c for seg, c in m.cov.items()}
+        else:
+            root = np.repeat(np.sqrt(tau), m.basis.size)  # component-major, as vec(W)
+            mean = {seg: root * v for seg, v in m.mean.items()}
+            cov = {seg: c * np.outer(root, root) for seg, c in m.cov.items()}
+        if isinstance(noise_scale, float):
+            noise = {seg: noise_scale * n for seg, n in m.noise.items()}
+        else:
+            root_s = np.sqrt(noise_scale)
+            noise = {seg: n * np.outer(root_s, root_s) for seg, n in m.noise.items()}
         return CorrectionModel(m.basis, mean, cov, noise, m.label, m.band)
 
     def posterior(self, flexion_deg, y: dict[str, np.ndarray], label: str | None = None) -> ResidualCorrection:
         """L through the holds (the reference hold first, then the K extra holds) plus the K-th residual posterior,
-        K = len(holds) - 1. tau = 0: holds only."""
+        K = len(holds) - 1. tau = 0 (every DOF): holds only; tau_d = 0: component d is holds only's."""
         x = np.atleast_1d(np.asarray(flexion_deg, dtype=float))
         label = label if label is not None else f'{self.label}; reference hold and {len(x) - 1} extra holds'
         line = PiecewiseLinearCorrection.from_holds(x, y, label=f'{label}: line')
-        if self.strength(len(x) - 1)[0] == 0:
+        if is_zero(self.strength(len(x) - 1)[0]):
             return ResidualCorrection(line, None, label)
         residual = fine_tune(self.model(len(x) - 1), x, holds_residual(line, x, y), label=f'{label}: residual')
         return ResidualCorrection(line, residual, label)
@@ -135,7 +175,7 @@ class ResidualPrior:
         total = 0.0
         for k in sorted(self.models) if ks is None else ks:
             k = min(k, len(x) - 1)
-            if self.strength(k)[0] == 0:
+            if is_zero(self.strength(k)[0]):
                 raise ValueError(f'tau 0 at K = {k} has no residual likelihood')
             line = PiecewiseLinearCorrection.from_holds(x[: k + 1], {s: v[: k + 1] for s, v in y.items()}, 'line')
             total += hold_log_likelihood(self.model(k), x, holds_residual(line, x, y))

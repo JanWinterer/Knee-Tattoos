@@ -13,7 +13,7 @@ import pytest
 from calibrated_kabsch import cli, paths
 from calibrated_kabsch.data import dataset
 from calibrated_kabsch.learning import consistency as con
-from calibrated_kabsch.learning.prior_strength import NOISE_GRID, TAU_GRID
+from calibrated_kabsch.learning.prior_strength import ALL_DOFS, NOISE_GRID, TAU_GRID
 from calibrated_kabsch.sim import generate as gen
 from calibrated_kabsch.sim.dataset_config import config_from_dict
 
@@ -208,25 +208,45 @@ def test_writes_every_file_with_labels_and_both_rows(tiny):
 def test_tau_is_tuned_per_fold_and_recorded(tiny):
     _, out = tiny
     record = json.loads((out / paths.CONSISTENCY_JSON).read_text())
-    taus = pd.read_csv(out / 'tau.csv').fillna({'family': ''})
+    taus = pd.read_csv(out / 'tau.csv').fillna({'family': '', 'dof': ''})
     ks = [0, 1, 2, 3]  # the run's K (0, 1, 2) and the preview's curve K (3), each its own tau in rows A and B
-    assert len(taus) == 3 * (1 + len(ks) + 2 * len(ks))  # folds x (A-spline, row A per K, row B per family and K)
+    # folds x (A-spline, row A per K and DOF, row B per family and K: untuned, one line)
+    assert len(taus) == 3 * (1 + 6 * len(ks) + 2 * len(ks))
     assert taus.loc[taus['row'] == 'A-spline', 'holds'].isna().all()
-    assert sorted(taus.loc[taus['row'] == 'A', 'holds'].unique()) == ks
+    assert (taus.loc[taus['row'] != 'A', 'dof'] == '').all()
+    a_lines = taus[taus['row'] == 'A']
+    assert sorted(a_lines['holds'].unique()) == ks
+    assert all(list(g['dof']) == list(ALL_DOFS) for _, g in a_lines.groupby(['fold', 'holds'], sort=False))
     for f in record['datasets'][0]['folds']:
         a_rec = f['tuning']['A']
         assert a_rec['tuned'] and sorted(map(int, a_rec['per_k'])) == ks
         for k, a in [('all', f['tuning']['A-spline']), *a_rec['per_k'].items()]:  # 4 train bodies: 2 inner folds
-            assert a['tuned'] and a['inner_folds'] == 2 and a['n_bodies'] == 4
-            assert a['tau'] in TAU_GRID and a['noise_scale'] in NOISE_GRID and len(a['grid']) == len(TAU_GRID)
-            assert a['objective'] == min(g['objective'] for g in a['grid']) and a['objective_untuned'] > 0
-            assert a['at_grid_edge'] == (a['tau_at_edge'] or a['noise_at_edge'])
-            assert a['holds_k'] == ([1, 2, 3] if k == 'all' else [int(k)])  # per K: the objective at that K
+            assert a['tuned'] and a['inner_folds'] == 2 and a['n_bodies'] == 4 and len(a['grid']) == len(TAU_GRID)
+            assert a['objective_untuned'] > 0 and a['holds_k'] == ([1, 2, 3] if k == 'all' else [int(k)])
+            if k == 'all':  # A-spline: one tau, the objective's
+                assert a['tau'] in TAU_GRID and a['noise_scale'] in NOISE_GRID
+                assert a['objective'] == min(g['objective'] for g in a['grid'])
+                assert a['at_grid_edge'] == (a['tau_at_edge'] or a['noise_at_edge'])
+                continue
+            # rows A and B: per DOF the grid row with that DOF's lowest median, in twist-component order
+            assert a['objective_uniform'] == min(g['objective'] for g in a['grid'])
+            assert a['tau_uniform'] in TAU_GRID and a['objective'] > 0
+            for d, dof in enumerate(ALL_DOFS):
+                c = a['per_dof'][dof]
+                best = min(a['grid'], key=lambda g: g['dof_medians'][dof])
+                assert (c['tau'], c['noise_scale'], c['median']) == (
+                    best['tau'],
+                    best['noise_scale'],
+                    best['dof_medians'][dof],
+                )
+                assert a['tau'][d] == c['tau'] and a['noise_scale'][d] == c['noise_scale']
+                assert c['median_assembled'] >= 0
+            assert a['at_grid_edge'] == any(c['at_grid_edge'] for c in a['per_dof'].values())
         for rec in f['tuning']['B'].values():  # 2 bodies: too few, every K untuned
             assert not rec['tuned'] and all(not t['tuned'] and t['tau'] == 1.0 for t in rec['per_k'].values())
     assert set(taus['row']) == {'A', 'A-spline', 'B'} and (taus.loc[taus['row'] != 'B', 'tuned']).all()
     edges = record['grid_edges']
-    assert set(edges) == {'A', 'A-spline'} and edges['A-spline']['choices'] == 3 and edges['A']['choices'] == 12
+    assert set(edges) == {'A', 'A-spline'} and edges['A-spline']['choices'] == 3 and edges['A']['choices'] == 72
     assert TAU_GRID[0] == pytest.approx(1e-3) and TAU_GRID[-1] == pytest.approx(1e5) and len(TAU_GRID) == 17
 
 
@@ -351,12 +371,42 @@ def test_holds_saved_is_the_smallest_k_at_which_holds_only_reaches_the_row():
             'holds': k,
             'dof': 'flexion_deg',
             'median_abs': median,
+            'rmse_abs': 2 * median,
         }
 
     holds_only = [row('holds_only', '', k, v) for k, v in ((0, 1.0), (1, 0.5), (2, 0.3), (3, 0.2), (5, 0.15))]
     priors = [row('prior_holds', 'A', 0, 0.4), row('prior_holds', 'A', 1, 0.1), row('prior_holds', 'B', 0, 0.3)]
+    priors.append(row('prior_holds', 'B', 1, 0.7))
     saved = con.holds_saved_rows(pd.DataFrame(holds_only + priors)).set_index(['row', 'holds'])
     assert saved.loc[('A', 0), 'holds_only_needs'] == 2 and saved.loc[('A', 0), 'holds_saved'] == 2
     assert np.isnan(saved.loc[('A', 1), 'holds_only_needs']) and saved.loc[('A', 1), 'holds_only_needs_text'] == '> 5'
     assert saved.loc[('B', 0), 'holds_only_needs'] == 2  # reaching means at most the row's median
-    assert len(saved) == 3  # rows or K not in the table are left out
+    assert len(saved) == 4  # rows or K not in the table are left out
+    # the fraction of the first hold's gain at K = 0: (1.0 - 0.4) / (1.0 - 0.5); none at K = 1
+    assert saved.loc[('A', 0), 'fraction_of_first_hold'] == pytest.approx(1.2)
+    assert saved.loc[('B', 0), 'fraction_of_first_hold'] == pytest.approx(1.4)
+    assert np.isnan(saved.loc[('A', 1), 'fraction_of_first_hold']) and saved.loc[('A', 0), 'rmse_abs'] == 0.8
+    worse = con.holds_saved_rows(pd.DataFrame([*holds_only, row('prior_holds', 'A', 0, 1.25)]))
+    assert worse['fraction_of_first_hold'].iloc[0] == pytest.approx(-0.5)  # worse than holds only at K = 0
+    lines = con.holds_saved_section(worse, ['d'], ['f'])
+    assert '| d | f | A | 0 | 1.25 | 2.50 | 0 | 0 | -50 % |' in lines
+
+
+def test_table_rows_give_the_rmse_next_to_median_and_p95_and_the_cells_show_all_three(tiny):
+    errors = pd.DataFrame(
+        {
+            **{k: v for k, v in zip(con.GROUP, ('d', 'g', 0.0, 'f', 'holds_only', '', 1), strict=True)},
+            'flags': ['', '', 'OUT_OF_FLEX_BAND', ''],
+            'flexion_deg': [3.0, -4.0, 12.0, np.nan],
+            'varus_deg': [1.0, 1.0, 1.0, 1.0],
+        }
+    )
+    row = con.table_rows(errors).set_index('dof').loc['flexion_deg']
+    assert row['rmse_abs'] == pytest.approx(np.sqrt((9 + 16 + 144) / 3))  # NaN frames left out
+    assert row['rmse_abs_in_band'] == pytest.approx(np.sqrt((9 + 16) / 2))
+    _, out = tiny
+    table = pd.read_csv(out / 'table.csv')
+    assert {'rmse_abs', 'rmse_abs_in_band'} <= set(table.columns) and table['rmse_abs'].notna().all()
+    text = (out / 'table.md').read_text()
+    assert 'median / p95 / RMSE' in text and 'compare against it on RMSE and p95' in text
+    assert 'flexion RMSE (prior / holds only)' in text and 'fraction of the first hold' in text

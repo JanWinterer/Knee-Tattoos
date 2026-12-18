@@ -377,8 +377,11 @@ def consistency_results(folders: list[str] | None, out: str | None, holds: list[
             where = 'never' if hit is None else f'consistency {hit["consistency"]}, K = {hit["holds"]}'
             print(f'First clear win, {family}, {generator}, row {row}: {where}')
 
-    def per_k(rec: dict) -> str:
-        return ', '.join(f'K{k} {t["tau"]:g}' for k, t in rec['per_k'].items())
+    def per_k(rec: dict) -> str:  # per DOF: flexion / varus (all six in tau.csv)
+        def text(tau) -> str:
+            return f'{tau[0]:g}/{tau[1]:g}' if isinstance(tau, list) else f'{tau:g}'
+
+        return ', '.join(f'K{k} {text(t["tau"])}' for k, t in rec['per_k'].items())
 
     for d in record['datasets']:
         for f in d['folds']:
