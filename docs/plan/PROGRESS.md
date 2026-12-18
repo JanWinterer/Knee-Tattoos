@@ -362,6 +362,18 @@ Step 7, learning viewer (done, 2026-12-18; replaces the step 7 preview, user):
 
 Stopped here: the context passed half. Next, in this order: (1) step 6 on all six datasets (`OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 .venv/bin/python -m calibrated_kabsch consistency`, defaults, into `output/calibrated_kabsch/consistency/`; it includes the consistency 0 sanity row with tau per K, stop and report if it fails; expect about 20 min); (2) `python -m knee_viz consistency`, the error-vs-K figure (not written yet); (3) the 5-line reading (with: SKEL skinning gives a shared flexion pattern at every consistency; tau per K keeps it at K = 0, STA-off row A `prior_0` flexion 0.44 vs Kabsch 0.80 deg); (4) step 8: CI time. For step 8: the tiny consistency and predictions fixtures run about 2x faster with `OMP_NUM_THREADS=1` (5.2 s against 12 s for the predictions fixture, at 15x less CPU), so setting it for the test runs is the first candidate.
 
+User decisions (2026-12-18, after step 7), recorded here and in MASTER_PLAN 5.5 before any new number:
+- Approved: the step 7 choices (ranking at K = 2 over all bodies of every family, rank (n + 1) // 2 as the median, so 16 of 32), A-spline keeps one tau tuned on K = 1 to 3, one thread in the tests (step 8).
+a. New row "oracle floor", label CALIB_ORACLE, never a result: per test body, the best curve over flexion fitted to that body's own true targets y on its test motions, the same spline basis as the prior, no holds limit. It is the lowest error any flexion-based correction could reach. Reason (user): at c = 0.9 and K = 2 row A equals holds only (0.21 deg on the median body), and the table must show whether any room is left.
+b. New column "holds saved": for rows A and B at K = 0 and K = 1, per dataset, the smallest K at which holds only reaches the same median flexion error; "> 5" if it never does within K = 5.
+c. Viewer: `--rank-k` (default 2), printed on the page, so the ranking K is always visible.
+Then step 6 on all six datasets (sanity row first, stop if it fails) with the oracle floor row and the holds saved column; `python -m knee_viz consistency` with the oracle floor as a dashed line; the 5-line reading (SKEL skinning gives a shared flexion pattern at every consistency; K = 0 with tau per K; where along K the gain over holds only sits; how close holds only gets to the oracle floor; holds saved); step 8 (CI time, one thread in the tests, slow marks, `test_consistency.py`). A commit after each step.
+
+My choices inside a to c (open to correction):
+- Oracle floor fit: per segment and component, `fit_population.ridge_fit` on the body's usable frames of its motion shards (the holds shard left out; `preview.ok_rows`), regressed on the first-pass flexion, `FlexionBasis()` and `RIDGE` (1.0) as the prior's per-body curves. Applied as every correction is, K @ se3_exp(curve at the first-pass flexion), to the same frames it was fitted on (in-sample by design: a floor, not a result). Band: the flexion range of those frames, so it never flags. Method `oracle_floor`, row '' and K 0 in the tables (it does not depend on K, like plain Kabsch); every table and figure that shows it says CALIB_ORACLE. It is never in a verdict.
+- Holds saved: the K of the run (0, 1, 2, 3, 5), so K = 4 is not tested; "reaches" means holds only's pooled median |flexion error| (all frames, as the table) at most the row's. Shown as the K it needs and the holds saved (that K minus the row's K), per dataset and family, in `holds_saved.csv` and `table.md` (main family first).
+- `--rank-k` on both `learning` commands; it must be one of the K computed (0 to 3); the page states "bodies ranked at K = <k>" next to the body buttons.
+
 ### M8b Learning slice (2026-12-17)
 
 Plan:
