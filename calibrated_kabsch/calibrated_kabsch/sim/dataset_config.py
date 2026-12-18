@@ -12,6 +12,9 @@ Keys (all but name, label, generator, n_bodies, motions and mixes have defaults)
     motions                 motion presets (sim/motion_presets.PRESETS) each body performs; every body also gets
                             one holds shard (motion calibration_holds), which is not listed here
     motion_seed             seed of the 'random' preset, the same motion for every body; default 0
+    hold_flexions_deg       flexion of each hold of the holds shard, deg, in the order visited, the first 0;
+                            default [0, 30, 60, 90] (motion_presets.CALIBRATION_HOLD_FLEXIONS_DEG). Changes
+                            only the holds shards: the motion shards' data do not depend on it
     mixes                   artefact mixes, each a list of family names (sim/artefacts/). Body i gets mix
                             i mod len(mixes) in all its shards, its holds shard included, so each body has one
                             tissue (tissue seed rule, MASTER_PLAN 5.5). Holds families are refused: they act on
@@ -26,6 +29,7 @@ Keys (all but name, label, generator, n_bodies, motions and mixes have defaults)
 
 The resolved config (to_dict: every value, the family parameters instead of the folder) goes into
 dataset.json, and its hash into every shard, so the hash changes with any setting that changes the data.
+Settings added after M7 stay out of it at their default (HASHED_IF_SET), so older datasets keep their bytes.
 """
 
 from __future__ import annotations
@@ -44,11 +48,12 @@ from calibrated_kabsch.sim.artefacts.base import (
     with_tissue_link,
 )
 from calibrated_kabsch.sim.artefacts.registry import get_family, load_family_config, params_record
-from calibrated_kabsch.sim.motion_presets import PRESETS
+from calibrated_kabsch.sim.motion_presets import CALIBRATION_HOLD_FLEXIONS_DEG, PRESETS, calibration_hold_phases
 
 DEFAULT_ARTEFACT_CONFIGS = 'configs/artefacts'
 SIDES = ('right', 'left')
 MIN_TATTOOS = 3  # per segment: a rigid fit needs three points
+HASHED_IF_SET = {'hold_flexions_deg': CALIBRATION_HOLD_FLEXIONS_DEG}  # added in M8c: out of to_dict at default
 
 
 @dataclass(frozen=True)
@@ -82,6 +87,7 @@ class DatasetConfig:
     betas_std: float = 1.0
     side: str = 'right'
     motion_seed: int = 0
+    hold_flexions_deg: tuple[float, ...] = CALIBRATION_HOLD_FLEXIONS_DEG
     recording_seed: int = 0
     n_tattoos_per_segment: int = 8
     split: Split = Split()
@@ -120,6 +126,12 @@ class DatasetConfig:
                         f'{name} is a holds family: it acts on measured hold bone frames, which M11 makes; '
                         'generate does not apply it yet'
                     )
+        try:
+            calibration_hold_phases(self.hold_flexions_deg)
+        except ValueError as error:
+            problems.append(f'hold_flexions_deg: {error}')
+        if len(set(self.hold_flexions_deg)) != len(self.hold_flexions_deg):
+            problems.append(f'hold_flexions_deg {list(self.hold_flexions_deg)} names a flexion twice')
         if self.n_tattoos_per_segment < MIN_TATTOOS:
             problems.append(f'n_tattoos_per_segment {self.n_tattoos_per_segment}, expected at least {MIN_TATTOOS}')
         if self.betas_std <= 0:
@@ -150,6 +162,11 @@ class DatasetConfig:
         values['motions'] = list(self.motions)
         values['mixes'] = [list(mix) for mix in self.mixes]
         values['holds_motion'] = HOLDS_MOTION
+        for key, default in HASHED_IF_SET.items():
+            if tuple(values[key]) == default:
+                del values[key]
+            else:
+                values[key] = list(values[key])
         return values
 
     @property
@@ -192,6 +209,8 @@ def config_from_dict(values: dict) -> DatasetConfig:
     motions, mixes = values.pop('motions', []), values.pop('mixes', [])
     if not isinstance(motions, list) or not (isinstance(mixes, list) and all(isinstance(m, list) for m in mixes)):
         raise ValueError('dataset config: motions must be a list of names, mixes a list of lists of names')
+    if 'hold_flexions_deg' in values:
+        values['hold_flexions_deg'] = tuple(float(f) for f in values['hold_flexions_deg'])
     folder = REPO / values.pop('artefact_configs', DEFAULT_ARTEFACT_CONFIGS)
     params = family_params({name for mix in mixes for name in mix}, folder)
     if CONSISTENCY in values:

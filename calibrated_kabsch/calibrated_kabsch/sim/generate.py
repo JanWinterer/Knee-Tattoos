@@ -50,7 +50,7 @@ from calibrated_kabsch.data.dataset import (
 )
 from calibrated_kabsch.sim.artefacts.registry import make_artefact
 from calibrated_kabsch.sim.dataset_config import DatasetConfig, Split
-from calibrated_kabsch.sim.motion_presets import make_preset
+from calibrated_kabsch.sim.motion_presets import PRESET_FPS, calibration_hold_frames, calibration_holds, make_preset
 from calibrated_kabsch.sim.population import derived_seed, measured, population_body
 from calibrated_kabsch.sim.shards import body_layout, body_npz, make_shard
 
@@ -78,6 +78,15 @@ def split_tags(split: str, mix: tuple[str, ...]) -> tuple[str, ...]:
     return (f'body:{split}', *(f'family:{name}' for name in mix))
 
 
+def motion_table(config: DatasetConfig, motion: str) -> tuple[pd.DataFrame, list[list[int]] | None]:
+    """The table of one motion and the frames of each of its holds: the holds motion at the config's
+    hold_flexions_deg, a motion preset otherwise (no holds: None)."""
+    if motion == HOLDS_MOTION:
+        flexions = config.hold_flexions_deg
+        return calibration_holds(PRESET_FPS, flexions_deg=flexions), calibration_hold_frames(PRESET_FPS, flexions)
+    return make_preset(motion, config.motion_seed), None
+
+
 @dataclass(frozen=True)
 class BodyTask:
     """What a worker needs to write the shards of one body."""
@@ -98,7 +107,8 @@ def body_shards(task: BodyTask) -> list[dict]:
     with tempfile.TemporaryDirectory(prefix=f'{body.body_id}_') as tmp:
         layout = None
         for motion in (HOLDS_MOTION, *config.motions):  # holds first: its frame 0 is the body's rest pose
-            npz, export, table = body_npz(body, make_preset(motion, config.motion_seed), config.side, tmp)
+            table, hold_frames = motion_table(config, motion)
+            npz, export, table = body_npz(body, table, config.side, tmp)
             if layout is None:
                 if body.generator == 'skel':
                     body = measured(body, export)
@@ -114,7 +124,7 @@ def body_shards(task: BodyTask) -> list[dict]:
                 config_hash=config.config_hash,
                 git_commit=task.git_commit,
             )
-            shard = make_shard(npz, table, layout, info)
+            shard = make_shard(npz, table, layout, info, hold_frames)
             file = shard_file_name(info)
             write_shard(shard, task.folder / SHARDS_DIR / file)
             rows.append(manifest_row(shard, file, split_tags(task.split, mix)))

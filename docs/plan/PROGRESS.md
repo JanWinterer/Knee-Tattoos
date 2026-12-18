@@ -75,7 +75,15 @@ Step 2, population consistency (done, 2026-12-18):
 - Tests: `tests/sim/artefacts/test_artefact_consistency.py` (40): c = 0 gives today's coefficient hashes and leaves the record without the key; above 0 the key is recorded and labelled; out-of-range values refused; at c = 1 every body's slide directions are `a * shared` (`nonuniform`: its field); the saturation angle and time constant are unchanged; the `nonuniform` blend is the blended field; `body_amount` has E[a^2] = 1; mean and mean square over 2000 bodies at c = 0, 0.5, 0.9, 1; the record carries it into `apply_skin`. `test_dataset_config.py` +4: the key sets every slide family, labels it and changes the hash; explicit 0 equals the config without the key; refusals.
 - `make check-fast`: exit 0. ruff: all checks passed, 255 files formatted. calibrated_kabsch 1031 passed, 3 deselected (33.12 s). marker_tracking 154 (0.29 s). viz 109 passed, 1 deselected (12.91 s). `make regression`: 4 passed. Goldens: 5 passed.
 
-Next: step 3, holds config.
+Step 3, holds config (done, 2026-12-18):
+- New dataset config key: `hold_flexions_deg`, the flexion of each hold of the holds shard in the order visited, starting at 0. The default is today's (0, 30, 60, 90). Step 4's variants use (0, 15, 30, 60, 90, 110). `sim/generate.motion_table` builds the holds motion with `calibration_holds` and `calibration_hold_frames` at those angles. `shards.make_shard` and `shard_trial` take the hold frames (`calib_poses`; None keeps the preset's). The refusals reuse `calibration_hold_phases` (first hold at 0, at least one hold) and add a check for duplicates. No cap at 6: the milestone's "up to 6" is the variants' setting.
+- Only the holds shards change. The motion shards' arrays do not depend on the holds: the layout and the SKEL measurement come from frame 0, the rest pose, the same for any holds. Their meta changes only through the config hash. Regenerating a dataset (2 min for `skel_pop32`, M7) replaces this "holds shards only" machinery.
+- `DatasetConfig.to_dict` leaves `hold_flexions_deg` out at its default (`HASHED_IF_SET`), so today's configs keep their hash and bytes. Rechecked as in step 2: the smoke and all-slide-family scratch datasets are byte-identical to `f50b21a` (`diff -r` without `generate.json`), with the same hashes.
+- SKEL with six holds (one-off: `<scratchpad>/skel_six.py`, 1 body of `skel_pop32`, screw_home plus holds, 4.4 s): the holds shard has 135 frames, and the true knee flexion at the six holds is 0.0, 15.0, 30.0, 60.0, 90.0, 110.0 deg.
+- Tests: `test_generate.py::test_hold_flexions_change_only_the_holds_shards` (tiny dataset with six holds: 135 frames, six holds at the asked flexions; every array of the motion shards equal to the 4-hold tiny dataset, meta equal apart from the hash and the git commit). `test_dataset_config.py` +4: the default stays out of `to_dict` and the hash, six holds change both; refusals (first hold not 0, empty, duplicate).
+- `make check-fast`: exit 0. ruff: all checks passed, 255 files formatted. calibrated_kabsch 1036 passed, 3 deselected (35.81 s). marker_tracking 154 (0.31 s). viz 109 passed, 1 deselected (14.31 s). `make regression`: 4 passed. Goldens: 5 passed.
+
+Next: step 4, generate the consistency variants (0, 0.5, 0.9) of `skel_pop32` and `standin_pop64`, with six holds.
 
 ### M8b Learning slice (2026-12-17)
 

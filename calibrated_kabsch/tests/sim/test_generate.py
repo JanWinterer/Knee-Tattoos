@@ -63,6 +63,32 @@ def test_tiny_dataset_is_consistent_with_one_holds_shard_per_body(tiny):
     assert len(set(rows['seed'])) == 4  # every shard its own recording noise
 
 
+def test_hold_flexions_change_only_the_holds_shards(tiny, tmp_path):
+    """Six holds: the holds shard has six holds at the asked flexions; the motion shards' data stay the same
+    (only the config hash in their meta changes)."""
+    flexions = [0, 15, 30, 60, 90, 110]
+    out = gen.generate(config_from_dict(TINY | {'hold_flexions_deg': flexions}), tmp_path / 'six', workers=1)
+    assert dataset.check_manifest(out) == []
+    rows = dataset.read_manifest(out).shards
+    assert dict(zip(rows['motion'], rows['n_frames'], strict=True)) == {HOLDS_MOTION: 135, 'knee_bend': 46}
+    for file in sorted((out / SHARDS_DIR).glob('*.npz')):
+        ours, before = np.load(file), np.load(tiny / SHARDS_DIR / file.name)
+        if HOLDS_MOTION in file.name:
+            shard = dataset.read_shard(file)
+            trial, table = dataset.trial_from_shard(shard), dataset.motion_table_of(shard)
+            assert len(trial.calib_poses) == 6
+            for hold, flexion in zip(trial.calib_poses, flexions, strict=True):
+                np.testing.assert_allclose(table['flexion_deg'].to_numpy()[hold], flexion, atol=1e-9)
+            continue
+        assert ours.files == before.files
+        for key in ours.files:
+            if key == 'meta':  # another config hash, and tiny has a git commit
+                blank = {'config_hash': '', 'git_commit': ''}
+                assert json.loads(str(ours[key])) | blank == json.loads(str(before[key])) | blank
+            else:
+                np.testing.assert_array_equal(ours[key], before[key], err_msg=f'{file.name} {key}')
+
+
 def test_split_and_family_tags(tiny):
     rows = dataset.read_manifest(tiny).shards
     splits = gen.body_split(2, Split(0.5, 0))

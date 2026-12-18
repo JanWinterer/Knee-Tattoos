@@ -135,14 +135,15 @@ def body_layout(npz: dict, n_per_segment: int) -> BodyLayout:
     )
 
 
-def shard_trial(npz: dict, layout: BodyLayout, info: ShardInfo) -> Trial:
+def shard_trial(npz: dict, layout: BodyLayout, info: ShardInfo, calib_poses: list[list[int]] | None = None) -> Trial:
     """The Trial of one shard: npz has the skin families applied (registry.apply_skin); the recording
-    families of info.artefacts are applied here, from their seeds (the shard seed)."""
+    families of info.artefacts are applied here, from their seeds (the shard seed). calib_poses: the frames
+    of each hold; None takes the preset's (motion_presets.preset_hold_frames, None for a motion without holds)."""
     side = str(npz['side'])
     centres = np.asarray(npz['skin_verts'], dtype=float)[:, list(layout.vertices)]  # (P, K, 3) world
     true_points = camera_points(layout.T_world_cam, centres, list(range(len(layout.vertices))))
     truth = camera_truth(layout.T_world_cam, *true_bone_frames(npz, side), true_points, npz['knee_deg'])
-    calib_poses = preset_hold_frames(info.motion)  # the holds of the holds motion; None for the others
+    calib_poses = calib_poses if calib_poses is not None else preset_hold_frames(info.motion)
     calib_frames = list(calib_poses[0]) if calib_poses else [0]  # the reference hold, or the rest frame
     context = MarkerContext(keep_frames=tuple(calib_frames))  # markers in the camera frame: identity camera
     body = info.body
@@ -171,8 +172,11 @@ def shard_trial(npz: dict, layout: BodyLayout, info: ShardInfo) -> Trial:
     )
 
 
-def make_shard(npz: dict, table: pd.DataFrame, layout: BodyLayout, info: ShardInfo) -> Shard:
-    """The shard of a body's 6-DOF npz (no skin artefact yet) moved by table, with info.artefacts applied."""
+def make_shard(
+    npz: dict, table: pd.DataFrame, layout: BodyLayout, info: ShardInfo, calib_poses: list[list[int]] | None = None
+) -> Shard:
+    """The shard of a body's 6-DOF npz (no skin artefact yet) moved by table, with info.artefacts applied.
+    calib_poses: see shard_trial."""
     side = str(npz['side'])
     skin = apply_skin(SkinMotion(npz, table, side, LAYOUT_FPS), info.artefacts, info.body.anthropometrics)
-    return shard_from_trial(shard_trial(skin, layout, info), info, table)
+    return shard_from_trial(shard_trial(skin, layout, info, calib_poses), info, table)

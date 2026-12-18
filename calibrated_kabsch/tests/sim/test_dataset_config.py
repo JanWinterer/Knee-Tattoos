@@ -93,9 +93,23 @@ def test_population_consistency_zero_keeps_the_hash():
     assert config.shard_label(config.mix_of(0)) == SMOKE['label']
 
 
+def test_hold_flexions_default_to_todays_holds_and_stay_out_of_the_hash():
+    base = config_from_dict(SMOKE)
+    assert base.hold_flexions_deg == (0.0, 30.0, 60.0, 90.0)
+    assert 'hold_flexions_deg' not in base.to_dict()
+    assert config_from_dict(SMOKE | {'hold_flexions_deg': [0, 30, 60, 90]}).config_hash == base.config_hash
+    six = config_from_dict(SMOKE | {'hold_flexions_deg': [0, 15, 30, 60, 90, 110]})
+    assert six.hold_flexions_deg == (0.0, 15.0, 30.0, 60.0, 90.0, 110.0)
+    assert six.to_dict()['hold_flexions_deg'] == [0.0, 15.0, 30.0, 60.0, 90.0, 110.0]
+    assert six.config_hash != base.config_hash
+
+
 @pytest.mark.parametrize(
     ('change', 'message'),
     [
+        ({'hold_flexions_deg': [15, 30]}, 'first calibration hold must be at 0 deg'),
+        ({'hold_flexions_deg': []}, 'at least one flexion'),
+        ({'hold_flexions_deg': [0, 30, 30]}, 'names a flexion twice'),
         ({CONSISTENCY: 1.5}, CONSISTENCY),
         ({CONSISTENCY: 0.5, 'mixes': [['press', 'dropout']]}, 'no family of the mixes has one'),
         ({'colour': 'red'}, 'unknown keys'),
