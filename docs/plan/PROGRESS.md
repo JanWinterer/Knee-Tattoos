@@ -19,7 +19,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M7 Generate command | DONE | see `git log --grep '^M7'` | 2026-12-17 |
 | M8 SE(3) and targets | DONE | see `git log --grep '^M8:'` | 2026-12-17 |
 | M8b Learning slice | DONE | see `git log --grep '^M8b:'` | 2026-12-18 |
-| M8c Population consistency, SKEL default | IN PROGRESS (step 6 done on six datasets; now: tau per DOF, RMSE, fraction of a hold, rerun on SKEL; then step 8) | | |
+| M8c Population consistency, SKEL default | IN PROGRESS (tau per DOF, RMSE, hold fraction, SKEL rerun and reading done; step 8: flake fixed, CI time next) | | |
 | M9 Features and basis | TODO | | |
 | M10 Correction model and population fit | TODO | | |
 | M11 Holds, fine-tuning, estimator integration | TODO | | |
@@ -475,6 +475,10 @@ Step 3 reading (5 lines; SKEL c00, c05, c09; median / p95 / RMSE of |error| in d
 3. Gains along K: from K = 1 on row A is within 0.05 deg of holds only in median and RMSE in every family and consistency (largest: hysteresis flexion median -0.04 at c00, K = 1 to 3); row B gains clearly only in nonlinear_flexion varus at K = 1 (c05 -0.51 median / -0.46 RMSE, c09 -0.81 / -0.78), gone by K = 2, and in hysteresis varus it trades a worse median (+0.06 to +0.30) for a better tail (p95 -0.3 to -0.56, RMSE -0.09 to -0.12) at c05 and c09.
 4. Against the oracle floor on RMSE and p95 (holds only at K = 3): flexion RMSE is 0.04 to 0.11 deg above the oracle in every family (linear_rigid c09 0.58 against 0.54), varus RMSE 0.09 to 0.34 above and varus p95 0.64 to 1.92 above (hip_driven c09 5.53 against 3.61), so the room left is in the varus tail, and no row closes it from K = 1 on.
 5. Fraction of a hold saved (row A, K = 0, flexion median, unrounded): linear_rigid 18, 42, 73 % at c00, c05, c09; hysteresis 65, 70, 58 %; hip_driven 69, 21, 64 %; nonlinear_flexion -48, -14, 59 % (worse than holds only at c00 and c05). The integer count says 1 hold saved in 10 of 12 pairs, but the fraction shows the prior gives at most three quarters of the first extra hold's gain, and at c00 under a fifth in the main family.
+
+Step 8, part 1, the `test_preview.py` flake (done, 2026-12-18): `test_out_of_band_frames_are_flagged_and_summarised_both_ways` reads `errors.csv` with `float_precision='round_trip'` (test only). Cause confirmed: with pandas 3.0.6 the default CSV float parser misreads 14,961 of 100,000 uniform floats in [-10, 130] by one ulp, `round_trip` none (one-off check, `rng(0)`), so the frame at the one-point band of `holds_only_0` could flip. The same flake failed CI on `4cb0d64` (run 50351235112). `pytest -q calibrated_kabsch/tests/learning/test_preview.py`: passed.
+
+Stopped here: the context passed half. Next: the rest of step 8, the fast suites under 60 s in CI. CI run 50351235112 (`4cb0d64`, before tau per DOF): calibrated_kabsch fast 1123 passed, 1 failed (the flake) in 162.94 s, viz 37.6 s before. Largest: `test_consistency.py` fixture setup 25.12 s, `test_cli_prints_the_sanity_row` 12.57 s and `test_tau_never_sees_the_test_bodies` 12.31 s (each its own run), `test_predictions.py` setup 20.07 s; the rest under 5 s each. Candidates: a smaller tau and noise grid in those two re-running tests (they check the CLI print and the spy, not the grid), slow marks for what stays above budget, and a separate CI step for `-m slow` so the pipeline keeps CI coverage (a decision for the user: today CI never runs slow tests). Also open: the M8c close (`make check`, `make regression`, goldens, status DONE).
 
 ### M8b Learning slice (2026-12-17)
 

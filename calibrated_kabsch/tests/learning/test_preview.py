@@ -156,7 +156,9 @@ def test_out_of_band_frames_are_flagged_and_summarised_both_ways(tiny):
     summary reports the errors with the flagged frames included and excluded."""
     _, _, out = tiny
     meta = json.loads((out / PREVIEW_JSON).read_text())
-    errors = pd.read_csv(out / 'errors.csv', keep_default_na=False, na_values=[''])
+    # round_trip: the flags are re-checked against band edges exactly (holds_only_0's band is one point), and the
+    # default float parser can be 1 ulp off, which flipped the reference frame's flag in CI
+    errors = pd.read_csv(out / 'errors.csv', keep_default_na=False, na_values=[''], float_precision='round_trip')
     errors['flags'] = errors['flags'].fillna('')
     assert meta['bands']['kabsch'] is None
     reference, ninety = (meta['holds'][i]['flexion_deg'] for i in (0, 1))
