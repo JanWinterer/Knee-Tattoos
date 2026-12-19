@@ -72,6 +72,12 @@ demo:
 	$(PY) -m calibrated_kabsch compare --config configs/experiments/demo.json
 	$(PY) -m knee_viz dashboard --latest demo --open
 
+# Main demo (needs the saved strict SKEL results of M13b and M14 on this machine): the dashboard from saved files
+# only, no recompute. OPEN= builds the page without opening the browser (timing, CI).
+OPEN ?= --open
+SKEL_LEARNING := output/calibrated_kabsch/learning/skel_pop32_strict_c00
 demo-skel:
-	$(PY) -m calibrated_kabsch compare --config configs/experiments/demo_skel.json
-	$(PY) -m knee_viz dashboard --latest demo_skel --open
+	@test -d $(SKEL_LEARNING) -a -d outputs/experiments/e0_strict || { \
+		echo 'make demo-skel needs the saved strict SKEL results ($(SKEL_LEARNING), outputs/experiments/e0_strict*).'; \
+		echo 'Without the SKEL licence run make demo (stand-in fallback).'; exit 2; }
+	$(PY) -m knee_viz dashboard --out outputs/viz/demo_skel.html $(OPEN)
