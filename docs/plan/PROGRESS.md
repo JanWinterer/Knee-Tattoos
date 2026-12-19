@@ -66,6 +66,8 @@ Step 2, `make demo` (stand-in fallback, no SKEL licence or torch needed):
 - Timed: `/usr/bin/time -p make demo OPEN=` real 139.15 s (log `outputs/logs/m15_demo.log`), on this Mac (8 workers). Screenshot of the page checked by eye: STAND-IN DEMO note under the labels, viewer renders, six DOF and band figures from `standin_demo`, the four "Not shown" panels.
 - `make check-fast` exit 0, 61.6 s wall (1392, 154, viz 147), log `outputs/logs/m15_step2_check_fast.log`.
 
+Step 3, README: a "Demo" section before "Synthetic knee bend": results-are-synthetic box, the commands (`make setup`, `make demo-skel` about 2 s, `make demo` about 2.5 min, times of steps 1 and 2 on this Mac), what `demo-skel` needs, the output pages, `OPEN=`, one line per panel, the labels (SYNTHETIC, ASSUMED amplitudes, TRACKING-ONLY, STAND-IN DEMO, the four policy badges with flexion as the headline and the joint centre and translations as diagnostic only, CALIB_ORACLE).
+
 #### Hand-off note (before the start)
 
 Hand-off after the M14 close (context past half, stopped as the user asked). Plan per the user (2026-12-19): 1. `make demo-skel` builds the dashboard from the saved strict SKEL results and opens it, no recompute, under 1 min (`python -m knee_viz dashboard --open` already takes 2.5 s with the defaults). 2. `make demo`: stand-in fallback, tiny end-to-end run (generate, fit, estimate, dashboard) under 3 min, labelled stand-in (`--note`, and `--coverage none --sta-off none` or tiny runs of both). 3. README "Demo" section. 4. `docs/plan/DEMO_SCRIPT.md` rewrite, 5 minutes, after STORY.md. 5. `make check`, `make regression`, tag `v0.2-xmas`, push, print both demo commands.

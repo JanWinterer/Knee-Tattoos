@@ -22,6 +22,36 @@ Explore and compare skin-based marker approaches to ground truth data (e.g. usin
 
 Using an artificial knee, create a prototype which compares skin-based marker precision to ground truth femur and tibia axes.
 
+## Demo
+
+> **All results are synthetic.** Simulated skin on simulated bodies, assumed artefact amplitudes, oracle calibration. Research prototype, not clinically valid.
+
+```bash
+make setup         # once: .venv and editable installs
+make demo-skel     # main demo: dashboard from the saved SKEL results, no recompute (about 2 s)
+make demo          # fallback without the SKEL licence: tiny stand-in run end to end (about 2.5 min)
+```
+
+`make demo-skel` needs the saved strict SKEL results on the machine (`output/calibrated_kabsch/learning/skel_pop32_strict_c00`, `outputs/experiments/e0_strict*`). Without them it stops and points to `make demo`. Both open one offline page (`outputs/viz/demo_skel.html`, `outputs/viz/demo_standin.html`). Add `OPEN=` to build the page without opening the browser. Times measured on one Mac.
+
+What the page shows:
+
+| Panel | Content |
+|---|---|
+| Summary | The limit and the findings of `docs/plan/STORY.md` |
+| Learning viewer | One held-out body in 3D: truth, plain Kabsch, holds only, prior plus holds. Error panels for all six DOFs and the knee joint centre. Camera presets and PNG export |
+| Error vs K | RMSE against the number of extra holds K for all six DOFs and the joint centre, with the angle-space floor |
+| Error by knee-angle band | Flexion and varus RMSE per flexion band |
+| Coverage | How often the truth falls inside the 68 % and 95 % predictive bands, per K |
+| Old layout against strict | Flexion RMSE vs K for the old and the strict tattoo placement |
+| STA-off control | The same run with every skin-artefact model switched off |
+
+Labels:
+- **SYNTHETIC**, **ASSUMED amplitudes**, **TRACKING-ONLY** on every page: no real leg; artefact sizes assumed, not measured; holds and the reference calibration use the true bone poses.
+- **STAND-IN DEMO** (only `make demo`): simple stand-in bodies, not SKEL. Panels this run has no data for say "Not shown", the summary included.
+- A badge on each DOF says how far a number may be used: flexion **REPORT**, varus **QUALIFY**, internal rotation **CHANGE ONLY**, translations and the joint centre **WITHHOLD**. The headline is flexion. The joint centre and the translations are a diagnostic display, not a result.
+- **CALIB_ORACLE** marks the angle-space floor: a reference fitted with truth, never a result.
+
 ## Synthetic knee bend
 
 First, in-silico experiment: the [SKEL](https://github.com/MarilynKeller/SKEL) body model bends one knee from 0° to 90°, and the skin and bones are exported to an animated Blender scene.
