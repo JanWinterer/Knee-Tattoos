@@ -72,10 +72,13 @@ class MarkerContext:
     T_markers_cam: the camera pose in the markers' coordinates (camera frame into marker frame). Identity
         for trials whose markers are in the camera frame, as layout and rendered trials are.
     keep_frames: frames dropout never touches, e.g. the calibration frames.
+    T_markers_cam_of: marker id -> the pose of that marker's own camera in the markers' coordinates, for a
+        two-camera layout (M13b); ids not in it use T_markers_cam. None: every marker uses T_markers_cam.
     """
 
     T_markers_cam: np.ndarray = field(default_factory=lambda: np.eye(4))
     keep_frames: tuple[int, ...] = ()
+    T_markers_cam_of: dict[int, np.ndarray] | None = None
 
 
 @dataclass(frozen=True)

@@ -15,6 +15,9 @@ command line has it); without it every worker fails at start and the pool keeps 
 
 Manifest split tags (for M12, which then needs no new data): 'body:train' or 'body:test' from the config's
 body split (body_split, seeded), and 'family:<name>' for every family of the shard's mix.
+
+With a placement (sim/placement.py, M13b), every motion of a body is exported before its layout is chosen (the
+camera check covers every frame), and layout/<body_id>.npz records the layout (strict_layout.layout_record).
 """
 
 from __future__ import annotations
@@ -52,11 +55,13 @@ from calibrated_kabsch.sim.artefacts.registry import make_artefact
 from calibrated_kabsch.sim.dataset_config import DatasetConfig, Split
 from calibrated_kabsch.sim.motion_presets import PRESET_FPS, calibration_hold_frames, calibration_holds, make_preset
 from calibrated_kabsch.sim.population import derived_seed, measured, population_body
-from calibrated_kabsch.sim.shards import body_layout, body_npz, layout_sites, make_shard
+from calibrated_kabsch.sim.shards import body_layout, body_npz, layout_sites, make_shard, strict_body_layout
 from calibrated_kabsch.sim.skin_source import body_rest, bone_fixed_npz
+from calibrated_kabsch.sim.strict_layout import layout_record
 
 GENERATOR_VERSION = 'generate 1.0'
 GENERATE_JSON = 'generate.json'
+LAYOUT_DIR = 'layout'  # strict placement only: layout/<body_id>.npz (strict_layout.layout_record)
 SINGLE_THREAD = {
     name: '1' for name in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS')
 }
@@ -88,6 +93,14 @@ def motion_table(config: DatasetConfig, motion: str) -> tuple[pd.DataFrame, list
     return make_preset(motion, config.motion_seed), None
 
 
+def moved_body(config: DatasetConfig, body, folder: str) -> Iterator[tuple]:
+    """(motion, 6-DOF npz, export, table, hold frames) per motion of the body, the holds first, one at a time."""
+    for motion in (HOLDS_MOTION, *config.motions):
+        table, hold_frames = motion_table(config, motion)
+        npz, export, table = body_npz(body, table, config.side, folder)
+        yield motion, npz, export, table, hold_frames
+
+
 @dataclass(frozen=True)
 class BodyTask:
     """What a worker needs to write the shards of one body."""
@@ -107,13 +120,19 @@ def body_shards(task: BodyTask) -> list[dict]:
     rows = []
     with tempfile.TemporaryDirectory(prefix=f'{body.body_id}_') as tmp:
         layout = rest = None
-        for motion in (HOLDS_MOTION, *config.motions):  # holds first: its frame 0 is the body's rest pose
-            table, hold_frames = motion_table(config, motion)
-            npz, export, table = body_npz(body, table, config.side, tmp)
-            if layout is None:
+        moved = moved_body(config, body, tmp)
+        if config.placement is not None:  # the strict layout checks every frame of every motion: all first
+            moved = list(moved)
+            layout, segments = strict_body_layout([m[1] for m in moved], config.placement, config.n_tattoos_per_segment)
+            (task.folder / LAYOUT_DIR).mkdir(exist_ok=True)
+            record = layout_record(segments, moved[0][1], config.placement, body.body_id)
+            np.savez_compressed(task.folder / LAYOUT_DIR / f'{body.body_id}.npz', **record)
+        for motion, npz, export, table, hold_frames in moved:  # holds first: its frame 0 is the body's rest pose
+            if motion == HOLDS_MOTION:
                 if body.generator == 'skel':
                     body = measured(body, export)
-                layout = body_layout(npz, config.n_tattoos_per_segment)
+                if layout is None:
+                    layout = body_layout(npz, config.n_tattoos_per_segment)
                 if config.skin_source == 'bone_fixed':
                     rest = body_rest(npz, layout_sites(layout))
             if rest is not None:

@@ -6,7 +6,9 @@ camera centre through p by a normal error of standard deviation sigma_mm_at_refe
 z the depth along the optical axis. The anchor, 1 mm at 0.65 m, is about one pixel there: the layout
 camera (sim/tattoo_layout.py, 1280 px, 87 deg wide, fx about 674 px) sees 0.65 / 674 m = 0.96 mm per pixel.
 The camera pose comes from MarkerContext.T_markers_cam (identity for markers in the camera frame; for
-world-frame markers, tattoo_layout.layout_camera). One draw per (frame, tattoo) of the input, missing or not.
+world-frame markers, tattoo_layout.layout_camera), or per marker from MarkerContext.T_markers_cam_of in a
+two-camera layout (M13b: each tattoo's noise along its own camera's ray, the same draws).
+One draw per (frame, tattoo) of the input, missing or not.
 ASSUMED: the anchor and the depth-squared law are not measured on a D456.
 """
 
@@ -42,11 +44,25 @@ def apply(markers: Markers, params: Params, rng: np.random.Generator, context: M
     """New markers dict with the ray noise added; the input is not changed."""
     frames, ids, array = markers_to_array(markers)
     draws = rng.standard_normal(array.shape[:2])  # (F, N): one per (frame, tattoo)
+    if context.T_markers_cam_of is not None:
+        out = np.empty_like(array)
+        for j, marker in enumerate(ids):
+            T = context.T_markers_cam_of.get(marker, context.T_markers_cam)
+            out[:, j] = ray_noise(array[:, j], draws[:, j], T, params)
+        return points_dict(frames, ids, out)
     in_camera = apply_T(inv_T(context.T_markers_cam), array)
     depth = in_camera[..., 2]
     ray = in_camera / np.linalg.norm(in_camera, axis=-1, keepdims=True)
     noisy = in_camera + (draws * ray_sigma_m(params, depth))[..., None] * ray
     return points_dict(frames, ids, apply_T(context.T_markers_cam, noisy))
+
+
+def ray_noise(points: np.ndarray, draws: np.ndarray, T_markers_cam: np.ndarray, params: Params) -> np.ndarray:
+    """(F, 3) points of one marker moved along the rays of the camera at T_markers_cam by (F,) unit draws."""
+    in_camera = apply_T(inv_T(T_markers_cam), points)
+    ray = in_camera / np.linalg.norm(in_camera, axis=-1, keepdims=True)
+    noisy = in_camera + (draws * ray_sigma_m(params, in_camera[..., 2]))[..., None] * ray
+    return apply_T(T_markers_cam, noisy)
 
 
 FAMILY = MarkerFamily('depth_noise_d456', Params, apply)

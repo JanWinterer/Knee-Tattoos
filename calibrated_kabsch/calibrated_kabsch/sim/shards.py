@@ -26,6 +26,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from calibrated_kabsch.core.rigid_transforms import inv_T
 from calibrated_kabsch.data import io
 from calibrated_kabsch.data.dataset import Body, Shard, ShardInfo, shard_file_name, shard_from_trial
 from calibrated_kabsch.data.skel import (
@@ -46,6 +47,7 @@ from calibrated_kabsch.sim.motion_table import read_motion_csv, write_motion_csv
 from calibrated_kabsch.sim.skel6dof import augment_to_6dof
 from calibrated_kabsch.sim.sta_field import SEGMENTS
 from calibrated_kabsch.sim.standin import StandinShape, standin_arrays
+from calibrated_kabsch.sim.strict_layout import SegmentLayout, interpolate, strict_cameras, strict_segments
 from calibrated_kabsch.sim.tattoo_layout import LAYOUT_FPS, camera_points, camera_truth, layout_camera
 
 EXPORT_SCRIPT = REPO / 'scripts' / 'knee_bend_export.py'
@@ -57,12 +59,26 @@ class BodyLayout:
     """Tattoo sites and camera of one body, the same in all its shards.
 
     vertices: skin vertex of each tattoo; the tattoo id is its position in this tuple, femur tattoos first.
-    segments: FEMUR or TIBIA per tattoo. T_world_cam: the layout camera in the mesh world (SKEL axes).
+        In a surface layout, the vertex of the tattoo's triangle with the largest weight (a display anchor only).
+    segments: FEMUR or TIBIA per tattoo. T_world_cam: the layout camera in the mesh world (SKEL axes); in a
+        two-camera layout the femur camera, the frame of the markers and the truth.
+    triangles, weights: surface layout only (M13b, sim/strict_layout.py): (K, 3) skin vertex ids and barycentric
+        weights of each tattoo. None: each tattoo is its vertex.
+    T_world_cams: two-camera layout only: segment -> its camera (T_world_cam is the FEMUR one).
     """
 
     vertices: tuple[int, ...]
     segments: tuple[str, ...]
     T_world_cam: np.ndarray
+    triangles: np.ndarray | None = None
+    weights: np.ndarray | None = None
+    T_world_cams: dict[str, np.ndarray] | None = None
+
+    def points(self, verts: np.ndarray) -> np.ndarray:
+        """(P, K, 3) tattoo centres from (P, V, 3) skin vertices."""
+        if self.triangles is None:
+            return verts[:, list(self.vertices)]
+        return interpolate(verts, self.triangles, self.weights)
 
 
 def skel_export(body: Body, table: pd.DataFrame, side: str, folder: str | Path) -> tuple[dict, pd.DataFrame]:
@@ -135,17 +151,53 @@ def body_layout(npz: dict, n_per_segment: int) -> BodyLayout:
     )
 
 
+def strict_body_layout(npzs: list[dict], placement, n_per_segment: int) -> tuple[BodyLayout, dict[str, SegmentLayout]]:
+    """The strict layout of a body (sim/strict_layout.py) from all its motions' 6-DOF npz files, the holds first
+    (its frame 0 is the rest pose), and the per-segment report. StrictLayoutError if a segment fails the stop rule."""
+    segments = strict_segments(npzs, placement, n_per_segment)
+    triangles = np.concatenate([segments[s].triangles for s in SEGMENTS])
+    weights = np.concatenate([segments[s].weights for s in SEGMENTS])
+    cams = strict_cameras(npzs[0], placement)
+    layout = BodyLayout(
+        vertices=tuple(int(t[np.argmax(w)]) for t, w in zip(triangles, weights, strict=True)),
+        segments=tuple(s for s in SEGMENTS for _ in segments[s].placed),
+        T_world_cam=cams['FEMUR'],
+        triangles=triangles,
+        weights=weights,
+        T_world_cams=cams,
+    )
+    return layout, segments
+
+
 def shard_trial(npz: dict, layout: BodyLayout, info: ShardInfo, calib_poses: list[list[int]] | None = None) -> Trial:
     """The Trial of one shard: npz has the skin families applied (registry.apply_skin); the recording
     families of info.artefacts are applied here, from their seeds (the shard seed). calib_poses: the frames
     of each hold; None takes the preset's (motion_presets.preset_hold_frames, None for a motion without holds)."""
     side = str(npz['side'])
-    centres = np.asarray(npz['skin_verts'], dtype=float)[:, list(layout.vertices)]  # (P, K, 3) world
+    centres = layout.points(np.asarray(npz['skin_verts'], dtype=float))  # (P, K, 3) world
     true_points = camera_points(layout.T_world_cam, centres, list(range(len(layout.vertices))))
     truth = camera_truth(layout.T_world_cam, *true_bone_frames(npz, side), true_points, npz['knee_deg'])
     calib_poses = calib_poses if calib_poses is not None else preset_hold_frames(info.motion)
     calib_frames = list(calib_poses[0]) if calib_poses else [0]  # the reference hold, or the rest frame
     context = MarkerContext(keep_frames=tuple(calib_frames))  # markers in the camera frame: identity camera
+    extras = {
+        'kind': 'dataset_shard',
+        'tattoo_vertices': list(layout.vertices),
+        'T_world_cam': [float(x) for x in layout.T_world_cam.ravel()],
+    }
+    if layout.T_world_cams is not None:  # two cameras: each tattoo's depth noise along its own camera's rays
+        in_ref = {s: inv_T(layout.T_world_cam) @ T for s, T in layout.T_world_cams.items()}
+        context = MarkerContext(
+            keep_frames=context.keep_frames, T_markers_cam_of={k: in_ref[s] for k, s in enumerate(layout.segments)}
+        )
+        extras |= {
+            'T_world_cams': {s: [float(x) for x in T.ravel()] for s, T in layout.T_world_cams.items()},
+        }
+    if layout.triangles is not None:
+        extras |= {
+            'tattoo_triangles': layout.triangles.astype(int).tolist(),
+            'tattoo_weights': layout.weights.tolist(),
+        }
     body = info.body
     return Trial(
         name=Path(shard_file_name(info)).stem,
@@ -163,17 +215,15 @@ def shard_trial(npz: dict, layout: BodyLayout, info: ShardInfo, calib_poses: lis
         ],
         calib_frames=calib_frames,
         truth=truth,
-        extras={
-            'kind': 'dataset_shard',
-            'tattoo_vertices': list(layout.vertices),
-            'T_world_cam': [float(x) for x in layout.T_world_cam.ravel()],
-        },
+        extras=extras,
         calib_poses=calib_poses,
     )
 
 
 def layout_sites(layout: BodyLayout) -> dict[str, np.ndarray]:
-    """segment -> the skin vertices of its tattoos."""
+    """segment -> the skin vertices of its tattoos (surface layout: every vertex of their triangles)."""
+    if layout.triangles is not None:
+        return {s: np.unique(layout.triangles[[g == s for g in layout.segments]]) for s in SEGMENTS}
     return {s: np.array([v for v, g in zip(layout.vertices, layout.segments, strict=True) if g == s]) for s in SEGMENTS}
 
 
