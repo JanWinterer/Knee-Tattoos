@@ -523,6 +523,13 @@ The written story is `docs/plan/STORY.md`.
 - Error per knee-angle band for every method next to the pooled numbers. Bands in deg: -5 to 15, 15 to 30, 30 to 45, 45 to 60, 60 to 75, 75 to 90, 90 to 105.
 - An angle-space oracle floor: per body, the best curve over flexion fitted to the flexion and varus errors themselves. Labelled CALIB_ORACLE, a reference, never a result.
 
+### Strict tattoo placement and honest uncertainty (user, 2026-12-19, before M14)
+
+- Placement follows the council's strictest site rules (report 02, section A2.7), decided from surgical constraints, not from error results; when in doubt, exclude. Femur: distal lateral thigh over the iliotibial band, 80 to 150 mm above the joint line, normals lateral to anterolateral only (no medial or anterior thigh: incision and quadriceps; no proximal thigh: tourniquet; no condyles; no posterior thigh). Tibia: anteromedial face, middle third of the tibia length only, normals anteromedial only (no upper shank, distal third, malleoli, calf, lateral shank). Two cameras: lateral for the thigh, anteromedial for the shank; every tattoo faces its camera within 60 deg in every pose. Fewer than 6 admissible sites on a segment of any body: stop and report, never relax the rules. Numeric reading of the words: `PROGRESS.md` M13b.
+- Datasets with this placement carry the suffix `_strict`. MAIN_DATASET moves to them only if the M8c conclusions hold there (prior helps at K = 0 only, holds only near the floor from K = 1).
+- Uncertainty: predictive sd = sqrt(posterior variance + noise variance), noise variance per DOF, K and knee-angle band from the error spread of holds only on the training bodies (inner cross-validation). Target coverage on test bodies: 68 % band 60 to 76 %, 95 % band 90 to 98 %.
+- Change errors pair frames by first-pass flexion (approved). M14 close runs `/code-review` only; `/simplify` stays in January week 1.
+
 ---
 
 ## 10. Testing strategy

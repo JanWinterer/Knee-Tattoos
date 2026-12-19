@@ -25,6 +25,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M11 Holds, fine-tuning, estimator integration | DONE (compressed: CorrectionCalibration, estimate CLI) | see `git log --grep '^M11'`, tags `m11-done`, `phase-3-done` | 2026-12-19 |
 | M12 Methods, experiments, runner | DONE | see `git log --grep '^M12'`, tag `m12-done` | 2026-12-19 |
 | M13 Metrics and policy | DONE | see `git log --grep '^M13'`, tag `m13-done` | 2026-12-19 |
+| M13b Strict placement and coverage fix (before M14) | IN PROGRESS | see `git log --grep '^M13b'` | 2026-12-19 |
 | M14 Comparison figures and dashboard | TODO | | |
 | M15 Demo and release | TODO | | |
 
@@ -46,6 +47,31 @@ Recorded on the Mac (Python 3.12.16, `.venv/bin/python --version`) at `a32a3b8`,
 Newest entry on top. Per milestone: plan, what changed (files), commands run with results, open issues, next step.
 
 Phase tags: `phase-0-done` on `8b89a8d` (M1). `phase-1-done` on the commit that adds the Phase 1 review entry below (the last commit, as the user asked). `phase-2-done` on the commit that adds the Phase 2 review entry below, the same way.
+
+### M13b Strict placement and coverage fix, before M14 (2026-12-19)
+
+Decisions recorded before any new number (user, 2026-12-19; also in MASTER_PLAN 9 "Strict tattoo placement"):
+
+a. Placement follows the council's strictest site rules (report 02, section A2.7), decided from surgical constraints, not from error results. Conservative: when in doubt, exclude.
+- Femur: distal lateral thigh over the iliotibial band, 80 to 150 mm above the joint line (knee joint centre height at pose 0), skin normals in the lateral to anterolateral sector only. Excluded: medial and anterior thigh (incision from the tibial tubercle to two fingers above the patella, Harris and Oni 2024; quadriceps skin motion), proximal thigh (tourniquet), skin over the condyles, posterior thigh.
+- Tibia: anteromedial tibial face, middle third only (one third to two thirds of the tibia length below the joint line, per body), skin normals in the anteromedial sector only. Excluded: upper shank near the tuberosity (incision, largest shank motion), distal third (stockinette and foot wrap), malleoli, calf, lateral shank.
+- Cameras: two, one lateral for the thigh, one anteromedial for the shank. Every tattoo faces its camera within 60 deg in every pose.
+- If any body has fewer than 6 admissible sites on a segment: stop and report. Never relax the rules to fit.
+- How the words become numbers (mine, conservative reading, recorded before any count): the sector is the azimuth of the outward skin normal at pose 0 in the horizontal plane (SKEL world y up), 0 deg anterior, 90 deg lateral or medial. Femur 45 to 90 deg toward lateral (from anterolateral to lateral, nothing posterior of lateral, nothing anterior of anterolateral). Tibia 22.5 to 67.5 deg toward medial (the 45 deg compass sector around anteromedial). A normal more than 45 deg from the horizontal has no clear sector and is excluded. Heights along SKEL world y from the knee joint centre at pose 0; tibia length = knee joint centre to ankle joint centre at pose 0. A vertex belongs to the bone of its largest SKEL skin weight (as today). "Every pose": every frame of every motion of the body, holds included.
+- Camera numbers (mine): lateral camera 0.60 m lateral of the femur band centre (knee centre + 115 mm up), at its height, looking at it; anteromedial camera 0.60 m along the horizontal anteromedial bisector from the tibia band centre (half the tibia length below the knee centre), looking at it. Markers and truth in the lateral camera's frame; the anteromedial camera's pose in it is known exactly (ASSUMED perfect rig calibration). Depth noise runs along each tattoo's own camera ray.
+- Anthropometrics (tissue thickness) stay measured on the old patch region, so the same bodies keep the same artefact amplitudes and only the placement changes.
+
+b. Uncertainty: predictive sd = sqrt(posterior variance + noise variance). Noise variance per DOF, K and knee-angle band, from the error spread of holds only on the training bodies by inner cross-validation. Target coverage on test bodies: 68 % band 60 to 76 %, 95 % band 90 to 98 %.
+
+c. Change errors pair frames by first-pass flexion (approved). M14 close runs `/code-review` only; `/simplify` stays in January week 1.
+
+Plan:
+1. Placement as a dataset setting (`placement`: sectors, distance limits, femur absolute in mm, tibia as fractions of the tibia length, camera setup); absent = today's layout, old configs byte-identical (test).
+2. Strict layout; per body and segment: admissible vertices, tattoos placed, patch extent (mm); one PNG per segment of 3 bodies (admissible region and tattoos on the SKEL mesh).
+3. `_strict` configs for skel_pop32 c00, c05, c09, both E10 controls and sta_off, generated in the background; skinning check on the shared-slide control.
+4. E0 on the three `_strict` datasets; one table old against strict; do the M8c conclusions hold?
+5. Coverage fix (b): refit on skel_pop32_strict_c00, coverage per K before and after on c00 and c09.
+6. Only if the M8c conclusions hold: MAIN_DATASET to `_strict`, STORY.md numbers, learning viewer rebuilt.
 
 ### M13 Metrics and policy (2026-12-19)
 
