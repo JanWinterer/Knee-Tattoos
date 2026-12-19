@@ -25,7 +25,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M11 Holds, fine-tuning, estimator integration | DONE (compressed: CorrectionCalibration, estimate CLI) | see `git log --grep '^M11'`, tags `m11-done`, `phase-3-done` | 2026-12-19 |
 | M12 Methods, experiments, runner | DONE | see `git log --grep '^M12'`, tag `m12-done` | 2026-12-19 |
 | M13 Metrics and policy | DONE | see `git log --grep '^M13'`, tag `m13-done` | 2026-12-19 |
-| M13b Strict placement and coverage fix (before M14) | IN PROGRESS | see `git log --grep '^M13b'` | 2026-12-19 |
+| M13b Strict placement and coverage fix (before M14) | STOPPED (stop rule a: femur has fewer than 6 admissible sites on 29 of 32 bodies; user decides) | see `git log --grep '^M13b'` | 2026-12-19 |
 | M14 Comparison figures and dashboard | TODO | | |
 | M15 Demo and release | TODO | | |
 
@@ -72,6 +72,19 @@ Plan:
 4. E0 on the three `_strict` datasets; one table old against strict; do the M8c conclusions hold?
 5. Coverage fix (b): refit on skel_pop32_strict_c00, coverage per K before and after on c00 and c09.
 6. Only if the M8c conclusions hold: MAIN_DATASET to `_strict`, STORY.md numbers, learning viewer rebuilt.
+
+Site count before step 1 (stop rule a fired, report only, no code or data change):
+- Command: `OMP_NUM_THREADS=1 .venv/bin/python outputs/logs/strict_site_count.py outputs/logs/strict_site_count.csv` at `d45dd77` (clean); script, per-body CSV and printout `outputs/logs/strict_site_count.{py,csv,log}` (not committed). The 32 bodies of skel_pop32 (population seed 0, the same bodies in c00, c05, c09), holds motion exported with SKEL. Rules exactly as recorded above. Facing checked on every frame of the holds motion only (deepest hold hip 55, knee 110 deg); the other motions can only remove sites, so these counts are upper bounds.
+- Per segment, min / median / max over the 32 bodies:
+
+  | segment | vertices of the bone in the distance band | of those in the sector | of those facing their camera in every holds frame (admissible, upper bound) | bodies with fewer than 6 | median edge length in the band (mm) |
+  |---|---|---|---|---|---|
+  | FEMUR (80 to 150 mm, 45 to 90 deg lateral) | 37 / 40.5 / 50 | 3 / 5 / 8 | 2 / 3 / 6 | 29 of 32 | 29.7 |
+  | TIBIA (1/3 to 2/3 of the tibia, 22.5 to 67.5 deg medial) | 52 / 54.5 / 57 | 8 / 8 / 11 | 8 / 8 / 11 | 0 of 32 | 37.3 |
+
+  Femur admissible counts: 2 sites on 9 bodies, 3 on 14, 4 on 3, 5 on 3, 6 on 3. No body has 8.
+- Reading: the femur region (70 mm high, a 45 deg arc of the thigh, about 60 mm wide) holds about two rings of the SKEL leg mesh (691 skin vertices on the leg, edges about 30 mm in the band), so 3 to 8 vertices fall in it and the lateral camera check removes about two more. The tibia region passes on every body. Physically, a 70 x 60 mm patch also holds only about four 30 mm tattoos side by side.
+- Stopped here as rule a says; rules not relaxed. Step 1 (the placement setting) not started, because its form depends on the decision. Options for the user: (1) sites at surface points inside the mesh triangles (barycentric, carried by the same skinning) instead of vertices, rules unchanged; caveat: points inside one triangle move by linear interpolation, so close sites add little independent skin information; (2) fewer femur tattoos per body (3 is the rigid-fit minimum), which changes the 6-site rule; (3) different site rules; any of these is the user's call.
 
 ### M13 Metrics and policy (2026-12-19)
 
