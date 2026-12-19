@@ -7,6 +7,8 @@ tattoos. Skips without Chrome.
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 import pytest
 from browser import dump_dom, element_json
@@ -123,3 +125,12 @@ def test_six_dof_and_joint_centre_panels_carry_their_council_badge(selftest):
 def test_default_k_is_2_without_k_in_the_address(selftest):
     """#selftest has no k=: the page starts at K = 2 (before M14, a missing k read as K = 0)."""
     assert selftest['k'] == 2
+
+
+def test_camera_presets_method_toggles_and_png_export(selftest):
+    """M14 step 4: four presets at their distances from the knee, a Show button hides a method in the scene and the
+    panels and stays in step with the legend checkbox, the current view exports as a PNG data URL."""
+    offsets = {'oblique': (1.3, 0.2, 1.3), 'front': (0, 0.15, 1.9), 'side': (1.9, 0.15, 0), 'close': (0.33, 0.08, 0.48)}
+    assert selftest['views'] == {v: pytest.approx(math.hypot(*o), abs=1e-3) for v, o in offsets.items()}
+    assert selftest['toggled'] == {'checkbox': False, 'pressed': 'false', 'bone': False, 'lines': 2}
+    assert selftest['png']['type'] == 'data:image/png;base64,' and selftest['png']['length'] > 1000

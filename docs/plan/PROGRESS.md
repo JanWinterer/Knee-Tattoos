@@ -93,6 +93,12 @@ Step 3, six DOF and joint centre panels (decision b; diagnostic display, not a r
 - Rebuilt `outputs/viz/learning_strict_c00.html` (`--saved`); self test on it: meshes 25 / 25 / 25, ten panels with the badges above, 3 lines each (log `outputs/logs/m14_step3_selftest.log`). Screenshot checked by eye (headless Chrome, `#frame=60`).
 - `make check-fast` exit 0, 61.6 s wall (1391, 154, viz 135), log `outputs/logs/m14_step3_check_fast.log`; `pytest viz/tests/viewers/test_learning.py` with the slow tests: 4 passed.
 
+Step 4, viewer polish (`viz/knee_viz/templates/learning.html`; what worked is kept, the oblique view stays the default):
+- Camera presets Oblique, Front, Side (lateral of the leg), Joint close-up (anterolateral, 0.59 m), on the true knee at the current frame, kept across body switches; `#view=close` etc. in the address. Show buttons for Kabsch, holds only, prior plus holds, in step with the legend checkboxes (scene and panels). Save PNG: the current view as `learning_<body>_K<k>_x<mag>_frame<i>_<view>.png` (renderer keeps its drawing buffer). Shading: standard materials, hemisphere fill plus key, fill and rim lights that move with the camera.
+- Caught on the way: an inline comment swallowed `setPixelRatio` and `setClearColor` (black scene); found from a screenshot pixel, fixed before commit.
+- Test `test_learning_browser.py::test_camera_presets_method_toggles_and_png_export` (preset distances, a Show button hides the method's bone and panel line and unchecks its checkbox, PNG data URL). Self test on the rebuilt strict page: distances 1.849 / 1.906 / 1.906 / 0.588 m, toggle as expected, PNG 49 kB (log `outputs/logs/m14_step4_selftest.log`). Screenshots checked by eye (`#frame=60`, `#frame=60&view=close&mag=10`).
+- `make check-fast` exit 0, 69.8 s wall (1391, 154, viz 136), log `outputs/logs/m14_step4_check_fast.log`.
+
 ### M13b Strict placement and coverage fix, before M14 (2026-12-19)
 
 Decisions recorded before any new number (user, 2026-12-19; also in MASTER_PLAN 9 "Strict tattoo placement"):

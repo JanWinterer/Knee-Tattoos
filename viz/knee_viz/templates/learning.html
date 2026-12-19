@@ -70,9 +70,11 @@ footer p{max-width:110ch;margin:0 0 6px}
     <div class="group"><span id="rankK"></span></div>
     <div class="group" id="kBtns"><span>K extra holds</span></div>
     <div class="group" id="magBtns"><span>Error magnifier</span></div>
+    <div class="group" id="showBtns"><span>Show</span></div>
+    <div class="group" id="viewBtns"><span>View</span></div>
   </div>
   <div class="stage">
-    <div class="scene" id="scene"><div class="tag" id="magTag"></div><div class="hint">Drag to orbit · scroll to zoom</div></div>
+    <div class="scene" id="scene"><div class="tag" id="magTag"></div><div class="hint">Drag to orbit · scroll to zoom · right-drag to pan</div></div>
     <aside class="side">
       <div><b id="clock">frame 0</b> <span class="small" id="flex"></span></div>
       <div class="legend" id="legend"></div>
@@ -137,23 +139,51 @@ function button(parent, text, onClick) { const b = document.createElement('butto
 const bodyB = {median: button('bodyBtns', 'Median body', () => setBody('median')), worst: button('bodyBtns', 'Worst body', () => setBody('worst'))};
 const kB = Object.fromEntries(D.holds.map(k => [k, button('kBtns', String(k), () => { K = k; refresh(); })]));
 const magB = Object.fromEntries(D.magnify.map(m => [m, button('magBtns', `×${m}`, () => { mag = m; refresh(); })]));
+const CHECK = {}, SHOWB = {};
+function setShow(key, on) { SHOW[key] = on; CHECK[key].checked = on; if (SHOWB[key]) SHOWB[key].setAttribute('aria-pressed', on); applyVisibility(); }
 for (const key of ['truth', 'kabsch', 'holds_only', 'prior_A', 'skin', 'markers']) {
-  const l = document.createElement('label'), c = document.createElement('input'); c.type = 'checkbox'; c.checked = true;
-  c.onchange = () => { SHOW[key] = c.checked; applyVisibility(); };
+  const l = document.createElement('label'), c = document.createElement('input'); c.type = 'checkbox'; c.checked = true; CHECK[key] = c;
+  c.onchange = () => setShow(key, c.checked);
   l.appendChild(c);
   if (COL[key]) { const s = document.createElement('span'); s.className = 'sw'; s.style.background = `var(${COL[key]})`; l.appendChild(s); }
   l.appendChild(document.createTextNode(key === 'skin' ? 'skin (with its artefacts)' : key === 'markers' ? 'tattoo markers (observed)' : key === 'truth' ? 'truth (femur, tibia)' : NAMES[key]));
   $('legend').appendChild(l);
 }
 
+for (const [key, text] of [['kabsch', 'Kabsch'], ['holds_only', 'holds only'], ['prior_A', 'prior + holds']]) {
+  SHOWB[key] = button('showBtns', text, () => setShow(key, !SHOW[key])); SHOWB[key].setAttribute('aria-pressed', true);
+  SHOWB[key].style.borderLeft = `4px solid var(${COL[key]})`;
+}
+// camera presets around the knee (true tibia origin) at the current frame; SKEL world: y up, z anterior, x to the subject's left
+const VIEWS = {oblique: 'Oblique', front: 'Front', side: 'Side', close: 'Joint close-up'};
+let viewName = 'oblique';
+const viewB = Object.fromEntries(Object.entries(VIEWS).map(([v, text]) => [v, button('viewBtns', text, () => setView(v))]));
+button('viewBtns', 'Save PNG', savePng);
+function setView(v) {
+  viewName = v; for (const w in viewB) viewB[w].setAttribute('aria-pressed', w === v);
+  const B = D.bodies[which], kn = new THREE.Vector3().setFromMatrixPosition(mat(B._truth.TIBIA, i));
+  const lat = B.side === 'left' ? 1 : -1;  // lateral is -x for a right leg
+  const off = {oblique: [1.3 * lat, 0.2, 1.3], front: [0, 0.15, 1.9], side: [1.9 * lat, 0.15, 0], close: [0.33 * lat, 0.08, 0.48]}[v];
+  ctl.target.copy(kn); C.position.set(kn.x + off[0], kn.y + off[1], kn.z + off[2]); ctl.update();
+}
+function pngDataUrl() { R.render(S, C); return R.domElement.toDataURL('image/png'); }
+function savePng() {
+  const a = document.createElement('a'); a.href = pngDataUrl();
+  a.download = `learning_${D.bodies[which].body_id}_K${K}_x${mag}_frame${i}_${viewName}.png`; a.click();
+}
+
 function mat(arr, p) { const o = p * 12, m = new THREE.Matrix4(); m.set(arr[o], arr[o+1], arr[o+2], arr[o+3], arr[o+4], arr[o+5], arr[o+6], arr[o+7], arr[o+8], arr[o+9], arr[o+10], arr[o+11], 0, 0, 0, 1); return m; }
 
 function initScene() {
-  R = new THREE.WebGLRenderer({antialias: true}); R.setPixelRatio(Math.min(devicePixelRatio, 2)); R.setClearColor(new THREE.Color(css('--scene')));
+  // preserveDrawingBuffer: the last frame stays readable for Save PNG
+  R = new THREE.WebGLRenderer({antialias: true, preserveDrawingBuffer: true}); R.setPixelRatio(Math.min(devicePixelRatio, 2)); R.setClearColor(new THREE.Color(css('--scene')));
   $('scene').prepend(R.domElement);
   S = new THREE.Scene();
-  S.add(new THREE.HemisphereLight(0xffffff, 0x445555, 0.9)); const dl = new THREE.DirectionalLight(0xffffff, 0.7); dl.position.set(1, 2, 2); S.add(dl);
+  // soft sky and ground fill, a key light from front-above, a weaker fill from the other side, a rim from behind
+  S.add(new THREE.HemisphereLight(0xffffff, 0x3a4846, 0.55));
   C = new THREE.PerspectiveCamera(32, 1, 0.01, 20);
+  for (const [x, y, z, k] of [[1.2, 2.2, 2.0, 0.85], [-1.6, 0.6, 1.2, 0.35], [0.0, 1.0, -2.0, 0.3]]) { const l = new THREE.DirectionalLight(0xffffff, k); l.position.set(x, y, z); C.add(l); }
+  S.add(C);  // the lights move with the camera, so every view is lit from the front
   ctl = new THREE.OrbitControls(C, R.domElement); ctl.enableDamping = true;
   new ResizeObserver(resize).observe($('scene'));
 }
@@ -179,9 +209,9 @@ function buildBody() {
   B._poses = {};
   for (const n in B.poses) { B._poses[n] = {}; for (const m in B.poses[n]) B._poses[n][m] = {FEMUR: b64(B.poses[n][m].FEMUR, Float32Array), TIBIA: b64(B.poses[n][m].TIBIA, Float32Array)}; }
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(B.skin.nv * 3), 3)); sg.setIndex(new THREE.BufferAttribute(b64(B.skin.faces, Uint32Array), 1));
-  G.skin = new THREE.Mesh(sg, new THREE.MeshLambertMaterial({color: 0xd9b8a0, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide})); add(G.skin);
+  G.skin = new THREE.Mesh(sg, new THREE.MeshStandardMaterial({color: 0xd9b8a0, roughness: 0.85, metalness: 0, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide})); add(G.skin);
   G.markers = new THREE.Group(); const mg = new THREE.SphereGeometry(0.006, 10, 8);
-  const mm = {FEMUR: new THREE.MeshLambertMaterial({color: 0x1b6e6a}), TIBIA: new THREE.MeshLambertMaterial({color: 0x6a2c91})};
+  const mm = {FEMUR: new THREE.MeshStandardMaterial({color: 0x1b6e6a, roughness: 0.4}), TIBIA: new THREE.MeshStandardMaterial({color: 0x6a2c91, roughness: 0.4})};
   for (let n = 0; n < B.markers.n; n++) G.markers.add(new THREE.Mesh(mg, mm[B.markers.seg[n]] || mm.TIBIA));
   add(G.markers);
   const geo = {};
@@ -189,14 +219,12 @@ function buildBody() {
   G.bones = {};
   for (const key of ['truth', 'kabsch', 'holds_only', 'prior_A']) {
     const solid = key === 'truth';
-    const mat_ = new THREE.MeshLambertMaterial({color: new THREE.Color(css(COL[key])), transparent: !solid, opacity: solid ? 1 : 0.5, depthWrite: solid});
+    const mat_ = new THREE.MeshStandardMaterial({color: new THREE.Color(css(COL[key])), roughness: 0.55, metalness: 0, transparent: !solid, opacity: solid ? 1 : 0.5, depthWrite: solid});
     G.bones[key] = {};
     for (const seg of ['FEMUR', 'TIBIA']) { const m = new THREE.Mesh(geo[seg], mat_); m.matrixAutoUpdate = false; add(m); G.bones[key][seg] = m; }
   }
-  // camera on the knee at frame 0
-  const kn = new THREE.Vector3().setFromMatrixPosition(mat(B._truth.TIBIA, 0));
-  ctl.target.copy(kn); C.position.set(kn.x - 1.3, kn.y + 0.2, kn.z + 1.3); ctl.update();
   $('seek').max = B.n - 1; i = Math.min(i, B.n - 1);
+  setView(viewName);  // the current camera preset, on the new body's knee
 }
 
 function methodName(key) { return key === 'kabsch' ? 'kabsch' : `${key}_${K}`; }
@@ -283,10 +311,11 @@ function loop(now) {
 $('play').onclick = () => { playing = !playing; $('play').textContent = playing ? 'Pause' : 'Play'; $('play').setAttribute('aria-pressed', playing); };
 $('seek').oninput = e => setFrame(Number(e.target.value));
 window.addEventListener('resize', () => drawCharts());
-// optional start state from the address: #body=worst&k=1&mag=10&frame=60
+// optional start state from the address: #body=worst&k=1&mag=10&frame=60&view=close
 const H = new URLSearchParams(location.hash.slice(1));
 if (H.has('k') && D.holds.includes(Number(H.get('k')))) K = Number(H.get('k'));  // Number(null) is 0, a valid K
 if (H.has('mag') && D.magnify.includes(Number(H.get('mag')))) mag = Number(H.get('mag'));
+if (H.has('view') && VIEWS[H.get('view')]) viewName = H.get('view');
 if (H.has('frame')) i = Math.max(0, Number(H.get('frame')) || 0);
 initScene(); resize(); setBody(H.get('body') === 'worst' ? 'worst' : 'median');
 // #selftest: switch median, worst, median and record the scene's mesh count and the renderer's live geometries
@@ -295,7 +324,11 @@ if (H.has('selftest')) {
   const out = [];
   for (const w of ['median', 'worst', 'median']) { setBody(w); R.render(S, C); out.push({body: w, meshes: meshCount(), geometries: R.info.memory.geometries}); }
   const panels = PANELS.map(P => ({id: P.id, badge: document.querySelector(`#c_${P.id}`).closest('.card').querySelector('.badge').textContent, lines: document.querySelectorAll(`#c_${P.id} path`).length}));
-  const pre = document.createElement('pre'); pre.id = 'selftest'; pre.textContent = JSON.stringify({switches: out, panels, table_rows: $('rows').children.length, k: K}); document.body.appendChild(pre);
+  const views = Object.fromEntries(Object.keys(VIEWS).map(v => { setView(v); return [v, +C.position.distanceTo(ctl.target).toFixed(3)]; }));
+  SHOWB.kabsch.click(); const toggled = {checkbox: CHECK.kabsch.checked, pressed: SHOWB.kabsch.getAttribute('aria-pressed'), bone: G.bones.kabsch.FEMUR.visible, lines: document.querySelectorAll('#c_flexion path').length};
+  SHOWB.kabsch.click();
+  setView('oblique'); const png = pngDataUrl();
+  const pre = document.createElement('pre'); pre.id = 'selftest'; pre.textContent = JSON.stringify({switches: out, panels, table_rows: $('rows').children.length, k: K, views, toggled, png: {type: png.slice(0, 22), length: png.length}}); document.body.appendChild(pre);
 } else requestAnimationFrame(loop);  // no render loop in the self test, so headless Chrome's virtual time can run out
 </script>
 </body>
