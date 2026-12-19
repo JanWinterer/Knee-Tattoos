@@ -140,8 +140,8 @@ def dashboard(a: argparse.Namespace) -> Path:
         inputs = DashboardInputs(
             learning=Path(a.learning or paths.LEARNING / a.dataset),
             e0=runner_folder(a.e0),
-            coverage=runner_folder(a.coverage),
-            sta_off=runner_folder(a.sta_off),
+            coverage=runner_folder(a.coverage) if a.coverage != 'none' else None,
+            sta_off=runner_folder(a.sta_off) if a.sta_off != 'none' else None,
             story=Path(a.story),
             dataset=a.dataset,
             note=a.note,
@@ -194,8 +194,12 @@ def main(argv=None) -> None:
     d.add_argument('--dataset', default=paths.MAIN_DATASET.name, help='dataset shown (default %(default)s)')
     d.add_argument('--learning', help=f'learning files (default {paths.LEARNING}/<dataset>)')
     d.add_argument('--e0', default='e0_strict', help='runner folder or experiment name (default %(default)s)')
-    d.add_argument('--coverage', default='e0_strict_coverage', help='runner folder or name (default %(default)s)')
-    d.add_argument('--sta-off', default='e0_strict_sta_off', help='runner folder or name (default %(default)s)')
+    d.add_argument(
+        '--coverage', default='e0_strict_coverage', help='runner folder or name, or none (default %(default)s)'
+    )
+    d.add_argument(
+        '--sta-off', default='e0_strict_sta_off', help='runner folder or name, or none (default %(default)s)'
+    )
     d.add_argument(
         '--story', default=str(paths.REPO / 'docs' / 'plan' / 'STORY.md'), help='findings (default %(default)s)'
     )

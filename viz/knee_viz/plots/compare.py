@@ -10,7 +10,6 @@ Pooling over families: RMSE = sqrt(sum n * rmse^2 / sum n) and coverage = sum n 
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path
 
 import numpy as np
@@ -33,6 +32,7 @@ JC = 'jc_mm'
 BANDS = ('-5..15', '15..30', '30..45', '45..60', '60..75', '75..90', '90..105')
 COVERAGE_TARGET = {68: (60.0, 76.0), 95: (90.0, 98.0)}  # percent of test frames (MASTER_PLAN 9)
 OLD_VS_STRICT_MOTIONS = ('exam', 'random')  # unchanged between the layouts (M13b)
+DIAGNOSTIC_NOTE = 'IE, translations and joint centre: diagnostic display, not a result'
 FOOTER = 'SYNTHETIC · ASSUMED amplitudes · TRACKING-ONLY · fold models on their own test bodies (4-fold split by body)'
 
 
@@ -116,6 +116,15 @@ def _header(fig, title: str, methods: list[str], extra: list | None = None) -> N
     )
 
 
+def empty_figure(title: str, why: str, source: str):
+    """A panel whose inputs are not in this run: says so instead of failing the page."""
+    fig = plt.figure(figsize=(12, 1.4))
+    fig.suptitle(title, x=0.01, y=0.95, ha='left', va='top', fontsize=11)
+    fig.text(0.01, 0.45, f'Not shown: {why}.', fontsize=9, color=TEXT_2)
+    _footer(fig, source)
+    return fig
+
+
 def _k_line(ax, ks, ys, method: str, marker: str = 'o', **kw) -> None:
     label, colour, ls = METHOD_STYLE[method]
     ax.plot(ks, ys, color=colour, ls=ls, lw=1.6, marker=marker, markersize=3.5, **kw)
@@ -153,7 +162,7 @@ def six_dof_figure(index: dict, table: pd.DataFrame, floor: pd.DataFrame | None,
     )  # fmt: skip
     _header(
         fig,
-        f'Error vs K holds, all six DOFs and the joint centre: {index["dataset"]}',
+        f'Error vs K holds, all six DOFs and the joint centre: {index["dataset"]}. {DIAGNOSTIC_NOTE}',
         ['kabsch', 'holds_only', 'row_A', 'oracle_angle'],
     )
     _footer(fig, source)
@@ -225,18 +234,18 @@ def old_vs_strict_figure(errors: pd.DataFrame, source: str):
     e = errors[errors['motion'].isin(OLD_VS_STRICT_MOTIONS) & (errors['method'] != 'oracle_angle')]
     r = errors_rmse(e, ['dataset', 'method', 'holds'])
     names = set(r['dataset'])
-    levels = sorted(
-        d.rsplit('_', 1)[1]
-        for d in names
-        if re.fullmatch(r'skel_pop32_c\d\d', d) and d.replace('_c', '_strict_c') in names
+    pairs = sorted(
+        (d.replace('_strict_', '_'), d) for d in names if '_strict_' in d and d.replace('_strict_', '_') in names
     )
-    if not levels:
-        raise ValueError('errors.csv: no skel_pop32_cXX dataset with its _strict twin')
-    fig, axes = plt.subplots(1, len(levels), figsize=(12, 3.6), squeeze=False)
+    if not pairs:
+        return empty_figure(
+            'Old layout against strict placement', 'no dataset with its _strict twin in this run', source
+        )
+    fig, axes = plt.subplots(1, len(pairs), figsize=(12, 3.6), squeeze=False)
     fig.subplots_adjust(left=0.06, right=0.99, top=0.74, bottom=0.2, wspace=0.2)
-    for ax, level in zip(axes[0], levels, strict=True):
-        for layout, alpha, face in (('', 0.4, 'white'), ('strict_', 1.0, None)):
-            d = r[r['dataset'] == f'skel_pop32_{layout}{level}']
+    for ax, pair in zip(axes[0], pairs, strict=True):
+        for dataset, alpha, face in ((pair[0], 0.4, 'white'), (pair[1], 1.0, None)):
+            d = r[r['dataset'] == dataset]
             ks = sorted(d['holds'].unique())
             kab = d[d['method'] == 'kabsch']['rmse'].iloc[0]
             ax.plot([ks[0], ks[-1]], [kab, kab], color=ORANGE, ls='--', alpha=alpha, lw=1.4)
@@ -253,7 +262,7 @@ def old_vs_strict_figure(errors: pd.DataFrame, source: str):
                     markersize=3.5,
                     markerfacecolor=face or colour,
                 )
-        ax.set_title(f'consistency {level[1]}.{level[2]}', fontsize=8.5, color=TEXT, loc='left')
+        ax.set_title(f'{pair[0]} against {pair[1]}', fontsize=8.5, color=TEXT, loc='left')
         style_axis(ax, 'flexion RMSE (deg)')
         ax.set_ylim(bottom=0)
         ax.set_xlabel('K extra holds', fontsize=7.5, color=TEXT_2)

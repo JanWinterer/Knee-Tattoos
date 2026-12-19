@@ -26,7 +26,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M12 Methods, experiments, runner | DONE | see `git log --grep '^M12'`, tag `m12-done` | 2026-12-19 |
 | M13 Metrics and policy | DONE | see `git log --grep '^M13'`, tag `m13-done` | 2026-12-19 |
 | M13b Strict placement and coverage fix (before M14) | DONE (strict datasets, M8c conclusions hold, predictive sd 95 % band in target, 68 % too wide on c00 from heavy tails, K = 0 gain at c00 is shared SKEL skinning; MAIN_DATASET = skel_pop32_strict_c00) | see `git log --grep '^M13b'`, tag `m13b-done` | 2026-12-19 |
-| M14 Comparison figures and dashboard (cut for the demo) | IN PROGRESS | | |
+| M14 Comparison figures and dashboard (cut for the demo) | DONE (dashboard from saved results; landmark decision recorded, tibia fix and E12 after the demo) | see `git log --grep '^M14'`, tag `m14-done` | 2026-12-19 |
 | M15 Demo and release | TODO | | |
 
 Status values: TODO, IN PROGRESS, DONE, BLOCKED (with reason).
@@ -123,6 +123,12 @@ Step 5, `python -m knee_viz dashboard` (one offline page from saved results only
   Checks against earlier records: STA-off pooled Kabsch 4.40 and row A K = 0 0.43 deg flexion (STORY.md: 4.4, 0.43); old against strict pooled over families lies inside the per-family M13b values (`M13B_OLD_VS_STRICT.md`). Synthetic, ASSUMED amplitudes, TRACKING-ONLY; translations and the joint centre are WITHHOLD (diagnostic display, not a result).
 
 Step 6, smoke test `viz/tests/test_dashboard.py` (no golden; hand-made learning predictions and three runner folders): page builds with all seven panels, five figures, the three labels and the STORY points, the viewer inlined (no `vendor/` fetch); `six_dof_table` reads all six DOFs and the joint centre (a femur shift of 4 / 2 / 1 mm gives that joint centre RMSE); pooling exact; a split that is not by body is refused; the CLI takes the newest runner folder by name. `make check-fast` exit 0, 59.3 s wall (1391, 154, viz 145), log `outputs/logs/m14_step6_check_fast.log`.
+
+Step 7, M14 close:
+- `/code-review` at medium on `m13b-done..HEAD`, two findings, both fixed (must-fix): (1) the six DOF panel showed IE (CHANGE ONLY) and the translations and joint centre (WITHHOLD) as absolute RMSE without the diagnostic label: figure title and section heading now say "IE, translations and joint centre: diagnostic display, not a result"; (2) the old against strict panel failed the whole page when a run had no `skel_pop32_cXX` / `_strict` pair (the stand-in demo): pairs are now any dataset `X_strict_Y` with its `X_Y` twin, and a missing pair, coverage run or STA-off run gives a panel that says "Not shown: ..." (`--coverage none`, `--sta-off none`; test `test_a_run_without_old_strict_pairs_coverage_or_sta_off_still_builds`). `/simplify` stays in January week 1 (MASTER_PLAN 9).
+- `make check` exit 0, 2:11 wall (calibrated_kabsch 1418, marker_tracking 154, viz 149), log `outputs/logs/m14_close_check.log`. Dashboard rebuilt after the fixes: `.venv/bin/python -m knee_viz dashboard`.
+- Open issues: IE has no angle-space floor in the summary (band rows exist for flexion and varus only); the six DOF panel reaches K = 3 (the learning files), the E0 panels K = 5.
+- Next: M15 (demo and release).
 
 ### M13b Strict placement and coverage fix, before M14 (2026-12-19)
 

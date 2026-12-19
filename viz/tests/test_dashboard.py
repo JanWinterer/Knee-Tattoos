@@ -162,3 +162,13 @@ def test_cli_takes_the_newest_runner_folder_by_name(inputs, toy_viewer, tmp_path
     argv = ['dashboard', '--dataset', DATASET, '--learning', str(inputs.learning), '--e0', 'e0', '--coverage', 'cov']
     cli.main([*argv, '--sta-off', 'sta', '--story', str(inputs.story), '--out', str(out)])
     assert out.exists() and f'Wrote {out.resolve()}' in capsys.readouterr().out
+
+
+def test_a_run_without_old_strict_pairs_coverage_or_sta_off_still_builds(inputs, toy_viewer, tmp_path):
+    """The stand-in demo: one dataset, no coverage or STA-off run; those panels say so."""
+    e0 = write_runner(tmp_path, 'demo', [DATASET])
+    lean = dashboard.DashboardInputs(inputs.learning, e0, None, None, inputs.story, dataset=DATASET, note='stand-in')
+    text = dashboard.dashboard_html(lean)
+    for panel in dashboard.PANELS:
+        assert f'<section id="{panel}">' in text
+    assert '<div class="note">stand-in</div>' in text

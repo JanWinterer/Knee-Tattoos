@@ -32,8 +32,8 @@ class DashboardInputs:
 
     learning: Path  # python -m calibrated_kabsch learning output (predictions/, mesh/)
     e0: Path  # runner folder with old and strict datasets and the oracle_angle floor (e0_strict)
-    coverage: Path  # runner folder with predictive-sd coverage rows (e0_strict_coverage)
-    sta_off: Path  # runner folder with the strict dataset and its STA-off twin (e0_strict_sta_off)
+    coverage: Path | None  # runner folder with predictive-sd coverage rows (e0_strict_coverage); None: panel says so
+    sta_off: Path | None  # runner folder with the strict dataset and its STA-off twin (e0_strict_sta_off); None: same
     story: Path  # docs/plan/STORY.md
     dataset: str = 'skel_pop32_strict_c00'
     title: str = 'Knee tattoos: what does the skin tell us about the bone?'
@@ -76,10 +76,18 @@ def png(fig) -> str:
     return base64.b64encode(buffer.getvalue()).decode()
 
 
+def optional(folder: Path | None, draw, what: str):
+    """The figure of a runner folder's summary.csv, or a panel saying that this run has none."""
+    if folder is None:
+        return compare.empty_figure(what, f'no {what} run given', 'Source: none.')
+    return draw(pd.read_csv(folder / 'summary.csv'), compare.describe(folder))
+
+
 def figures(inputs: DashboardInputs) -> dict[str, tuple[str, str]]:
     """Panel id: (title, base64 PNG) for the five figure panels."""
     for folder in (inputs.e0, inputs.coverage, inputs.sta_off):
-        compare.run_record(folder)
+        if folder is not None:
+            compare.run_record(folder)
     e0_summary = pd.read_csv(inputs.e0 / 'summary.csv')
     floor = compare.pooled(
         e0_summary[
@@ -99,7 +107,7 @@ def figures(inputs: DashboardInputs) -> dict[str, tuple[str, str]]:
     errors = pd.read_csv(inputs.e0 / 'errors.csv', usecols=ERROR_COLUMNS)
     return {
         'six_dof': (
-            'Error vs K: all six DOFs and the knee joint centre',
+            'Error vs K: all six DOFs and the knee joint centre (IE, translations, joint centre: diagnostic display, not a result)',
             png(
                 compare.six_dof_figure(index, six, floor, f'{learning_source} Floor: {compare.describe(inputs.e0)[8:]}')
             ),
@@ -110,18 +118,13 @@ def figures(inputs: DashboardInputs) -> dict[str, tuple[str, str]]:
         ),
         'coverage': (
             'Coverage of the uncertainty bands per K',
-            png(
-                compare.coverage_figure(pd.read_csv(inputs.coverage / 'summary.csv'), compare.describe(inputs.coverage))
-            ),
+            png(optional(inputs.coverage, compare.coverage_figure, 'coverage')),
         ),
         'old_vs_strict': (
             'Old layout against strict placement',
             png(compare.old_vs_strict_figure(errors, compare.describe(inputs.e0))),
         ),
-        'sta_off': (
-            'STA-off control',
-            png(compare.sta_off_figure(pd.read_csv(inputs.sta_off / 'summary.csv'), compare.describe(inputs.sta_off))),
-        ),
+        'sta_off': ('STA-off control', png(optional(inputs.sta_off, compare.sta_off_figure, 'STA-off control'))),
     }
 
 
