@@ -160,3 +160,11 @@ def test_asked_k_must_be_usable_and_fitted():
     with pytest.raises(ValueError, match='different noise sd'):
         noisy = [Hold(**{**h.__dict__, 'noise_sd': (0.01,) * 6}) for h in HOLDS[:2]] + HOLDS[2:]
         cc.calibrate_correction(BASE, fitted(1.0), noisy, SEGMENT_MAP, k=3)
+
+
+def test_every_frame_failing_gives_the_plain_columns():
+    """No frame reaches the second pass: no first-pass or calibration columns, as before M11."""
+    calib = cc.calibrate_correction(BASE, fitted(1.0), HOLDS, SEGMENT_MAP, k=1)
+    df = results_table([0, 1], [estimate_frame({}, SEGMENT_MAP, calib) for _ in range(2)], 'right')
+    assert 'flexion_first_pass_deg' not in df.columns and 'flags' not in df.columns
+    assert df['status'].tolist() == ['TOO_FEW', 'TOO_FEW']

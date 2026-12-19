@@ -22,7 +22,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M8c Population consistency, SKEL default | DONE (verdict: no clear win, `docs/plan/M8C_RESULT.md`) | see `git log --grep '^M8c'`, tag `m8c-done` | 2026-12-18 |
 | M9 Features and basis | MOVED to January, merged with M18 (user, 2026-12-18) | | |
 | M10 Correction model and population fit | DONE (compressed: save and load of row A) | see `git log --grep '^M10'` | 2026-12-19 |
-| M11 Holds, fine-tuning, estimator integration | IN PROGRESS | | |
+| M11 Holds, fine-tuning, estimator integration | DONE (compressed: CorrectionCalibration, estimate CLI) | see `git log --grep '^M11'`, tag `m11-done` | 2026-12-19 |
 | M12 Methods, experiments, runner | TODO | | |
 | M13 Metrics and policy | TODO | | |
 | M14 Comparison figures and dashboard | TODO | | |
@@ -107,6 +107,18 @@ HIGH_RESIDUAL residual, report only (no code change; the threshold rule is decid
 | all | TIBIA | 32 | 11712 (0 failed) | 2.80 | 8.25 | 12.38 |
 
 - Reading: the femur rms is about twice the tibia rms in every family; linear_rigid and hip_driven have the heaviest tails (femur p99 24.4 and 21.6 mm). One pooled gate per segment therefore flags mostly linear_rigid and hip_driven frames: about 1 % of the pooled frames by construction, unevenly across the families. M13 decides the rule (pooled or per family, cluster rms or largest tattoo, which percentile).
+
+Step 5, review (done): reviewer subagent on `git diff 6dc32ee..HEAD` (it ran the fast suite, 1200 passed, and `make regression`, 4 passed). No must-fix. Should-fix and what was done:
+1. `results_table` takes the calibration_info keys from the results; the reviewer feared the multi-pose columns vanish when every frame fails. Checked: that block only runs when a frame reached the second pass, and every such frame carries the same keys, so the output is as before M11 in every case. Comment added; test `test_every_frame_failing_gives_the_plain_columns`.
+2. `describe` and `describe_frame`: `base.py` now says `describe_frame` is the estimator's only hook.
+3. and 4. The HIGH_RESIDUAL gate: documented (`fit_model.residual_gate`, `store.py`, `calibration.py`) that it pools per segment every frame whose fit of that segment worked, for the plain Kabsch fit (default `EstimatorConfig`); comparing it with another fitter's rms is not meaningful. The estimate command runs the default config.
+5. `explicit_consistency` read twice in `dataset_errors`: kept (one small JSON file).
+6. Test gaps: the gate round trip and the format 1 refusal are in `test_store.py`, SUBSET_CHANGE in `test_prior_plus_holds_and_its_columns`, the body mismatch in `test_correction_run.py` (already there); the all-frames-failing table added.
+7. `measurement_covariance`: documented that noise_sd is the sd of the hold's twist as the source reports it (no division by the frame count). Unused by the simulator.
+Nice-to-have 8 to 11: not changed (10 is not dead: `order_holds` orders the HoldTwists by `nominal_flexion_deg`; 11, the lede repeats the label's consistency, kept as the user asked the viewer to read the field).
+- After the fixes: `make check` exit 0 (ruff clean; calibrated_kabsch 1218 passed, 76.29 s; marker_tracking 154; viz 127 passed, goldens unchanged); `make regression` 4 passed.
+
+Close (M11, compressed path): acceptance as asked by the user on 2026-12-19: row A reproduced to 1e-12 through the estimator, tau = 0 holds only, defaults and goldens unchanged, CLI with test. The MILESTONES M11 preview command and the 64-sample DOF uncertainty are not built (the delta-method sd stands in for the latter; the preview PNGs exist since M8b as `knee_viz preview`). Open issues: HIGH_RESIDUAL rule to decide in M13 (table above); OUT_OF_HIP_BAND, DEFORM_OOD, STAGE_DRIFT not computed; the estimate command reads simulator holds only (no landmark hold source yet). Phase 3 ends with M11: the phase review (`/code-review`, `/simplify`, tag `phase-3-done`) of CLAUDE.md is left for the user to start (not in the user's M11 steps). Next: M12.
 
 ### M10 Save and load the fitted correction (2026-12-19)
 

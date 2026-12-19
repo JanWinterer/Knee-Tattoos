@@ -90,7 +90,9 @@ def fit_model(folder: str | Path, fold: int | None = None, ks=HOLDS, n_folds: in
 
 def residual_gate(targets: list[dict[str, Targets]], percentile: float = HIGH_RESIDUAL_PERCENTILE) -> dict[str, float]:
     """segment -> the percentile of the Kabsch fit rms (mm) over every fitted frame of these bodies (motion ->
-    Targets each), every motion; the HIGH_RESIDUAL gate (ASSUMED rule, core/correction/store.py)."""
+    Targets each), every motion; the HIGH_RESIDUAL gate (ASSUMED rule, core/correction/store.py). Per segment:
+    a frame counts when that segment's fit worked, even if the other segment's failed. Plain Kabsch (the default
+    EstimatorConfig of the targets)."""
     gate = {}
     for seg in SEGMENTS:
         rms = np.concatenate([t.rms_mm[seg] for body in targets for t in body.values()])

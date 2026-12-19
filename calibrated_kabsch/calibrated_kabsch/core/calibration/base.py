@@ -50,8 +50,9 @@ class Calibration:
         return {}
 
     def describe_frame(self, result) -> dict:
-        """Per-frame details from the estimator's second pass (result: its PoseResult); by default describe of the
-        first-pass knee pose. A calibration that needs more of the frame (tattoos seen, residuals) overrides it."""
+        """Per-frame details from the estimator's second pass (result: its PoseResult). The estimator's only hook:
+        core/estimate.py calls this, never describe. By default describe of the first-pass knee pose; a calibration
+        that needs more of the frame (tattoos seen, residuals) overrides it."""
         return self.describe(result.T_FT_first_pass)
 
     def to_dict(self) -> dict:

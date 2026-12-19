@@ -17,7 +17,8 @@ refuses a file whose format_version this code does not read, a config_hash that 
 the expected one. Floats round-trip exactly through both files, so a loaded model predicts bit for bit as saved.
 
 HIGH_RESIDUAL gate (user, 2026-12-19; ASSUMED rule): per segment, the 99th percentile of the Kabsch fit rms residual
-(mm) over every fitted frame of the training bodies, stored at fit time. A frame whose rms is above the gate in any
+(mm) over every fitted frame of the training bodies (plain Kabsch fit, the default EstimatorConfig), stored at fit
+time. Comparing it with the rms of another fitter or robust settings is not meaningful. A frame whose rms is above the gate in any
 segment is flagged (calibration.py). Format 2 added it; format 1 files are refused (refit).
 """
 

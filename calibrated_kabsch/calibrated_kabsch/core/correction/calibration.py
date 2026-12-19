@@ -17,7 +17,8 @@ only on the first-pass pose T1 and the twists, so no tattoo is needed.
 
 Flags (MASTER_PLAN 4.7; user, 2026-12-19): OUT_OF_FLEX_BAND (first-pass flexion outside the correction's band),
 SUBSET_CHANGE (a calibration tattoo is not seen in this frame, either segment; yes or no, no share threshold),
-HIGH_RESIDUAL (a segment's Kabsch rms above the model's gate, ASSUMED rule; not computed without a gate),
+HIGH_RESIDUAL (a segment's Kabsch rms above the model's gate, ASSUMED rule; not computed without a gate; the gate
+is for the plain Kabsch fit, store.py),
 CALIB_ORACLE (base calibration or holds from ground truth). OUT_OF_HIP_BAND, DEFORM_OOD and STAGE_DRIFT are not
 computed (NOT_COMPUTED).
 """
@@ -103,7 +104,8 @@ def hold_twists(
 
 def measurement_covariance(holds: list[Hold]) -> dict[str, np.ndarray] | None:
     """diag(noise_sd^2) per segment when the holds give a noise sd (one value for all); None when every hold is
-    exact (no sd, or 0), so simulator holds pass no measurement covariance."""
+    exact (no sd, or 0), so simulator holds pass no measurement covariance. noise_sd is the sd of the hold's twist
+    as the source reports it (already for the hold's mean over its frames); no division by the frame count here."""
     sds = {tuple(h.noise_sd) for h in holds if h.noise_sd is not None and any(h.noise_sd)}
     if not sds:
         return None
