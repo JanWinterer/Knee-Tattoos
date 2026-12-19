@@ -62,6 +62,8 @@ Plan:
 5. `python -m knee_viz dashboard`: one offline page, viewer plus figures from saved results only, summary panel with STORY.md points and labels.
 6. Dashboard smoke test. 7. Close: `/code-review` medium on the M14 diff, must-fix only, `make check`, tag `m14-done`, push.
 
+Hand-off (context past half, stopped after step 4 as the user asked): steps 1 to 4 done and pushed. Next: step 5 `python -m knee_viz dashboard` (offline page: the learning viewer plus figures from saved results only; inputs: `outputs/experiments/e0_strict/b9c6340e…` (old vs strict, error vs K), `e0_strict_coverage/d3b23213…` (coverage per K), `e0_strict_sta_off/06e300ad…` (STA-off control), the M13 summary.csv per-band rows; STORY.md points; labels), step 6 its smoke test, step 7 close (`/code-review` medium on the M14 diff, `make check`, tag `m14-done`, push). Headless Chrome helper for tests: `viz/tests/viewers/browser.py`.
+
 Step 1, body switch bug (learning viewer):
 - Cause: `buildBody` removed `G[k]` only when it had a parent, but `G.bones` is a plain object, so the eight bone meshes of the previous body stayed in the scene on every switch (skin and markers were removed, nothing was disposed).
 - Fix (`viz/knee_viz/templates/learning.html`): everything a body adds sits under one group `G.root`; a switch removes it and disposes every geometry and material under it (`disposeBody`). Tattoo spheres share two materials instead of one each. `#selftest` in the address switches median, worst, median and writes the scene's mesh count and the renderer's live geometries after each switch into a `pre#selftest` (no render loop in that mode, so headless Chrome's virtual time ends).
