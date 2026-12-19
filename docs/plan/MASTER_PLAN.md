@@ -503,7 +503,9 @@ The written story is `docs/plan/STORY.md`.
 - Inputs per frame and bone, from the tattoos only, never truth: stretch along and around the leg and shear (affine fit of the observed cluster against the calibration shape, then polar decomposition of the linear part), out-of-plane bending, Kabsch residual RMS, sign of the flexion velocity.
 - Arms, same holds, splits and bodies: holds only; row A with knee angle only; row A plus deformation; row A plus deformation plus direction of motion. The arms are feature sets on the M12 runner.
 - Controls:
-  - Negative: a new dataset with purely rigid slide (fade band off). Deformation must give zero gain.
+  - Negative, replaced by two controls (user, 2026-12-19; "fade band off" changes no tattoo track, M12 finding in `PROGRESS.md`):
+    - Control 1, strict: a new skin source `bone_fixed`. Each tattoo's pose-0 position in its bone frame moves with the true bone, then gets the segment's slide, identical for every tattoo on the segment. No SKEL skinning, no `nonuniform`, no `press`. Depth noise and dropout on. Deformation inputs must give zero gain here; a gain means a leak: stop and fix it first.
+    - Control 2 (the user's proposal): SKEL skin, the four slide families, depth noise and dropout, no `nonuniform` and no `press`, plus a new slide-family switch giving every tattoo site on a segment exactly the same slide (off by default and absent from the records when off, so existing data stays byte-identical). Label: a gain here reflects joint information from SKEL skinning, not slide.
   - Shuffle: the deformation inputs shuffled between frames of the same body. The gain must vanish.
   - Positive: the hysteresis family. Direction of motion must help.
 - Measures: error per DOF and K, by knee-angle band (M13 bands), clear-win rule (5.5) against row A with knee angle only.

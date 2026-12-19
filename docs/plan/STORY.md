@@ -17,6 +17,7 @@ Source: the M8c run on 32 SKEL bodies per dataset, 4-fold split by body (`docs/p
 1. **One hold at 90 deg removes most of the simulated error.** Flexion RMSE at consistency 0 drops from 2.45 to 3.46 deg (plain Kabsch) to 0.73 to 1.10 deg with the reference hold plus one hold at 90 deg (hip_driven, linear_rigid, nonlinear_flexion). Hysteresis is the exception: 2.98 to 2.06 deg.
 2. **The population prior replaces up to three quarters of one hold at K = 0** (18 to 73 % of the first hold's flexion gain in 10 of 12 family and consistency pairs) **and adds nothing measurable after** (within 0.05 deg of holds only from K = 1 on).
 3. **The error left between holds does not depend on knee angle alone.** The oracle floor, a per-body best correction curve over flexion fitted with truth (CALIB_ORACLE, a reference, never a result), still leaves 0.62 to 1.98 deg flexion RMSE at consistency 0.
+   The oracle floor is fitted in pose space (the bone twist), so it can sit above holds only in angle error; M13's angle-space floor replaces it.
 4. **So the limit is the slide shared by all observed skin on a bone.** The open question is whether anything observable, beyond knee angle, tracks that slide.
 
 ## Next: E10, does skin deformation carry bone information?

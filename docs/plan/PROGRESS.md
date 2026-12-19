@@ -23,7 +23,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M9 Features and basis | MOVED to January, merged with M18 (user, 2026-12-18) | | |
 | M10 Correction model and population fit | DONE (compressed: save and load of row A) | see `git log --grep '^M10'` | 2026-12-19 |
 | M11 Holds, fine-tuning, estimator integration | DONE (compressed: CorrectionCalibration, estimate CLI) | see `git log --grep '^M11'`, tags `m11-done`, `phase-3-done` | 2026-12-19 |
-| M12 Methods, experiments, runner | IN PROGRESS (plan recorded; E10 control needs a user decision) | | |
+| M12 Methods, experiments, runner | IN PROGRESS (E10 controls decided, user, 2026-12-19) | | |
 | M13 Metrics and policy | TODO | | |
 | M14 Comparison figures and dashboard | TODO | | |
 | M15 Demo and release | TODO | | |
@@ -62,6 +62,13 @@ Plan:
 Finding before any code (E10 control, needs a user decision): "fade band off" does not make a rigid-slide dataset. Tattoos sit only on thigh skin more than 100 mm above the knee and shank skin more than 50 mm below it (`sim/tattoo_layout.py` `band_masks`, `BAND_ABOVE_MM, BAND_BELOW_MM = 100, 50`), and the knee-band fade is exactly 1 from those same distances on (`sim/sta_field.py` `knee_band_fade`, `sim/artefacts/base.py` `KNEE_BAND = STAConfig()`, 100 and 50 mm). Turning the fade off would leave every tattoo track byte-identical. The non-rigid parts the tattoos do see: the `nonuniform` field, the `press` dent, any spread of the SKEL skin weights across the tattoo sites (not measured), and SKEL's own skinning with flexion and hip angle (in `skin_verts_no_sta`, not an artefact family). Proposal for the control: the four slide families with depth noise and dropout, no `nonuniform` and no `press`, and a slide weight of exactly 1 on every tattoo site of its segment (a new slide-family switch, left out of the records when off, so today's bytes stay). Caveat to record either way: SKEL skinning still deforms the skin with the joint angles, so deformation can carry hip information even in this control.
 
 Stopped after the plan (context near half, user rule). Next: the user's decision on the E10 control, then plan step 1.
+
+User decision on the E10 control (2026-12-19), recorded here and in MASTER_PLAN 9 E10:
+- Control 1, strict: new skin source `bone_fixed`. Each tattoo's pose-0 position in its bone frame moves with the true bone, then gets the segment's slide, identical for every tattoo on the segment. No SKEL skinning, no `nonuniform`, no `press`. Depth noise and dropout on. Deformation inputs must give zero gain here; a gain means a leak: stop and fix first.
+- Control 2 (the proposal above): SKEL skin, the four slide families, depth noise and dropout, no `nonuniform` and no `press`, plus a new slide-family switch giving every tattoo site on a segment exactly the same slide. Off by default and absent from the records when off, so existing data stays byte-identical (test). Label: a gain here reflects joint information from SKEL skinning, not slide.
+- `STORY.md`: one line that the oracle floor is fitted in pose space, so it can sit above holds only in angle error; M13's angle-space floor replaces it.
+- Step 5 now: E7 configs written and dry-run checked (not run); the two E10 control dataset configs written, with the `bone_fixed` source and the shared-slide switch implemented and tested, and both datasets generated at 32 bodies (sizes and times reported).
+- Context rule: commit after each step; past half context, finish the step, commit, push, stop.
 
 ### Phase 3 review (2026-12-19)
 
