@@ -22,8 +22,8 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M8c Population consistency, SKEL default | DONE (verdict: no clear win, `docs/plan/M8C_RESULT.md`) | see `git log --grep '^M8c'`, tag `m8c-done` | 2026-12-18 |
 | M9 Features and basis | MOVED to January, merged with M18 (user, 2026-12-18) | | |
 | M10 Correction model and population fit | DONE (compressed: save and load of row A) | see `git log --grep '^M10'` | 2026-12-19 |
-| M11 Holds, fine-tuning, estimator integration | DONE (compressed: CorrectionCalibration, estimate CLI) | see `git log --grep '^M11'`, tag `m11-done` | 2026-12-19 |
-| M12 Methods, experiments, runner | TODO | | |
+| M11 Holds, fine-tuning, estimator integration | DONE (compressed: CorrectionCalibration, estimate CLI) | see `git log --grep '^M11'`, tags `m11-done`, `phase-3-done` | 2026-12-19 |
+| M12 Methods, experiments, runner | IN PROGRESS (plan recorded; E10 control needs a user decision) | | |
 | M13 Metrics and policy | TODO | | |
 | M14 Comparison figures and dashboard | TODO | | |
 | M15 Demo and release | TODO | | |
@@ -46,6 +46,22 @@ Recorded on the Mac (Python 3.12.16, `.venv/bin/python --version`) at `a32a3b8`,
 Newest entry on top. Per milestone: plan, what changed (files), commands run with results, open issues, next step.
 
 Phase tags: `phase-0-done` on `8b89a8d` (M1). `phase-1-done` on the commit that adds the Phase 1 review entry below (the last commit, as the user asked). `phase-2-done` on the commit that adds the Phase 2 review entry below, the same way.
+
+### M12 Methods, experiments, runner (2026-12-19)
+
+Steps as rewritten by the user (2026-12-19, MILESTONES M12): registry, experiment config, runner, M8c port as `e0_consistency`, E7 configs and the E10 rigid-slide dataset config written and dry-run checked (not run), tag `m12-done`.
+
+Plan:
+1. `ck/experiments/methods/`: one file per method (`kabsch`, `holds_only`, `row_A`, `row_B`, `oracle_floor`), one dict, each a thin wrapper of the M8c code (`preview_body`, `consistency.row_a_prior`, the row B residual fit, `consistency.oracle_rows`); `features.py` with `knee_angle` built, `deformation` and `deformation_motion` named and refused ("E10, not built").
+2. `config.py`: `ExperimentConfig` (name, datasets, train and test datasets for the cross splits, split, n_folds, K list, methods, feature set, seed), read from JSON, config_hash = sha1 of the sorted-key JSON (the dataset convention). Validation refuses row_B under `leave_family_out` and `cross_body_model` (no same-family train bodies). `splits.py`: `body_kfold` (`consistency.fold_split`, bit for bit), `leave_family_out` (each skin family in turn), `cross_body_model` (all bodies of one dataset to all bodies of the other), `amplitude_shift` (folds of the train dataset; each test body read from the shifted dataset, same body ids required, so only the amplitude changes).
+3. `runner.py` and `__main__.py`: `run` and `dry-run` (config checks, datasets resolved or named as missing, folds listed, nothing fitted). Output `outputs/experiments/<name>/<config_hash>/`: `table.csv` (`consistency.table_rows`), `table.md` (median, p95, RMSE for flexion and varus; flags: OUT_OF_FLEX_BAND count, CALIB_ORACLE on the oracle row, policy flexion REPORT, varus QUALIFY), `run.json`. Bodies that cannot reach an asked K are listed (phase 3 review, findings 1 and 2).
+4. `configs/experiments/e0_consistency.json`; a slow test that the table equals the M8c `skel_pop32_c00` rows of `consistency_dof/table.csv` exactly (skips without the dataset); fast tests on a tiny stand-in dataset. Row A-spline is not in the registry (user's method list), so its M8c rows are not compared.
+5. E7 configs (leave one family out on c09 and c05; stand-in to SKEL and back at c09; amplitude shift x1.5 with a new `configs/artefacts_amp15/` folder, the STA families x1.5, depth noise and dropout unchanged) and the E10 dataset config, each through `dry-run` in a fast test.
+6. `test_architecture.py` extended for `experiments/`; `make check`, `make regression`; tag `m12-done`.
+
+Finding before any code (E10 control, needs a user decision): "fade band off" does not make a rigid-slide dataset. Tattoos sit only on thigh skin more than 100 mm above the knee and shank skin more than 50 mm below it (`sim/tattoo_layout.py` `band_masks`, `BAND_ABOVE_MM, BAND_BELOW_MM = 100, 50`), and the knee-band fade is exactly 1 from those same distances on (`sim/sta_field.py` `knee_band_fade`, `sim/artefacts/base.py` `KNEE_BAND = STAConfig()`, 100 and 50 mm). Turning the fade off would leave every tattoo track byte-identical. The non-rigid parts the tattoos do see: the `nonuniform` field, the `press` dent, any spread of the SKEL skin weights across the tattoo sites (not measured), and SKEL's own skinning with flexion and hip angle (in `skin_verts_no_sta`, not an artefact family). Proposal for the control: the four slide families with depth noise and dropout, no `nonuniform` and no `press`, and a slide weight of exactly 1 on every tattoo site of its segment (a new slide-family switch, left out of the records when off, so today's bytes stay). Caveat to record either way: SKEL skinning still deforms the skin with the joint angles, so deformation can carry hip information even in this control.
+
+Stopped after the plan (context near half, user rule). Next: the user's decision on the E10 control, then plan step 1.
 
 ### Phase 3 review (2026-12-19)
 
