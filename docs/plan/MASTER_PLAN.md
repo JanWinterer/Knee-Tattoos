@@ -539,6 +539,11 @@ The written story is `docs/plan/STORY.md`.
 - Shared error (user, 2026-12-19, after M13b step 5b): on the strict layout most simulated error is SKEL skin deformation, shared by all bodies; the K = 0 prior gain is the prior learning that pattern. Whether real legs share such a pattern is untested.
 - Change errors pair frames by first-pass flexion (approved). M14 close runs `/code-review` only; `/simplify` stays in January week 1.
 
+### M14 for the demo (user, 2026-12-19)
+
+- Placement tightening, decided now, applied after the demo: femur lowest tattoo at least 50 mm above the lateral femoral epicondyle; tibia highest tattoo at least 50 mm below the tibial tuberosity (skin over the condyles excluded, the incision ends at the tubercle). Landmarks from the SKEL bone meshes per body. M14 measures only (`PROGRESS.md` M14 step 2); no regeneration before the demo.
+- The learning viewer shows all six DOF errors and the knee joint centre position error, each with its council badge (flexion REPORT, varus QUALIFY, IE CHANGE ONLY, translations WITHHOLD). Diagnostic display, not a result.
+
 ---
 
 ## 10. Testing strategy

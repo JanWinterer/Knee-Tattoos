@@ -26,7 +26,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M12 Methods, experiments, runner | DONE | see `git log --grep '^M12'`, tag `m12-done` | 2026-12-19 |
 | M13 Metrics and policy | DONE | see `git log --grep '^M13'`, tag `m13-done` | 2026-12-19 |
 | M13b Strict placement and coverage fix (before M14) | DONE (strict datasets, M8c conclusions hold, predictive sd 95 % band in target, 68 % too wide on c00 from heavy tails, K = 0 gain at c00 is shared SKEL skinning; MAIN_DATASET = skel_pop32_strict_c00) | see `git log --grep '^M13b'`, tag `m13b-done` | 2026-12-19 |
-| M14 Comparison figures and dashboard | TODO | | |
+| M14 Comparison figures and dashboard (cut for the demo) | IN PROGRESS | | |
 | M15 Demo and release | TODO | | |
 
 Status values: TODO, IN PROGRESS, DONE, BLOCKED (with reason).
@@ -47,6 +47,20 @@ Recorded on the Mac (Python 3.12.16, `.venv/bin/python --version`) at `a32a3b8`,
 Newest entry on top. Per milestone: plan, what changed (files), commands run with results, open issues, next step.
 
 Phase tags: `phase-0-done` on `8b89a8d` (M1). `phase-1-done` on the commit that adds the Phase 1 review entry below (the last commit, as the user asked). `phase-2-done` on the commit that adds the Phase 2 review entry below, the same way.
+
+### M14 Comparison figures and dashboard, cut for the demo (2026-12-19)
+
+Decisions recorded before any new number (user, 2026-12-19; also in MASTER_PLAN 9 "M14 for the demo"):
+a. Placement tightening, decided now, applied after the demo: femur lowest tattoo at least 50 mm above the lateral femoral epicondyle; tibia highest tattoo at least 50 mm below the tibial tuberosity (skin over the condyles excluded, the incision ends at the tubercle). Landmarks from the SKEL bone meshes per body. This milestone measures only, no regeneration.
+b. The viewer shows all six DOF errors and the knee joint centre position error, each with its council badge (flexion REPORT, varus QUALIFY, IE CHANGE ONLY, translations WITHHOLD). Diagnostic display, not a result.
+
+Plan:
+1. Learning viewer bug: switching bodies leaves the old knee in the scene; remove and dispose meshes, materials and geometries on every switch; headless Chrome test (median, worst, median: mesh count constant); rebuild `outputs/viz/learning_strict_c00.html`.
+2. Placement measurement (report only): per body, lowest femur tattoo to the lateral femoral epicondyle and highest tibia tattoo to the tibial tuberosity, along the bone long axis at pose 0; min / median / max and bodies failing the 50 mm rule.
+3. Viewer panels: six DOF error time series and the knee joint centre error (x, y, z, distance) for Kabsch, holds only, prior plus holds, each with its badge.
+4. Viewer polish: camera presets, method toggles, PNG export, shading.
+5. `python -m knee_viz dashboard`: one offline page, viewer plus figures from saved results only, summary panel with STORY.md points and labels.
+6. Dashboard smoke test. 7. Close: `/code-review` medium on the M14 diff, must-fix only, `make check`, tag `m14-done`, push.
 
 ### M13b Strict placement and coverage fix, before M14 (2026-12-19)
 
