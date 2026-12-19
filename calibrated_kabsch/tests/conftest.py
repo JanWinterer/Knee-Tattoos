@@ -64,3 +64,25 @@ def row_a_tiny(tmp_path_factory):
     folder = generate.generate(config_from_dict(ROW_A_TINY), root / 'tiny', workers=1)
     predictions.write_predictions(folder, root / 'predictions', ks=ROW_A_KS)
     return folder, root / 'predictions'
+
+
+TINY_EXP = {
+    'name': 'tiny_exp',
+    'label': 'synthetic: stand-in bodies (not SKEL); ASSUMED artefact amplitudes, not measured',
+    'generator': 'standin',
+    'n_bodies': 6,
+    'motions': ['knee_bend'],
+    'mixes': [['linear_rigid'], ['hip_driven']],
+    'n_tattoos_per_segment': 4,
+    'population_consistency': 0.5,
+}
+
+
+@pytest.fixture(scope='session')
+def tiny_exp(tmp_path_factory):
+    """Folder of a 6-body stand-in dataset (two mixes, knee_bend only) for the experiment tests (M12). About 5 s to
+    generate: mark its tests slow."""
+    from calibrated_kabsch.sim import generate
+    from calibrated_kabsch.sim.dataset_config import config_from_dict
+
+    return generate.generate(config_from_dict(TINY_EXP), tmp_path_factory.mktemp('exp') / 'tiny_exp', workers=1)

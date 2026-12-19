@@ -1,0 +1,97 @@
+"""What a method is and what it gets: a Method fits once per fold (Fold) and gives per-frame errors per test body
+(EvalBody). The errors have the columns of learning/consistency.py renamed(), method set to the registry name and
+row empty, so consistency.table_rows pools them exactly as M8c did. No new maths: every call is the M8c one."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
+import numpy as np
+import pandas as pd
+
+from calibrated_kabsch.core.correction.band import flags
+from calibrated_kabsch.data.dataset import HOLDS_MOTION
+from calibrated_kabsch.learning.consistency import DOFS, FoldData
+from calibrated_kabsch.learning.preview import corrected_knee, hold_observations, hold_order, knee_errors
+
+COLUMNS = ['motion', 'method', 'row', 'holds', 'frame', 'flags', 'first_pass_flexion_deg', *DOFS]
+
+
+@dataclass
+class Fold:
+    """One train / test assignment: train bodies of one dataset, test bodies of the same or another dataset (the
+    cross-body-model and amplitude-shift splits). tag names it in prior labels; n_folds is the inner tuning split."""
+
+    name: str
+    train_data: FoldData
+    train_bodies: list[str]
+    test_data: FoldData
+    test_bodies: list[str]
+    n_folds: int
+    ks: tuple[int, ...]
+    feature_set: str
+    tag: str = ''
+
+    def family_of_test(self, body: str) -> str:
+        return self.test_data.family_of[body]
+
+
+@dataclass
+class EvalBody:
+    """A test body's trials, targets, holds in order (preview.hold_order) and the K it can reach."""
+
+    body_id: str
+    family: str
+    trials: dict
+    targets: dict
+    order: list = field(default_factory=list)
+    ks: tuple[int, ...] = ()
+
+    @property
+    def extra_holds(self) -> int:
+        return len(self.order) - 1
+
+
+def eval_body(d: FoldData, body: str, ks: tuple[int, ...]) -> EvalBody:
+    """The EvalBody of a body of d: K above its number of extra holds are left out (the runner lists them)."""
+    order = hold_order(hold_observations(d.trials[body][HOLDS_MOTION], d.targets[body][HOLDS_MOTION]))
+    reach = tuple(k for k in ks if k <= len(order) - 1)
+    return EvalBody(body, d.family_of[body], d.trials[body], d.targets[body], order, reach)
+
+
+def model_rows(model, targets: dict, method: str, holds: int) -> pd.DataFrame:
+    """Per-frame errors of one correction model (None: plain Kabsch) on every test motion of a body: the calls of
+    preview.preview_body for one method, so the numbers are the same bits."""
+    parts = []
+    for motion, t in targets.items():
+        if motion == HOLDS_MOTION:
+            continue
+        T_FT = t.T_FT if model is None else corrected_knee(model, t)
+        banded = model is not None and model.band is not None
+        frame_flags = flags(model.band.out_of_band(t.flexion_deg) if banded else np.zeros(len(t.frames), bool))
+        errors = knee_errors(T_FT, t)
+        columns = {'motion': motion, 'method': method, 'row': '', 'holds': holds, 'frame': t.frames}
+        extra = {'flags': frame_flags, 'first_pass_flexion_deg': t.flexion_deg}
+        parts.append(pd.DataFrame({**columns, **extra, **{d: errors[d] for d in DOFS}}))
+    return pd.concat(parts, ignore_index=True)[COLUMNS]
+
+
+@dataclass(frozen=True)
+class Method:
+    """A registry entry. fit(fold) -> (state, record) once per fold, record JSON-ready; errors(state, body) ->
+    per-frame errors (COLUMNS). oracle: labelled CALIB_ORACLE, a reference, never a result. same_family: needs
+    train bodies of each test body's family (refused under leave_family_out)."""
+
+    name: str
+    label: str
+    fit: Callable[[Fold], tuple[object, dict]]
+    errors: Callable[[object, EvalBody], pd.DataFrame]
+    oracle: bool = False
+    same_family: bool = False
+    uses_features: bool = False
+
+
+def no_fit(fold: Fold) -> tuple[None, dict]:
+    """For methods without a population fit."""
+    return None, {}

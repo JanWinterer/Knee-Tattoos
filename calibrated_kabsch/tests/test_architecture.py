@@ -18,6 +18,8 @@ ALLOWED = {
     # paths: the preview file names knee_viz reads (M8b).
     'learning': {'core', 'data', 'learning', 'paths'},
     'pipeline': {'core', 'data', 'evaluation', 'paths'},
+    # methods, configs, splits and the runner (M12): the M8c code of learning, never sim or pipeline.
+    'experiments': {'core', 'data', 'evaluation', 'experiments', 'learning', 'paths'},
     'correction_run': {'core', 'data', 'paths'},  # the estimate command with the learned correction (M11)
     'paths': set(),
     # numbers only: figures are in viz/knee_viz. sim: the artefacts command (M6) and generate (M7).
@@ -106,7 +108,7 @@ def test_core_never_mentions_truth_objects():
 
 
 # Entry points that may print; every other module logs (logging.getLogger(__name__)).
-PRINT_ALLOWED = {'cli.py', 'learning/__main__.py'}  # CLI entry points
+PRINT_ALLOWED = {'cli.py', 'learning/__main__.py', 'experiments/__main__.py'}  # CLI entry points
 LIBRARY_MODULES = [p for p in MODULES if str(p.relative_to(PKG)) not in PRINT_ALLOWED]
 
 
