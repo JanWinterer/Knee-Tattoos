@@ -25,7 +25,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M11 Holds, fine-tuning, estimator integration | DONE (compressed: CorrectionCalibration, estimate CLI) | see `git log --grep '^M11'`, tags `m11-done`, `phase-3-done` | 2026-12-19 |
 | M12 Methods, experiments, runner | DONE | see `git log --grep '^M12'`, tag `m12-done` | 2026-12-19 |
 | M13 Metrics and policy | DONE | see `git log --grep '^M13'`, tag `m13-done` | 2026-12-19 |
-| M13b Strict placement and coverage fix (before M14) | IN PROGRESS (step 2 resumed with screw_home_supine, user, 2026-12-19) | see `git log --grep '^M13b'` | 2026-12-19 |
+| M13b Strict placement and coverage fix (before M14) | IN PROGRESS (steps 1 to 4 done: screw_home_supine passes on all 32 bodies, _strict datasets made, M8c conclusions hold on strict; next: step 5 coverage fix) | see `git log --grep '^M13b'` | 2026-12-19 |
 | M14 Comparison figures and dashboard | TODO | | |
 | M15 Demo and release | TODO | | |
 
@@ -158,6 +158,33 @@ Step 3, `_strict` datasets (`6a569e8` configs; each = its old config + the place
   | TIBIA (tattoos -315 to -117 mm) | 3556 (skel_017 has 7) | 17.1 | 36.0 | 3.9 / 10.0 / 15.8 | skel_010, the -315 and -158 mm tattoos, holds hip 55 knee 110 deg |
 
   By motion (largest, FEMUR / TIBIA): holds 13.6 / 17.1, exam 12.8 / 14.1, screw_home_supine 12.5 / 14.1, random 11.4 / 13.8. Reading: the strict bands keep the femur tattoos out of the hip and knee-crease skin, so the largest femur change falls from 56.5 to 13.6 mm and the tibia from 36.0 to 17.1 mm; the extremes are still the pair spanning the whole band at the deepest hold. Tibia pairs with both tattoos within 150 mm of the knee (240 pairs): 6.7 mm.
+
+Step 4, E0 old against strict:
+- Run: `OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 .venv/bin/python -m calibrated_kabsch.experiments run configs/experiments/e0_strict.json` at `7666445` (clean; old and strict c00, c05, c09; Kabsch, holds only, row A, oracle_angle; K 0 to 5), 871 s, exit 0, log `outputs/logs/m13b_e0_strict.log`, output `outputs/experiments/e0_strict/b9c6340ecefcd3a10ffbbda9755f129d4c09eedd/`. Check: the old c00 and c09 rows of its table.csv equal `e0_m13`'s (224 rows, largest difference 0.0).
+- Table (per family; flexion and varus median and RMSE, old / strict; exam and random only; Kabsch, holds only K = 1, row A K = 0 and 1, angle floor): `docs/plan/M13B_OLD_VS_STRICT.md`, made by `.venv/bin/python outputs/logs/m13b_old_vs_strict.py <run>/errors.csv outputs/logs/m13b_old_vs_strict.md`. Synthetic, ASSUMED amplitudes and consistency, TRACKING-ONLY; the floor is CALIB_ORACLE.
+- Kabsch RMSE on strict: flexion 2.91 to 6.40 deg (old 1.47 to 3.55), varus 1.64 to 6.54 deg (old 2.27 to 5.83), over datasets and families: the small strict patches roughly double the flexion error.
+- M8c checks, RMSE differences (deg), range over the four families, exam and random:
+
+
+  | layout | dataset | dof | row A K=0 - Kabsch | row A K=1 - holds K=1 | row A K=2 - holds K=2 | holds K=1 - floor | holds K=2 - floor |
+  |---|---|---|---|---|---|---|---|
+  | old | c00 | flexion | -0.73 to +0.36 | -0.04 to +0.00 | -0.01 to +0.02 | -0.05 to +0.29 | -0.08 to +0.06 |
+  | old | c00 | varus | -0.09 to +0.11 | -0.00 to +0.01 | -0.00 to +0.00 | -0.38 to -0.04 | -0.39 to -0.04 |
+  | old | c05 | flexion | -0.72 to +0.07 | -0.01 to +0.01 | -0.02 to +0.02 | -0.05 to +0.11 | -0.05 to +0.02 |
+  | old | c05 | varus | -1.05 to +1.45 | -0.01 to +0.00 | -0.00 to +0.00 | -0.40 to +0.60 | -0.40 to -0.02 |
+  | old | c09 | flexion | -1.04 to -0.04 | -0.00 to +0.00 | -0.00 to +0.00 | -0.06 to +0.04 | -0.06 to -0.00 |
+  | old | c09 | varus | +0.02 to +0.28 | -0.01 to +0.00 | -0.00 to +0.00 | -0.44 to +0.96 | -0.43 to +0.02 |
+  | strict | c00 | flexion | -2.75 to -1.47 | -0.07 to -0.03 | -0.03 to -0.03 | +0.06 to +0.54 | +0.05 to +0.14 |
+  | strict | c00 | varus | -2.71 to -1.45 | -0.02 to +0.00 | -0.00 to +0.00 | +0.07 to +0.32 | +0.06 to +0.07 |
+  | strict | c05 | flexion | -3.79 to -1.53 | -0.05 to -0.03 | -0.04 to -0.02 | +0.06 to +0.31 | +0.05 to +0.13 |
+  | strict | c05 | varus | -1.09 to +0.31 | -0.26 to +0.02 | -0.03 to -0.00 | +0.09 to +1.11 | +0.06 to +0.11 |
+  | strict | c09 | flexion | -4.24 to -0.92 | -0.07 to -0.03 | -0.04 to -0.02 | +0.07 to +0.17 | +0.06 to +0.14 |
+  | strict | c09 | varus | -0.04 to +0.30 | -0.31 to +0.03 | -0.07 to +0.01 | +0.10 to +1.54 | +0.05 to +0.16 |
+
+- Reading (3 lines):
+  1. Prior helps at K = 0 only: holds, and more clearly than on the old layout. Row A at K = 0 lowers the strict flexion RMSE by 0.9 to 4.2 deg against Kabsch at every consistency, c00 included (old c00: -0.73 to +0.36); varus gains at c00 (1.5 to 2.7), mixed at c05 and none at c09 (-0.04 to +0.30). From K = 1 row A is within 0.07 deg of holds only in flexion everywhere; in varus within 0.02 at c00, but up to 0.26 / 0.31 deg better at K = 1 on c05 / c09, within 0.07 from K = 2.
+  2. Holds only near the floor from K = 1: holds in flexion (K = 1: +0.06 to +0.54 deg, K = 2: +0.05 to +0.14) and in varus for three families; nonlinear_flexion varus needs K = 2 (K = 1: up to +1.11 / +1.54 deg at c05 / c09, as on the old layout's +0.60 / +0.96; K = 2: within +0.16 everywhere). On strict, holds only never undercuts the angle floor (the old layout had values down to -0.44).
+  3. So the M8c conclusions hold on the strict placement, with one qualifier: on strict the K = 0 prior also helps at consistency 0 (likely a layout-driven Kabsch error shared by all bodies, not slide; not tested). screw_home_supine on its own (strict, RMSE flexion / varus): Kabsch 3.3 to 7.1 / 1.7 to 7.1, holds only K = 1 0.42 to 1.92 / 0.77 to 2.45, floor 0.45 to 1.86 / 0.73 to 2.43 deg (full lines at the end of the table document).
 
 ### M13 Metrics and policy (2026-12-19)
 
