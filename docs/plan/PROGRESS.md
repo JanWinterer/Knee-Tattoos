@@ -62,6 +62,13 @@ Plan:
 5. `python -m knee_viz dashboard`: one offline page, viewer plus figures from saved results only, summary panel with STORY.md points and labels.
 6. Dashboard smoke test. 7. Close: `/code-review` medium on the M14 diff, must-fix only, `make check`, tag `m14-done`, push.
 
+Step 1, body switch bug (learning viewer):
+- Cause: `buildBody` removed `G[k]` only when it had a parent, but `G.bones` is a plain object, so the eight bone meshes of the previous body stayed in the scene on every switch (skin and markers were removed, nothing was disposed).
+- Fix (`viz/knee_viz/templates/learning.html`): everything a body adds sits under one group `G.root`; a switch removes it and disposes every geometry and material under it (`disposeBody`). Tattoo spheres share two materials instead of one each. `#selftest` in the address switches median, worst, median and writes the scene's mesh count and the renderer's live geometries after each switch into a `pre#selftest` (no render loop in that mode, so headless Chrome's virtual time ends).
+- Test `viz/tests/viewers/test_learning_browser.py` (helper `viz/tests/viewers/browser.py`: headless Chrome `--dump-dom`, software WebGL; skips without Chrome): hand-made payload with 4 and 6 tattoos, meshes 13 / 15 / 13 and live geometries 4 / 4 / 4. Run on a copy of the strict page with the old removal put back: meshes 33 / 41 / 49, geometries 6 / 10 / 14 (bug reproduced); with the fix 25 / 25 / 25 and 4 / 4 / 4.
+- Rebuilt: `.venv/bin/python -m knee_viz learning --saved --out outputs/viz/learning_strict_c00.html` (files of M13b step 6, median skel_029, worst skel_001). Self test on it: `"Google Chrome" --headless=new --disable-gpu --use-angle=swiftshader --enable-unsafe-swiftshader --virtual-time-budget=8000 --dump-dom "file://.../learning_strict_c00.html#selftest"`: meshes 25 / 25 / 25, geometries 4 / 4 / 4 (log `outputs/logs/m14_step1_selftest.log`).
+- `make check-fast` exit 0, 60.1 s wall (calibrated_kabsch 1391 passed, marker_tracking 154, viz 132), log `outputs/logs/m14_step1_check_fast.log`.
+
 ### M13b Strict placement and coverage fix, before M14 (2026-12-19)
 
 Decisions recorded before any new number (user, 2026-12-19; also in MASTER_PLAN 9 "Strict tattoo placement"):

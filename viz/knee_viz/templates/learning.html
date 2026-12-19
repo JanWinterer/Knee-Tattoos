@@ -137,18 +137,31 @@ function initScene() {
 }
 function resize() { const r = $('scene').getBoundingClientRect(); R.setSize(r.width, r.height, false); C.aspect = r.width / Math.max(r.height, 1); C.updateProjectionMatrix(); }
 
+// Everything one body adds sits under G.root; a switch removes it and frees its GPU buffers (M14 step 1 bug:
+// the bone meshes were never removed, so the previous knee stayed in the scene).
+function disposeBody() {
+  if (!G.root) return;
+  S.remove(G.root);
+  const geos = new Set(), mats = new Set();
+  G.root.traverse(o => { if (o.geometry) geos.add(o.geometry); if (o.material) [].concat(o.material).forEach(m => mats.add(m)); });
+  geos.forEach(g => g.dispose()); mats.forEach(m => m.dispose());
+  G = {};
+}
+function meshCount() { let n = 0; S.traverse(o => { if (o.isMesh) n++; }); return n; }
+
 function buildBody() {
-  for (const k in G) if (G[k] && G[k].parent) S.remove(G[k]);
-  G = {}; const B = D.bodies[which];
+  disposeBody();
+  const B = D.bodies[which]; G.root = new THREE.Group(); S.add(G.root); const add = o => G.root.add(o);
   B._skin = b64(B.skin.pos, Float32Array); B._mk = b64(B.markers.pos, Float32Array);
   B._truth = {FEMUR: b64(B.truth.FEMUR, Float32Array), TIBIA: b64(B.truth.TIBIA, Float32Array)};
   B._poses = {};
   for (const n in B.poses) { B._poses[n] = {}; for (const m in B.poses[n]) B._poses[n][m] = {FEMUR: b64(B.poses[n][m].FEMUR, Float32Array), TIBIA: b64(B.poses[n][m].TIBIA, Float32Array)}; }
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(B.skin.nv * 3), 3)); sg.setIndex(new THREE.BufferAttribute(b64(B.skin.faces, Uint32Array), 1));
-  G.skin = new THREE.Mesh(sg, new THREE.MeshLambertMaterial({color: 0xd9b8a0, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide})); S.add(G.skin);
+  G.skin = new THREE.Mesh(sg, new THREE.MeshLambertMaterial({color: 0xd9b8a0, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide})); add(G.skin);
   G.markers = new THREE.Group(); const mg = new THREE.SphereGeometry(0.006, 10, 8);
-  for (let n = 0; n < B.markers.n; n++) { const s = new THREE.Mesh(mg, new THREE.MeshLambertMaterial({color: B.markers.seg[n] === 'FEMUR' ? 0x1b6e6a : 0x6a2c91})); G.markers.add(s); }
-  S.add(G.markers);
+  const mm = {FEMUR: new THREE.MeshLambertMaterial({color: 0x1b6e6a}), TIBIA: new THREE.MeshLambertMaterial({color: 0x6a2c91})};
+  for (let n = 0; n < B.markers.n; n++) G.markers.add(new THREE.Mesh(mg, mm[B.markers.seg[n]] || mm.TIBIA));
+  add(G.markers);
   const geo = {};
   for (const seg of ['FEMUR', 'TIBIA']) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(b64(B.bones[seg].pos, Float32Array), 3)); g.setIndex(new THREE.BufferAttribute(b64(B.bones[seg].faces, Uint32Array), 1)); g.computeVertexNormals(); geo[seg] = g; }
   G.bones = {};
@@ -156,7 +169,7 @@ function buildBody() {
     const solid = key === 'truth';
     const mat_ = new THREE.MeshLambertMaterial({color: new THREE.Color(css(COL[key])), transparent: !solid, opacity: solid ? 1 : 0.5, depthWrite: solid});
     G.bones[key] = {};
-    for (const seg of ['FEMUR', 'TIBIA']) { const m = new THREE.Mesh(geo[seg], mat_); m.matrixAutoUpdate = false; S.add(m); G.bones[key][seg] = m; }
+    for (const seg of ['FEMUR', 'TIBIA']) { const m = new THREE.Mesh(geo[seg], mat_); m.matrixAutoUpdate = false; add(m); G.bones[key][seg] = m; }
   }
   // camera on the knee at frame 0
   const kn = new THREE.Vector3().setFromMatrixPosition(mat(B._truth.TIBIA, 0));
@@ -252,7 +265,14 @@ const H = new URLSearchParams(location.hash.slice(1));
 if (D.holds.includes(Number(H.get('k')))) K = Number(H.get('k'));
 if (D.magnify.includes(Number(H.get('mag')))) mag = Number(H.get('mag'));
 if (H.has('frame')) i = Math.max(0, Number(H.get('frame')) || 0);
-initScene(); resize(); setBody(H.get('body') === 'worst' ? 'worst' : 'median'); requestAnimationFrame(loop);
+initScene(); resize(); setBody(H.get('body') === 'worst' ? 'worst' : 'median');
+// #selftest: switch median, worst, median and record the scene's mesh count and the renderer's live geometries
+// after each switch, in a pre element with id selftest (read by the headless Chrome test, viz/tests/viewers/test_learning_browser.py).
+if (H.has('selftest')) {
+  const out = [];
+  for (const w of ['median', 'worst', 'median']) { setBody(w); R.render(S, C); out.push({body: w, meshes: meshCount(), geometries: R.info.memory.geometries}); }
+  const pre = document.createElement('pre'); pre.id = 'selftest'; pre.textContent = JSON.stringify(out); document.body.appendChild(pre);
+} else requestAnimationFrame(loop);  // no render loop in the self test, so headless Chrome's virtual time can run out
 </script>
 </body>
 </html>
