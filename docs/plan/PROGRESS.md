@@ -27,7 +27,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M13 Metrics and policy | DONE | see `git log --grep '^M13'`, tag `m13-done` | 2026-12-19 |
 | M13b Strict placement and coverage fix (before M14) | DONE (strict datasets, M8c conclusions hold, predictive sd 95 % band in target, 68 % too wide on c00 from heavy tails, K = 0 gain at c00 is shared SKEL skinning; MAIN_DATASET = skel_pop32_strict_c00) | see `git log --grep '^M13b'`, tag `m13b-done` | 2026-12-19 |
 | M14 Comparison figures and dashboard (cut for the demo) | DONE (dashboard from saved results; landmark decision recorded, tibia fix and E12 after the demo) | see `git log --grep '^M14'`, tags `m14-done`, `phase-4-done` (/simplify deferred to January week 1, user) | 2026-12-19 |
-| M15 Demo and release | IN PROGRESS | | |
+| M15 Demo and release | DONE (`make demo-skel` 2.3 s, `make demo` stand-in 139 s; phase 5 review open, user) | see `git log --grep '^M15'`, tag `v0.2-xmas` | 2026-12-19 |
 
 Status values: TODO, IN PROGRESS, DONE, BLOCKED (with reason).
 
@@ -69,6 +69,13 @@ Step 2, `make demo` (stand-in fallback, no SKEL licence or torch needed):
 Step 3, README: a "Demo" section before "Synthetic knee bend": results-are-synthetic box, the commands (`make setup`, `make demo-skel` about 2 s, `make demo` about 2.5 min, times of steps 1 and 2 on this Mac), what `demo-skel` needs, the output pages, `OPEN=`, one line per panel, the labels (SYNTHETIC, ASSUMED amplitudes, TRACKING-ONLY, STAND-IN DEMO, the four policy badges with flexion as the headline and the joint centre and translations as diagnostic only, CALIB_ORACLE).
 
 Step 4, `docs/plan/DEMO_SCRIPT.md` rewritten: 5 minutes after STORY.md, seven steps, one line each of what to click and what to say (problem, limit, holds, prior and STA-off control, viewer with six DOFs and badges, coverage, January). Flexion is the headline; the joint centre and translations are marked diagnostic. Numbers only from records: 5.55 deg Kabsch, 1.25 deg prior plus one hold (row A K = 1), 1.29 deg holds only K = 1 (M14 step 5 table; the user's "one hold cuts 5.55 to 1.25" is the prior plus one hold, so the script names both); STA-off 4.4 and 0.43 deg, coverage 93 to 97 % and 80 to 85 % (STORY.md). Viewer controls named in the script checked against `learning.html` (Play, Worst body, ×10, Joint close-up).
+
+Step 5, close:
+- `make check` exit 0, 2:12 wall (calibrated_kabsch 1419, marker_tracking 154, viz 150), log `outputs/logs/m15_close_check.log`. `make regression` exit 0 (4 passed), log `outputs/logs/m15_close_regression.log`.
+- Tag `v0.2-xmas` (annotated) on the M15 close commit, pushed.
+- Demo commands and times on this Mac: `make demo-skel` 2.31 s, `make demo` 139.15 s (with `OPEN=`; both open the page in the browser without it).
+- Open issues: (1) the MILESTONES acceptance "fresh clone, `make setup && make demo`" is not run here (this checkout has torch and SKEL installed; the stand-in path imports neither) and the human dry run is the user's; (2) M15 is a phase end in CLAUDE.md: `/code-review` and `/simplify` on the M15 diff and a `phase-5-done` tag were not part of the user's M15 steps and are not done, the user's call; (3) README CI badge and viewer screenshots (MILESTONES M15) not added; (4) the stand-in figures name `standin_demo` in their titles and the page note says STAND-IN DEMO, but the figure PNGs carry no STAND-IN DEMO line of their own.
+- Next: January week 1 (MASTER_PLAN 9): tibia placement fix and E12, then E10 and E7; `/simplify` of phases 3 and 4.
 
 #### Hand-off note (before the start)
 
