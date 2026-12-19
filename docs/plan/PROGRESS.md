@@ -148,6 +148,17 @@ Step 2 figure (for a check by eye):
 - Figures: `docs/plan/figures/placement_femur.png` (skel_000 22.4 cm2, skel_020 30.5, skel_017 40.0), `docs/plan/figures/placement_tibia.png` (skel_017 9.6 cm2, skel_024 44.6, skel_010 63.7). Synthetic SKEL bodies at pose 0.
 - What they show: the femur region is a slanted parallelogram between 80 and 150 mm, about 40 to 60 mm wide; the tibia region is a strip about 30 to 60 mm wide in the middle third. On skel_017 the tibia region is two islands (upper 3, lower 4 tattoos): `random` removes its middle.
 
+Step 3, `_strict` datasets (`6a569e8` configs; each = its old config + the placement + screw_home_supine for screw_home + a label suffix; the E10 control and sta_off keys unchanged):
+- Command per dataset: `OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 .venv/bin/python -m calibrated_kabsch generate --config configs/datasets/<name>.json` at `6a569e8` (clean), three chains of two side by side (`outputs/logs/gen_strict.sh`, logs `outputs/logs/gen_<name>.log`, summary `gen_strict_summary.log`). All exit 0, 128 shards of 32 bodies each, 2 workers: strict_c00 11.8 MB 535.0 s, strict_c05 11.8 MB 531.8 s, strict_c09 11.8 MB 536.0 s, strict_e10_bone_fixed 11.5 MB 542.7 s, strict_e10_shared_slide 11.8 MB 541.7 s, strict_sta_off 10.3 MB 546.7 s. Every body passed the stop rule in generation (no StrictLayoutError).
+- Skinning check on the shared-slide control: `.venv/bin/python outputs/logs/skinning_check.py output/calibrated_kabsch/datasets/skel_pop32_strict_e10_shared_slide outputs/logs/skinning_check_strict_shared_slide_pairs.csv` (same script as the old check; log `outputs/logs/skinning_check_strict_shared_slide.log`). Largest change of a true tattoo distance against pose 0, over every pair, frame and motion:
+
+  | segment | pairs (32 bodies x 4 motions) | largest change, strict (mm) | old layout (mm) | per pair worst over motions, median / p90 / p99 (mm), strict | worst case |
+  |---|---|---|---|---|---|
+  | FEMUR (tattoos +80 to +150 mm) | 3584 | 13.6 | 56.5 | 3.5 / 7.2 / 10.2 | skel_007, the 80 and 150 mm tattoos, holds hip 55 knee 110 deg |
+  | TIBIA (tattoos -315 to -117 mm) | 3556 (skel_017 has 7) | 17.1 | 36.0 | 3.9 / 10.0 / 15.8 | skel_010, the -315 and -158 mm tattoos, holds hip 55 knee 110 deg |
+
+  By motion (largest, FEMUR / TIBIA): holds 13.6 / 17.1, exam 12.8 / 14.1, screw_home_supine 12.5 / 14.1, random 11.4 / 13.8. Reading: the strict bands keep the femur tattoos out of the hip and knee-crease skin, so the largest femur change falls from 56.5 to 13.6 mm and the tibia from 36.0 to 17.1 mm; the extremes are still the pair spanning the whole band at the deepest hold. Tibia pairs with both tattoos within 150 mm of the knee (240 pairs): 6.7 mm.
+
 ### M13 Metrics and policy (2026-12-19)
 
 Plan:
