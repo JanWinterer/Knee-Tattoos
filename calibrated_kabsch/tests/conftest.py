@@ -86,3 +86,10 @@ def tiny_exp(tmp_path_factory):
     from calibrated_kabsch.sim.dataset_config import config_from_dict
 
     return generate.generate(config_from_dict(TINY_EXP), tmp_path_factory.mktemp('exp') / 'tiny_exp', workers=1)
+
+
+@pytest.fixture(scope='session')
+def tiny_exp_config() -> dict:
+    """The tiny_exp dataset config (a copy). A fixture, as `from conftest import` resolves to whichever conftest
+    module was imported first in a full run."""
+    return dict(TINY_EXP)

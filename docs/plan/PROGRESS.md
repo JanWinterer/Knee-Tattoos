@@ -23,7 +23,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M9 Features and basis | MOVED to January, merged with M18 (user, 2026-12-18) | | |
 | M10 Correction model and population fit | DONE (compressed: save and load of row A) | see `git log --grep '^M10'` | 2026-12-19 |
 | M11 Holds, fine-tuning, estimator integration | DONE (compressed: CorrectionCalibration, estimate CLI) | see `git log --grep '^M11'`, tags `m11-done`, `phase-3-done` | 2026-12-19 |
-| M12 Methods, experiments, runner | IN PROGRESS (steps 1 to 5 done; step 6, make check and tag, left) | see `git log --grep '^M12'` | 2026-12-19 |
+| M12 Methods, experiments, runner | DONE | see `git log --grep '^M12'`, tag `m12-done` | 2026-12-19 |
 | M13 Metrics and policy | TODO | | |
 | M14 Comparison figures and dashboard | TODO | | |
 | M15 Demo and release | TODO | | |
@@ -105,6 +105,12 @@ Step 5, E7 and E10 configs (done, `d50aabb`):
 - Finding for E10 (not investigated): in control 2 the true clusters still change shape by up to 56.5 mm (femur) from SKEL skinning alone, close to the full c00 mix. So control 2 is far from rigid: most of the cluster deformation in the SKEL datasets comes from the skinning, not the artefact families. This supports the label of control 2 (a gain there is joint information from SKEL skinning) and makes control 1 the only rigid negative control. Worth a look in January (which frames: deep flexion or hip angles?).
 
 Stopped after step 5 (context past half, user rule). Next: step 6, `make check` (goldens), tag `m12-done`, status board DONE. Then M13.
+
+Step 6, close (done):
+- First `make check` (log `outputs/logs/m12_make_check.log`, overwritten by the rerun): 1317 passed, 1 error. `tests/experiments/test_runner.py` fixture `tiny_twin` did `from conftest import TINY_EXP`, which in a full run resolves to `tests/sim/artefacts/conftest.py` (the first conftest module imported). Fix: a session fixture `tiny_exp_config` in `tests/conftest.py`. Two older tests (`learning/test_fit_model.py`, `data/test_holds.py`) still do `from conftest import ROW_A_KS`; they pass in the full run, left as they are (same latent risk, noted).
+- Rerun `make check` exit 0, 123.6 s wall: ruff clean; calibrated_kabsch 1318 passed (100.2 s); marker_tracking 154 passed; viz 128 passed (goldens unchanged, no `golden-record`). `make regression` 4 passed. Both in `outputs/logs/m12_make_check.log`.
+- Architecture: `experiments` layer was added to `test_architecture.py` in step 1.
+- Tag `m12-done`. Next: the skinning check (report only), then M13.
 
 ### Phase 3 review (2026-12-19)
 

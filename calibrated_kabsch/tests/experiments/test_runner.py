@@ -102,14 +102,12 @@ def test_a_k_beyond_the_holds_lists_every_body(tiny_exp, tmp_path):
 
 
 @pytest.fixture(scope='module')
-def tiny_twin(tmp_path_factory):
+def tiny_twin(tmp_path_factory, tiny_exp_config):
     """The tiny dataset's config under another name: the same bodies and mixes."""
-    from conftest import TINY_EXP
-
     from calibrated_kabsch.sim import generate
     from calibrated_kabsch.sim.dataset_config import config_from_dict
 
-    twin = {**TINY_EXP, 'name': 'tiny_twin'}
+    twin = {**tiny_exp_config, 'name': 'tiny_twin'}
     return generate.generate(config_from_dict(twin), tmp_path_factory.mktemp('twin') / 'tiny_twin', workers=1)
 
 
