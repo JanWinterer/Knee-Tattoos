@@ -2,7 +2,8 @@
 (EvalBody). The errors have the columns of learning/consistency.py renamed(), method set to the registry name and
 row empty, so consistency.table_rows pools them exactly as M8c did. No new maths: every call is the M8c one.
 M13 adds per frame: the IE error, the true flexion (knee-angle bands) and, for posterior methods, the posterior sd
-of flexion and varus (core/correction/calibration.dof_sd; NaN for methods without one)."""
+of flexion and varus (core/correction/calibration.dof_sd; NaN for methods without one). M13b adds the predictive
+sd, sqrt(posterior variance + noise variance) with the noise of learning/noise.py (NaN for methods without one)."""
 
 from __future__ import annotations
 
@@ -21,7 +22,7 @@ from calibrated_kabsch.learning.consistency import DOFS, FoldData
 from calibrated_kabsch.learning.preview import corrected_knee, hold_observations, hold_order, knee_errors
 
 COLUMNS = ['motion', 'method', 'row', 'holds', 'frame', 'flags', 'first_pass_flexion_deg', *DOFS]
-M13_COLUMNS = ['ie_deg', 'true_flexion_deg', 'sd_flexion_deg', 'sd_varus_deg']
+M13_COLUMNS = ['ie_deg', 'true_flexion_deg', 'sd_flexion_deg', 'sd_varus_deg', 'psd_flexion_deg', 'psd_varus_deg']
 ALL_COLUMNS = [*COLUMNS, *M13_COLUMNS]
 
 
@@ -73,9 +74,10 @@ def eval_body(d: FoldData, body: str, ks: tuple[int, ...]) -> EvalBody:
     return EvalBody(body, d.family_of[body], d.trials[body], d.targets[body], order, reach)
 
 
-def model_rows(model, targets: dict, method: str, holds: int, with_sd: bool = False) -> pd.DataFrame:
+def model_rows(model, targets: dict, method: str, holds: int, with_sd: bool = False, noise=None) -> pd.DataFrame:
     """Per-frame errors of one correction model (None: plain Kabsch) on every test motion of a body: the calls of
-    preview.preview_body for one method, so the numbers are the same bits. with_sd: the model's posterior sd."""
+    preview.preview_body for one method, so the numbers are the same bits. with_sd: the model's posterior sd.
+    noise: a PredictiveNoise with this K (holds), for the predictive sd (posterior sd 0 without with_sd)."""
     parts = []
     for motion, t in targets.items():
         if motion == HOLDS_MOTION:
@@ -94,6 +96,9 @@ def model_rows(model, targets: dict, method: str, holds: int, with_sd: bool = Fa
             'sd_flexion_deg': sd['flexion_deg'],
             'sd_varus_deg': sd['varus_deg'],
         }
+        for dof in ('flexion_deg', 'varus_deg'):
+            post = sd[dof] if with_sd else np.zeros(len(t.frames))
+            m13[f'psd_{dof}'] = nan if noise is None else noise.predictive_sd(holds, dof, post, t.flexion_deg)
         parts.append(pd.DataFrame({**columns, **extra, **{d: errors[d] for d in DOFS}, **m13}))
     return pd.concat(parts, ignore_index=True)[ALL_COLUMNS]
 

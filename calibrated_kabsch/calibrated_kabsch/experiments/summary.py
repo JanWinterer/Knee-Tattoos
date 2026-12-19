@@ -5,8 +5,9 @@ motion pooled, flagged frames included. Three kinds of row:
   (evaluation/angle_bands.py), band 'all' = the pooled numbers of table.csv;
 - change: the same of |change error| at matched first-pass flexion (evaluation/change.py) for the DOFs whose
   council policy allows change errors (varus, IE), pairs within one body and motion;
-- coverage: share of frames inside the 68 and 95 % bands of the posterior sd (evaluation/uncertainty.py), flexion
-  and varus, for methods with an sd.
+- coverage: share of frames inside the 68 and 95 % bands (evaluation/uncertainty.py), flexion and varus, per
+  sd_kind: 'posterior' (sd_*, the posterior sd alone) and 'predictive' (psd_*, posterior plus frame-level noise,
+  M13b), for methods with that sd.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from calibrated_kabsch.learning.preview import abs_stats
 
 KEYS = ['dataset', 'train_dataset', 'family', 'method', 'holds']
 ALL_BANDS = 'all'
+SD_KINDS = (('posterior', 'sd_'), ('predictive', 'psd_'))  # coverage: kind and column prefix
 CHANGE_DOFS = tuple(policy.change_dofs(['flexion_deg', 'varus_deg', 'ie_deg']))
 
 
@@ -63,14 +65,17 @@ def change_rows(errors: pd.DataFrame, tol_deg: float = change.MATCH_TOL_DEG) -> 
 
 
 def coverage_rows(errors: pd.DataFrame) -> pd.DataFrame:
-    """kind 'coverage': per KEYS with a finite sd somewhere and DOF (flexion, varus), coverage_68 and coverage_95."""
+    """kind 'coverage': per KEYS, DOF (flexion, varus) and sd kind with a finite sd somewhere, coverage_68 and
+    coverage_95."""
     out = []
+    kinds = [(kind, prefix) for kind, prefix in SD_KINDS if f'{prefix}{DOFS[0]}' in errors]
     for key, part in errors.groupby(KEYS, sort=False):
-        for dof in DOFS:
-            sd = part[f'sd_{dof}'].to_numpy()
+        for dof, (kind, prefix) in ((d, k) for d in DOFS for k in kinds):
+            sd = part[f'{prefix}{dof}'].to_numpy()
             if not np.isfinite(sd).any():
                 continue
             row = {**dict(zip(KEYS, key, strict=True)), 'kind': 'coverage', 'dof': dof, 'band': ALL_BANDS}
+            row['sd_kind'] = kind
             for level in uncertainty.LEVELS:
                 share, n = uncertainty.coverage(part[dof].to_numpy(), sd, level)
                 row[f'coverage_{round(level * 100)}'] = share

@@ -10,9 +10,10 @@ In the estimator (core/estimate.py) the first pass uses B0 and gives the first-p
 knee_pose) then gives B0 @ se3_exp(c(flexion)), so the second pass gives M @ B0 @ se3_exp(c) = K @ se3_exp(c),
 row A's corrected bone pose (to rounding).
 
-describe_frame gives per frame: the posterior sd of flexion and varus, the per-DOF policy and the flags.
-The sd comes from the delta method on the residual's posterior covariance (the curve's uncertainty, without the
-frame noise; holds only: 0, the holds taken as exact). The knee pose inv(K_F E_F) K_T E_T = inv(E_F) T1 E_T depends
+describe_frame gives per frame: the sd of flexion and varus, the per-DOF policy and the flags. The posterior sd
+comes from the delta method on the residual's posterior covariance (the curve's uncertainty, without the frame
+noise; holds only: 0, the holds taken as exact). A model with a predictive noise (M13b) reports the predictive sd,
+sqrt(posterior variance + the noise variance of its K and knee-angle band); without one, the posterior sd. The knee pose inv(K_F E_F) K_T E_T = inv(E_F) T1 E_T depends
 only on the first-pass pose T1 and the twists, so no tattoo is needed.
 
 Flags (MASTER_PLAN 4.7; user, 2026-12-19): OUT_OF_FLEX_BAND (first-pass flexion outside the correction's band),
@@ -32,6 +33,7 @@ import numpy as np
 from calibrated_kabsch.core import knee_angles
 from calibrated_kabsch.core.calibration.base import Calibration
 from calibrated_kabsch.core.correction.holds import Hold, order_holds
+from calibrated_kabsch.core.correction.noise import PredictiveNoise
 from calibrated_kabsch.core.correction.residual import ResidualCorrection
 from calibrated_kabsch.core.correction.se3 import se3_exp, se3_log
 from calibrated_kabsch.core.correction.store import FittedCorrection
@@ -153,6 +155,7 @@ class CorrectionCalibration(Calibration):
     model_hash: str = ''
     model_label: str = ''
     base_label: str = ''
+    noise: PredictiveNoise | None = None  # frame-level noise of the predictive sd (M13b); None: posterior sd
 
     @property
     def label(self) -> str:
@@ -193,6 +196,15 @@ class CorrectionCalibration(Calibration):
             out[dof] = float(np.sqrt(max(jac @ sigma @ jac, 0.0)))
         return out
 
+    def predictive_sd(self, knee_pose: np.ndarray) -> dict[str, float]:
+        """sd (deg) of flexion and varus: the posterior sd plus the model's noise at this K and first-pass flexion
+        (the posterior sd alone without a noise)."""
+        sd = self.posterior_sd(knee_pose)
+        if self.noise is None:
+            return sd
+        flexion = self.flexion(knee_pose)
+        return {dof: float(self.noise.predictive_sd(self.k, dof, [v], [flexion])[0]) for dof, v in sd.items()}
+
     def flags(self, knee_pose: np.ndarray, result: PoseResult | None) -> list[str]:
         """The flags of FLAGS that hold for this frame (module docstring), in that order."""
         on = {OUT_OF_FLEX_BAND: bool(self.correction.band.out_of_band(self.flexion(knee_pose))[0])}
@@ -205,8 +217,8 @@ class CorrectionCalibration(Calibration):
         return [f for f in FLAGS if on.get(f, False)]
 
     def describe(self, knee_pose: np.ndarray, result: PoseResult | None = None) -> dict:
-        """Per frame (second pass): posterior sd of flexion and varus (deg), the policy per DOF, the flags."""
-        sd = self.posterior_sd(knee_pose)
+        """Per frame (second pass): sd of flexion and varus (deg; predictive_sd), the policy per DOF, the flags."""
+        sd = self.predictive_sd(knee_pose)
         info = {'sd_flexion_deg': sd['flexion_deg'], 'sd_varus_deg': sd['varus_deg']}
         info.update({f'policy_{dof}': policy for dof, policy in POLICY.items()})
         info['flags'] = FLAG_SEPARATOR.join(self.flags(knee_pose, result))
@@ -229,6 +241,8 @@ class CorrectionCalibration(Calibration):
             'flags_not_computed': list(NOT_COMPUTED),
             'policy': POLICY,
         }
+        if self.noise is not None:
+            d['correction']['sd'] = f'predictive: posterior plus noise ({self.noise.label})'
         return d
 
 
@@ -274,4 +288,5 @@ def calibrate_correction(
         model_hash=fitted.config_hash,
         model_label=fitted.label,
         base_label=base.label,
+        noise=fitted.noise,
     )

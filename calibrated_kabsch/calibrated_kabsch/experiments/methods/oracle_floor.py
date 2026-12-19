@@ -27,7 +27,8 @@ def errors(state, body: EvalBody) -> pd.DataFrame:
         flex.append(true_flexion(t))
     nan = np.full(len(rows), np.nan)
     m13 = {'ie_deg': np.concatenate(ie), 'true_flexion_deg': np.concatenate(flex)}
-    return rows.assign(**m13, sd_flexion_deg=nan, sd_varus_deg=nan)[ALL_COLUMNS]
+    sd = {c: nan for c in ('sd_flexion_deg', 'sd_varus_deg', 'psd_flexion_deg', 'psd_varus_deg')}
+    return rows.assign(**m13, **sd)[ALL_COLUMNS]
 
 
 METHOD = Method('oracle_floor', LABEL, no_fit, errors, oracle=True)

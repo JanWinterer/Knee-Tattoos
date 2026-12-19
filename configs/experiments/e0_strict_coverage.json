@@ -1,0 +1,10 @@
+{
+  "name": "e0_strict_coverage",
+  "description": "M13b step 5: coverage of the 68 and 95 % bands per K on the strict placement, before (posterior sd) and after (predictive sd = posterior plus frame-level noise per K, DOF and knee-angle band, from row A's own errors in inner cross-validation over the train bodies; holds only: its mean squared error on the train bodies). skel_pop32_strict_c00 and c09, 4-fold split by body, seed 0, K 0 to 5. Synthetic, ASSUMED amplitudes and consistency, TRACKING-ONLY.",
+  "datasets": ["skel_pop32_strict_c00", "skel_pop32_strict_c09"],
+  "split": {"type": "body_kfold", "n_folds": 4},
+  "ks": [0, 1, 2, 3, 4, 5],
+  "methods": ["kabsch", "holds_only", "row_A"],
+  "feature_set": "knee_angle",
+  "seed": 0
+}

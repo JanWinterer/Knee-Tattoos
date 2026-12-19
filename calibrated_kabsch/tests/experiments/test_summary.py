@@ -57,3 +57,17 @@ def test_coverage_rows_only_with_an_sd():
 
 def test_summary_has_the_three_kinds():
     assert set(summary.summary(errors())['kind']) == {'band', 'change', 'coverage'}
+
+
+def test_coverage_rows_per_sd_kind():
+    """M13b: posterior (sd_) and predictive (psd_) coverage are separate rows; a method with only a psd (holds
+    only) gets only predictive rows."""
+    e = errors()
+    e['psd_flexion_deg'] = np.where(e['method'] == 'row_A', 10.0, 0.5)
+    e['psd_varus_deg'] = e['psd_flexion_deg']
+    v = summary.coverage_rows(e)
+    a = v[v['method'] == 'row_A'].set_index(['sd_kind', 'dof'])
+    assert a.loc[('posterior', 'flexion_deg'), 'coverage_68'] == 0.0
+    assert a.loc[('predictive', 'flexion_deg'), 'coverage_68'] == 1.0
+    k = v[v['method'] == 'kabsch']
+    assert set(k['sd_kind']) == {'predictive'} and k.set_index('dof').loc['varus_deg', 'coverage_95'] == 0.25

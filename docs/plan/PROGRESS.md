@@ -186,6 +186,13 @@ Step 4, E0 old against strict:
   2. Holds only near the floor from K = 1: holds in flexion (K = 1: +0.06 to +0.54 deg, K = 2: +0.05 to +0.14) and in varus for three families; nonlinear_flexion varus needs K = 2 (K = 1: up to +1.11 / +1.54 deg at c05 / c09, as on the old layout's +0.60 / +0.96; K = 2: within +0.16 everywhere). On strict, holds only never undercuts the angle floor (the old layout had values down to -0.44).
   3. So the M8c conclusions hold on the strict placement, with one qualifier: on strict the K = 0 prior also helps at consistency 0 (likely a layout-driven Kabsch error shared by all bodies, not slide; not tested). screw_home_supine on its own (strict, RMSE flexion / varus): Kabsch 3.3 to 7.1 / 1.7 to 7.1, holds only K = 1 0.42 to 1.92 / 0.77 to 2.45, floor 0.45 to 1.86 / 0.73 to 2.43 deg (full lines at the end of the table document).
 
+User decisions for steps 5 to 6 (2026-12-19), recorded before any new number (replace decision b above):
+a. Coverage noise comes from row A's own errors, not from holds only (holds-only error contains the between-holds curve error that the posterior sd already covers, so it would count it twice at every K). Inner cross-validation over the training bodies: fit row A on the inner training bodies, predict the inner held-out bodies; per DOF, K and knee-angle band (binned by first-pass flexion): noise variance = mean squared row A error minus mean posterior variance, floored at 0. Predictive sd = sqrt(posterior variance + noise variance).
+b. Holds only gets its own band: its mean squared error per DOF, K and band, same binning. Coverage is reported for holds only too.
+c. If the 95 % band falls below target from heavy tails, report it, do not tune. Quantile intervals per band are the January fix.
+d. skel_017 with 7 tibia tattoos in two islands is accepted, recorded as a known case.
+Steps: 5. coverage fix as in a and b, deployed model refit on skel_pop32_strict_c00, coverage per K (68 and 95 %, flexion and varus, before and after, row A and holds only) on strict c00 and c09; target 68 % band 60 to 76 %, 95 % band 90 to 98 %. 5b. shared-error check: e0 on strict sta_off through the runner (Kabsch, holds only K = 1, row A K = 0 and 1, flexion and varus median and RMSE) next to strict c00, two lines on whether SKEL skinning at the strict sites explains the doubled Kabsch error and the K = 0 prior gain at consistency 0. 6. If the M8c conclusions hold (step 4: they do): MAIN_DATASET to `_strict`, STORY.md numbers (5b as a caveat to the K = 0 claim), learning viewer rebuilt, `make check`, tag `m13b-done`, push.
+
 ### M13 Metrics and policy (2026-12-19)
 
 Plan:

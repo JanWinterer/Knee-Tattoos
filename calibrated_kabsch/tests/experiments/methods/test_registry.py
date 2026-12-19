@@ -41,7 +41,7 @@ def test_every_method_gives_the_m8c_rows_bit_for_bit(tiny_exp):
         got = {name: m.errors(states[name], b) for name, m in METHODS.items()}
         for name, frame in got.items():
             assert list(frame.columns) == ALL_COLUMNS, name
-        for name, prior in (('row_A', states['row_A']), ('row_B', states['row_B'][b.family])):
+        for name, prior in (('row_A', states['row_A'][0]), ('row_B', states['row_B'][b.family])):
             ref = con.renamed(preview_body(prior, d.trials[body], ks, targets=d.targets[body])['errors'], 'X')
             for method, mine in (('kabsch', 'kabsch'), ('holds_only', 'holds_only'), ('prior_holds', name)):
                 want = ref[ref['method'] == method].reset_index(drop=True)

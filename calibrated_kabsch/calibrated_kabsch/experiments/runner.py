@@ -362,16 +362,17 @@ def summary_markdown(summ: pd.DataFrame, record: dict) -> str:
         v = part[part['kind'] == 'coverage']
         if len(v):
             lines += [
-                'Coverage of the posterior bands (share of frames; nominal 0.68 / 0.95; median sd in deg):',
+                'Coverage of the bands (share of frames; nominal 0.68 / 0.95; median sd in deg); posterior: the '
+                'posterior sd alone, predictive: posterior plus frame-level noise (M13b):',
                 '',
-                '| method | K | flexion 68 / 95 | varus 68 / 95 | median sd flexion / varus | frames |',
-                '|---|---|---|---|---|---|',
+                '| method | K | sd | flexion 68 / 95 | varus 68 / 95 | median sd flexion / varus | frames |',
+                '|---|---|---|---|---|---|---|',
             ]
-            idx = v.set_index(['method', 'holds', 'dof'])
-            for (m, k), _ in _ordered(v, order).groupby(['method', 'holds'], sort=False):
-                f, w = idx.loc[(m, k, 'flexion_deg')], idx.loc[(m, k, 'varus_deg')]
+            idx = v.set_index(['method', 'holds', 'sd_kind', 'dof'])
+            for (m, k, sk), _ in _ordered(v, order).groupby(['method', 'holds', 'sd_kind'], sort=False):
+                f, w = idx.loc[(m, k, sk, 'flexion_deg')], idx.loc[(m, k, sk, 'varus_deg')]
                 lines.append(
-                    f'| {m} | {k} | {f.coverage_68:.3f} / {f.coverage_95:.3f} | {w.coverage_68:.3f} / '
+                    f'| {m} | {k} | {sk} | {f.coverage_68:.3f} / {f.coverage_95:.3f} | {w.coverage_68:.3f} / '
                     f'{w.coverage_95:.3f} | {f.median_sd:.2f} / {w.median_sd:.2f} | {int(f.n)} |'
                 )
             lines.append('')

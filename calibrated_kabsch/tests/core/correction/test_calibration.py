@@ -2,6 +2,8 @@
 on two rigid clusters, the tibia rotated about X; each hold measures a bone pose off the Kabsch pose by a known twist.
 """
 
+import dataclasses
+
 import numpy as np
 import pytest
 
@@ -12,6 +14,7 @@ from calibrated_kabsch.core.correction.band import FlexionBand
 from calibrated_kabsch.core.correction.basis import FlexionBasis
 from calibrated_kabsch.core.correction.holds import Hold, order_holds
 from calibrated_kabsch.core.correction.model import CorrectionModel
+from calibrated_kabsch.core.correction.noise import PredictiveNoise
 from calibrated_kabsch.core.correction.piecewise import PiecewiseLinearCorrection
 from calibrated_kabsch.core.correction.residual import ResidualPrior
 from calibrated_kabsch.core.correction.se3 import se3_exp
@@ -181,3 +184,22 @@ def test_dof_sd_equals_posterior_sd_per_frame():
         for dof in cc.SD_DOFS:
             assert batched[dof][n] == pytest.approx(one[dof], rel=1e-9, abs=1e-12)
     assert batched['flexion_deg'].min() > 0  # tau 1: a real posterior, so the test can fail
+
+
+def test_predictive_sd_adds_the_noise_of_its_k_and_band():
+    """M13b: with a noise, describe reports sqrt(posterior sd^2 + noise variance of its K and band); without one,
+    the posterior sd as before."""
+    var = {k: {'flexion_deg': np.array([1.0, 4.0]), 'varus_deg': np.array([0.25, 9.0])} for k in range(4)}
+    noisy = dataclasses.replace(fitted(1.0), noise=PredictiveNoise((-90.0, -30.0, 120.0), var, 'test'))
+    for deg, band in ((45.0, 0), (10.0, 1)):  # first-pass flexion -45 and -10 deg here
+        plain = estimate_frame(
+            markers_at(deg), SEGMENT_MAP, cc.calibrate_correction(BASE, fitted(1.0), HOLDS, SEGMENT_MAP, k=1)
+        )
+        calib = cc.calibrate_correction(BASE, noisy, HOLDS, SEGMENT_MAP, k=1)
+        r = estimate_frame(markers_at(deg), SEGMENT_MAP, calib)
+        post = calib.posterior_sd(r.T_FT_first_pass)
+        assert plain.calibration_info['sd_flexion_deg'] == post['flexion_deg']
+        for dof in ('flexion_deg', 'varus_deg'):
+            want = np.sqrt(post[dof] ** 2 + var[1][dof][band])
+            assert r.calibration_info[f'sd_{dof}'] == pytest.approx(want, rel=1e-12)
+    assert 'predictive' in calib.to_dict()['correction']['sd']

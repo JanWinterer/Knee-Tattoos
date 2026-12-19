@@ -34,9 +34,10 @@ import numpy as np
 from calibrated_kabsch.core.correction.band import FlexionBand
 from calibrated_kabsch.core.correction.basis import FlexionBasis
 from calibrated_kabsch.core.correction.model import CorrectionModel
+from calibrated_kabsch.core.correction.noise import PredictiveNoise
 from calibrated_kabsch.core.correction.residual import ResidualPrior, Strength, as_strength
 
-FORMAT_VERSION = 2  # 2: high_residual gate (M11)
+FORMAT_VERSION = 3  # 2: high_residual gate (M11); 3: predictive noise (M13b)
 MODEL_NPZ = 'model.npz'
 MODEL_JSON = 'model.json'
 LABELS = ('SYNTHETIC', 'ASSUMED amplitudes', 'TRACKING-ONLY')  # every model fitted on simulated data says these
@@ -64,6 +65,7 @@ class FittedCorrection:
     order they are added, K = 1 first; the reference hold (0 deg) is always used. fit: the hashed fit config.
     families, labels, label: what the model was trained on and what its results must say.
     residual_gate_mm: segment -> HIGH_RESIDUAL gate (mm, module docstring); empty: the flag is not computed.
+    noise: frame-level noise per K, DOF and knee-angle band for the predictive sd (M13b); None: posterior sd only.
     """
 
     prior: ResidualPrior
@@ -74,6 +76,7 @@ class FittedCorrection:
     label: str = ''
     residual_gate_mm: dict[str, float] = field(default_factory=dict)
     extra: dict = field(default_factory=dict, compare=False)  # free JSON-ready notes (e.g. the tuning record)
+    noise: PredictiveNoise | None = None
 
     def __post_init__(self):
         missing = sorted(set(self.prior.models) - set(self.prior.per_k))
@@ -135,6 +138,7 @@ def save(fitted: FittedCorrection, folder: str | Path) -> Path:
             'rms_mm': {seg: float(v) for seg, v in fitted.residual_gate_mm.items()},
         },
         'extra': fitted.extra,
+        'predictive_noise': None if fitted.noise is None else fitted.noise.to_dict(),
     }
     np.savez(folder / MODEL_NPZ, **arrays)
     (folder / MODEL_JSON).write_text(json.dumps(record, indent=1) + '\n')
@@ -208,4 +212,5 @@ def load(folder: str | Path, expected_config_hash: str | None = None) -> FittedC
         record['label'],
         {seg: float(v) for seg, v in record['high_residual']['rms_mm'].items()},
         record.get('extra', {}),
+        None if record.get('predictive_noise') is None else PredictiveNoise.from_dict(record['predictive_noise']),
     )

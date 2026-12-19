@@ -1,0 +1,10 @@
+{
+  "name": "e0_strict_sta_off",
+  "description": "M13b step 5b: shared-error check. E0 on the strict placement with every skin artefact off (skel_pop32_strict_sta_off) next to skel_pop32_strict_c00: what is left is SKEL skinning at the strict sites, tracking noise and the oracle calibration. 4-fold split by body, seed 0, K 0 to 5. Synthetic, TRACKING-ONLY.",
+  "datasets": ["skel_pop32_strict_sta_off", "skel_pop32_strict_c00"],
+  "split": {"type": "body_kfold", "n_folds": 4},
+  "ks": [0, 1, 2, 3, 4, 5],
+  "methods": ["kabsch", "holds_only", "row_A", "oracle_angle"],
+  "feature_set": "knee_angle",
+  "seed": 0
+}

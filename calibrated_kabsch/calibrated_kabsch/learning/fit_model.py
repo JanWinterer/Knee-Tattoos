@@ -4,7 +4,9 @@
 Row A (learning/consistency.py): the residual prior on straight lines through the holds, fitted on the training
 bodies of every mix, with tau and the noise scale per K and per DOF from inner cross-validation over those bodies.
 fold None trains on every body of the dataset (the model to deploy); fold f trains on the bodies not in test fold
-f of the M8c split and gives the prior M8c used for that fold, bit for bit.
+f of the M8c split and gives the prior M8c used for that fold, bit for bit. M13b: the model carries the frame-level
+noise of its predictive sd, from row A's own errors in inner cross-validation over the train bodies
+(learning/noise.py).
 
 Synthetic data, ASSUMED artefact amplitudes, oracle calibration and simulator holds: TRACKING-ONLY.
 """
@@ -30,6 +32,7 @@ from calibrated_kabsch.learning.consistency import (
     tune_holds,
 )
 from calibrated_kabsch.learning.fit_population import RIDGE
+from calibrated_kabsch.learning.noise import row_a_noise
 from calibrated_kabsch.learning.preview import EXTRA_HOLD_ORDER_DEG
 from calibrated_kabsch.learning.prior_strength import NOISE_GRID, TAU_GRID
 from calibrated_kabsch.learning.targets import Targets
@@ -63,6 +66,7 @@ def fit_model(folder: str | Path, fold: int | None = None, ks=HOLDS, n_folds: in
     keep = sorted(tuned.per_k)
     info = {k: v for k, v in tuned.info.items() if k in keep}
     prior = ResidualPrior({k: tuned.models[k] for k in keep}, tuned.label, info=info, per_k=dict(tuned.per_k))
+    noise = row_a_noise(d, train, tuned, keep, n_folds)
     fit = {
         'method': METHOD,
         'datasets': [{'name': d.manifest.name, 'config_hash': d.manifest.config_hash}],
@@ -77,6 +81,7 @@ def fit_model(folder: str | Path, fold: int | None = None, ks=HOLDS, n_folds: in
         'tuned_ks': list(tune_holds(tuple(ks))),
         'hold_order_deg': list(EXTRA_HOLD_ORDER_DEG),
         'tuning': {'per_dof': True, 'tau_grid': list(TAU_GRID), 'noise_grid': list(NOISE_GRID)},
+        'predictive_noise': noise.label,
     }
     record = dataset_record(d.manifest)
     fit['population_consistency'] = record['consistency']
@@ -85,7 +90,7 @@ def fit_model(folder: str | Path, fold: int | None = None, ks=HOLDS, n_folds: in
     families = tuple(sorted({d.family_of[b] for b in train}))
     gate = residual_gate([d.targets[b] for b in train])
     logger.info('%s: row A fitted on %d bodies (%s)', d.manifest.name, len(train), ', '.join(families))
-    return FittedCorrection(prior, tuple(EXTRA_HOLD_ORDER_DEG), fit, families, LABELS, label, gate)
+    return FittedCorrection(prior, tuple(EXTRA_HOLD_ORDER_DEG), fit, families, LABELS, label, gate, noise=noise)
 
 
 def residual_gate(targets: list[dict[str, Targets]], percentile: float = HIGH_RESIDUAL_PERCENTILE) -> dict[str, float]:
