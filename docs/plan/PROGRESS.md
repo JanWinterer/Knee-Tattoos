@@ -124,6 +124,24 @@ c. Demo fallback: if steps 4 and 5 are not done by Monday evening (2026-12-21), 
 
 Plan (continues step 2): 1. `screw_home_supine` preset; recount admissible area and points at 15 mm per body and segment, camera check on holds, exam, screw_home_supine and random; stop if any body fails. 2. One PNG per segment for 3 bodies (admissible region and placed tattoos on the SKEL mesh) under `docs/plan/figures/`. 3. `_strict` datasets (c00, c05, c09, both E10 controls, sta_off) in the background; skinning check on the shared-slide control. 4. E0 on the three `_strict` datasets, one table old against strict (exam and random only). 5. Coverage fix. 6. Only if the M8c conclusions hold: MAIN_DATASET, STORY.md, learning viewer.
 
+Step 1 with screw_home_supine (passes the stop rule on every body):
+- Code: `sim/motion_presets.screw_home_supine` (`screw_home`'s table with `hip_flex_deg` = 0.5 x `flexion_deg`), registered in `PRESETS`. Tests (`tests/sim/test_motion_table.py`): `screw_home`'s table is pinned by its sha256 (unchanged); `screw_home_supine` equals `screw_home` in every column but `hip_flex_deg`. The 13 old dataset configs keep their pinned hashes (`tests/sim/test_placement.py`). `configs/datasets/skel_pop32_strict_c00.json`: motions exam, screw_home_supine, random (never generated before, so no hash to keep).
+- Count: `OMP_NUM_THREADS=1 .venv/bin/python outputs/logs/strict_layout_count.py configs/datasets/skel_pop32_strict_c00.json outputs/strict_layout_supine` and `OMP_NUM_THREADS=1 .venv/bin/python outputs/logs/strict_facing_by_motion.py configs/datasets/skel_pop32_strict_c00.json outputs/logs/strict_facing_by_motion_supine.csv` at `30acf97` plus the preset and the config change (the same scripts as the stopped count); every motion of the body exported with SKEL (holds, exam, screw_home_supine, random), camera check on every frame of all four. Logs `outputs/logs/strict_layout_count_supine.log`, `strict_facing_by_motion_supine.log`, summary `strict_supine_reading.log`; per-body CSV and layout files `outputs/strict_layout_supine/` (not committed). Min / median / max over the 32 bodies:
+
+  | segment | admissible area (cm2) | points that fit at 15 mm | tattoos placed | patch extent (mm) | heights of the tattoos (mm) | bodies failing |
+  |---|---|---|---|---|---|---|
+  | FEMUR | 22.4 / 30.2 / 40.0 | 9 / 12 / 17 | 8 on every body | 72.8 / 78.0 / 87.0 | +80.0 to +150.0 | 0 of 32 |
+  | TIBIA | 9.6 / 44.2 / 63.7 | 7 / 18 / 26 | 8 on 31 bodies, 7 on skel_017 | 119.9 / 144.1 / 160.5 | -314.6 to -117.1 | 0 of 32 |
+
+  Admissible area with the camera check on one motion alone, min / median / max cm2:
+
+  | segment | band and sector only | holds | exam | screw_home_supine | random | all motions |
+  |---|---|---|---|---|---|---|
+  | FEMUR | 35.0 / 46.0 / 60.0 | 22.4 / 30.2 / 40.0 | 25.2 / 34.3 / 44.1 | 25.3 / 34.5 / 44.1 | 29.7 / 39.5 / 49.6 | 22.4 / 30.2 / 40.0 |
+  | TIBIA | 49.0 / 69.2 / 84.2 | 49.0 / 69.2 / 84.2 | 49.0 / 69.2 / 84.2 | 49.0 / 69.2 / 84.2 | 9.6 / 44.2 / 63.7 | 9.6 / 44.2 / 63.7 |
+
+- Reading: with the hip flexing, screw_home_supine keeps the whole tibia region in view (as exam does). The tibia is now limited by `random` alone (its random hip and knee curves), worst on skel_017 (9.6 cm2, 7 points at 15 mm, so 7 tibia tattoos there: the stop rule needs 6, the layout places up to 8). The femur is limited by the holds (hip 55, knee 110 deg), unchanged from the stopped count. Old datasets and the old `screw_home` unchanged.
+
 ### M13 Metrics and policy (2026-12-19)
 
 Plan:

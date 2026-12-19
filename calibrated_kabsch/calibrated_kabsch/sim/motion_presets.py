@@ -6,6 +6,9 @@
                 during every stress test and the hip flexing by half the knee flexion (heel slide)
     screw_home  flexion 0 -> 90 -> 0 with internal rotation coupled to the first 20 deg of flexion, so the
                 tibia rotates externally in the last 20 deg of extension
+    screw_home_supine  the knee path of screw_home with the hip flexing by half the knee flexion, as in exam:
+                supine knee replacement keeps the foot on the table, so the hip flexes with the knee
+                (user, 2026-12-19); the strict-placement datasets use it in place of screw_home
     random      smooth random curves for all nine angles and shifts, within amplitude limits, from a seed
     calibration_holds  still holds at 0, 30, 60 and 90 deg flexion joined by smooth moves, hip flexing by half
                 the knee flexion as in exam: the calibration poses of a multi-pose calibration
@@ -293,6 +296,23 @@ def screw_home(n_frames: int = 61, max_flexion_deg: float = 90.0) -> pd.DataFram
     return validate_motion_table(table)
 
 
+def screw_home_supine(
+    n_frames: int = 61, max_flexion_deg: float = 90.0, hip_per_knee: float = EXAM_HIP_PER_KNEE
+) -> pd.DataFrame:
+    """screw_home with the hip flexing with the knee (foot on the table, as in exam).
+
+    Args:
+        n_frames, max_flexion_deg: as in screw_home.
+        hip_per_knee: hip flexion per degree of knee flexion; 0.5 as in exam.
+
+    Returns:
+        The validated motion table: every knee column equal to screw_home's, hip_flex_deg coupled.
+    """
+    table = screw_home(n_frames, max_flexion_deg)
+    table['hip_flex_deg'] = hip_per_knee * table['flexion_deg']
+    return validate_motion_table(table)
+
+
 def smooth_random_curve(rng: np.random.Generator, n_frames: int) -> np.ndarray:
     """A smooth random curve that is 0 at the first frame and has a largest absolute value of 1.
 
@@ -345,6 +365,7 @@ PRESETS = {
     'knee_bend': knee_bend,
     'exam': exam,
     'screw_home': screw_home,
+    'screw_home_supine': screw_home_supine,
     'random': random_motion,
     'calibration_holds': calibration_holds,
 }

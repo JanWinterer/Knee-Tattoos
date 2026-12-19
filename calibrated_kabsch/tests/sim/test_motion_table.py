@@ -1,5 +1,6 @@
 """Motion table loader (sim/motion_table.py) and presets (sim/motion_presets.py)."""
 
+import hashlib
 import itertools
 
 import numpy as np
@@ -115,6 +116,23 @@ def test_screw_home_rotation_follows_the_first_20_degrees():
     beyond_range = flexion_deg >= motion_presets.SCREW_HOME_RANGE_DEG
     assert np.allclose(ie_deg[beyond_range], motion_presets.SCREW_HOME_DEG)
     assert (ie_deg[~beyond_range] < motion_presets.SCREW_HOME_DEG).all()
+
+
+# sha256 of screw_home().to_numpy().tobytes() before screw_home_supine was added (M13b, 2026-12-19)
+SCREW_HOME_SHA256 = '1ab568a1076035f2e3d2c047a5e268515f9aeb3a8585b268e98ea6477e3bb524'
+
+
+def test_screw_home_is_unchanged():
+    table = motion_presets.screw_home()
+    assert hashlib.sha256(table.to_numpy().tobytes()).hexdigest() == SCREW_HOME_SHA256
+
+
+def test_screw_home_supine_keeps_the_knee_path_and_flexes_the_hip():
+    supine, plain = motion_presets.screw_home_supine(), motion_presets.screw_home()
+    assert supine.drop(columns='hip_flex_deg').equals(plain.drop(columns='hip_flex_deg'))
+    assert np.allclose(supine['hip_flex_deg'], motion_presets.EXAM_HIP_PER_KNEE * plain['flexion_deg'])
+    assert supine['hip_flex_deg'].max() == 0.5 * plain['flexion_deg'].max()
+    assert motion_presets.make_preset('screw_home_supine').equals(supine)
 
 
 def test_random_preset_is_seeded_and_within_limits():
