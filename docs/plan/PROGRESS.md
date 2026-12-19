@@ -106,6 +106,24 @@ Step 4, viewer polish (`viz/knee_viz/templates/learning.html`; what worked is ke
 - Test `test_learning_browser.py::test_camera_presets_method_toggles_and_png_export` (preset distances, a Show button hides the method's bone and panel line and unchecks its checkbox, PNG data URL). Self test on the rebuilt strict page: distances 1.849 / 1.906 / 1.906 / 0.588 m, toggle as expected, PNG 49 kB (log `outputs/logs/m14_step4_selftest.log`). Screenshots checked by eye (`#frame=60`, `#frame=60&view=close&mag=10`).
 - `make check-fast` exit 0, 69.8 s wall (1391, 154, viz 136), log `outputs/logs/m14_step4_check_fast.log`.
 
+Step 5, `python -m knee_viz dashboard` (one offline page from saved results only):
+- `viz/knee_viz/dashboard.py` (page: header with the labels SYNTHETIC, ASSUMED amplitudes, TRACKING-ONLY; summary panel = the limit and the four findings of `docs/plan/STORY.md`, read at build time; the learning viewer inlined as an iframe `srcdoc`; five figures as inline PNG) and `viz/knee_viz/plots/compare.py` (figures and exact pooling over families: RMSE = sqrt(sum n rmse^2 / sum n), coverage n-weighted). CLI: `python -m knee_viz dashboard [--dataset] [--learning] [--e0] [--coverage] [--sta-off] [--story] [--out] [--open]`; runner inputs by experiment name take the newest `<hash>/` under `outputs/experiments/<name>`. Every runner folder must have split `body_kfold` (else ValueError); learning files must carry a fold per body.
+- Panels: (1) summary; (2) learning viewer; (3) error vs K for the six DOFs and the joint centre distance from the learning files (held-out bone poses, every test motion, K 0 to 3) with each council badge and the angle-space floor from e0_strict where the summary has it (flexion, varus; no IE band rows exist); (4) flexion and varus RMSE per knee-angle band (Kabsch, holds only K = 1, row A K = 0 and 1, floor) from e0_strict summary.csv; (5) coverage of the 68 and 95 % predictive bands per K, strict c00 and c09, targets shaded, from e0_strict_coverage; (6) old layout against strict, flexion RMSE vs K, exam and random only, from e0_strict errors.csv; (7) STA-off control from e0_strict_sta_off. Colours as in the viewer (Kabsch orange, holds only blue, prior + holds green).
+- Command: `.venv/bin/python -m knee_viz dashboard` -> `outputs/viz/dashboard.html` (4.7 MB, 2.5 s wall). Inputs: learning `output/calibrated_kabsch/learning/skel_pop32_strict_c00` (f9cff2f69b1a), e0_strict b9c6340ecefc, e0_strict_coverage d3b23213c2e3, e0_strict_sta_off 06e300ad9f5d. Screenshot in headless Chrome checked by eye: summary, viewer (renders inside the iframe), five figures.
+- Numbers on the page (RMSE, skel_pop32_strict_c00, 32 test bodies, every test motion, 8992 frames per cell; printed by `compare.six_dof_table` on the learning files above):
+
+  | method | K | flexion deg | varus deg | IE deg | ML mm | AP mm | PD mm | joint centre mm |
+  |---|---|---|---|---|---|---|---|---|
+  | Kabsch | - | 5.55 | 5.95 | 5.93 | 11.82 | 9.72 | 20.39 | 24.06 |
+  | holds only | 1 | 1.29 | 1.73 | 1.91 | 2.72 | 2.91 | 4.22 | 4.49 |
+  | row A | 0 | 3.62 | 3.90 | 4.86 | 7.76 | 7.82 | 6.47 | 8.56 |
+  | row A | 1 | 1.25 | 1.72 | 1.89 | 2.54 | 2.65 | 2.53 | 3.76 |
+  | row A | 3 | 1.18 | 1.68 | 1.82 | 2.45 | 2.52 | 2.32 | 3.59 |
+
+  Checks against earlier records: STA-off pooled Kabsch 4.40 and row A K = 0 0.43 deg flexion (STORY.md: 4.4, 0.43); old against strict pooled over families lies inside the per-family M13b values (`M13B_OLD_VS_STRICT.md`). Synthetic, ASSUMED amplitudes, TRACKING-ONLY; translations and the joint centre are WITHHOLD (diagnostic display, not a result).
+
+Step 6, smoke test `viz/tests/test_dashboard.py` (no golden; hand-made learning predictions and three runner folders): page builds with all seven panels, five figures, the three labels and the STORY points, the viewer inlined (no `vendor/` fetch); `six_dof_table` reads all six DOFs and the joint centre (a femur shift of 4 / 2 / 1 mm gives that joint centre RMSE); pooling exact; a split that is not by body is refused; the CLI takes the newest runner folder by name. `make check-fast` exit 0, 59.3 s wall (1391, 154, viz 145), log `outputs/logs/m14_step6_check_fast.log`.
+
 ### M13b Strict placement and coverage fix, before M14 (2026-12-19)
 
 Decisions recorded before any new number (user, 2026-12-19; also in MASTER_PLAN 9 "Strict tattoo placement"):
