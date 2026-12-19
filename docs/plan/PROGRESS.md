@@ -47,6 +47,29 @@ Newest entry on top. Per milestone: plan, what changed (files), commands run wit
 
 Phase tags: `phase-0-done` on `8b89a8d` (M1). `phase-1-done` on the commit that adds the Phase 1 review entry below (the last commit, as the user asked). `phase-2-done` on the commit that adds the Phase 2 review entry below, the same way.
 
+### Skinning check on skel_pop32_e10_shared_slide (2026-12-19, report only)
+
+User (2026-12-19): where does the 56.5 mm cluster shape change of E10 control 2 come from? No data or code change; the band stays as it is (user decides).
+
+- Command: `.venv/bin/python outputs/logs/skinning_check.py output/calibrated_kabsch/datasets/skel_pop32_e10_shared_slide outputs/logs/skinning_check_shared_slide_pairs.csv` at `d085caf` (script and full per-pair CSV, 7168 rows = 32 bodies x 4 motions x 2 segments x 28 pairs, under `outputs/logs/`, not committed; printout `outputs/logs/skinning_check_shared_slide.log`).
+- Measure: per shard and pair within a segment, the largest |d(frame) - d(frame 0)| of the true tattoo distance; frame 0 is pose 0 (knee 0, hip 0 in every shard). Max minus min over the frames gives the same maxima. Height: pose-0 height above the knee along the femur anatomical Z (origin at the knee centre), as `band_masks` measures it. "Within X mm": both tattoos of the pair at |height| <= X.
+- Reproduces the step 5 numbers: FEMUR 56.5 mm, TIBIA 36.0 mm.
+
+Worst pairs (the ten largest per segment all sit at the same frame):
+
+| segment | kept | pairs | largest change (mm) | body, pair | heights at pose 0 (mm) | motion, frame | hip flexion, knee flexion (deg) |
+|---|---|---|---|---|---|---|---|
+| FEMUR | all (100 to 319 mm) | 3584 | 56.5 | skel_014, 0-5 | +300.3, +142.2 | calibration_holds, 125 | 55, 110 |
+| FEMUR | both within 200 mm | 412 | 22.1 | skel_027, 1-3 | +106.1, +196.6 | calibration_holds, 127 | 55, 110 |
+| FEMUR | both within 150 mm | 104 | 10.7 | skel_010, 1-7 | +103.2, +141.5 | calibration_holds, 125 | 55, 110 |
+| TIBIA | all (50 to 320 mm) | 3584 | 36.0 | skel_026, 9-13 | -316.9, -53.3 | calibration_holds, 125 | 55, 110 |
+| TIBIA | both within 200 mm | 1076 | 30.7 | skel_026, 10-13 | -191.2, -53.3 | calibration_holds, 125 | 55, 110 |
+| TIBIA | both within 150 mm | 424 | 20.9 | skel_010, 12-13 | -55.9, -120.1 | exam, 48 | 45, 90 |
+
+Largest change by the farther tattoo's distance from the knee (mm; median over pair-shards in brackets): FEMUR 100-150 10.7 (5.3), 150-200 22.1 (6.3), 200-250 29.2 (6.2), 250-320 56.5 (7.2); TIBIA 50-150 20.9 (6.2), 150-200 30.7 (7.2), 200-250 31.5 (4.5), 250-320 36.0 (4.1). By motion (largest, FEMUR / TIBIA): calibration_holds 56.5 / 36.0, exam 45.4 / 32.9 (knee 90, hip 45), random 33.4 / 32.1, screw_home 19.6 / 31.2. Per body and pair, the worst change over the motions: FEMUR median 9.7, p90 24.8, p99 52.6; TIBIA median 6.1, p90 20.4, p99 33.5.
+
+Reading: the femur extremes come from the top of the thigh band (tattoo 0, about 300 mm above the knee) at the deepest hold, hip 55 and knee 110 deg, where SKEL's skin near the hip and the knee crease both deform. Keeping only femur tattoos within 150 mm drops the largest change to 10.7 mm (200 mm: 22.1). The tibia changes less with distance: the worst within 150 mm is still 20.9 mm, from the tattoo just below the knee (about 50 mm) at knee 90 deg. Typical pairs change 6 to 10 mm. Band unchanged; the user decides.
+
 ### M12 Methods, experiments, runner (2026-12-19)
 
 Steps as rewritten by the user (2026-12-19, MILESTONES M12): registry, experiment config, runner, M8c port as `e0_consistency`, E7 configs and the E10 rigid-slide dataset config written and dry-run checked (not run), tag `m12-done`.
