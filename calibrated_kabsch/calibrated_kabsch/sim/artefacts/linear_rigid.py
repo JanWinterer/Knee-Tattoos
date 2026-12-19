@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from calibrated_kabsch.sim.artefacts.base import SkinFamily, SkinMotion, blend_tree, check_range, skin_weights
+from calibrated_kabsch.sim.artefacts.base import SkinFamily, SkinMotion, blend_tree, check_range, slide_weights
 from calibrated_kabsch.sim.sta_field import (
     draw_rigid_coefficients,
     joint_drivers_rad,
@@ -29,6 +29,7 @@ class Params:
     translation_mm_per_rad: float = 5.0
     tissue_link: bool = False
     population_consistency: float = 0.0
+    shared_slide: bool = False  # every tattoo site of a segment the same slide (base.slide_weights; E10 control)
 
     def __post_init__(self):
         check_range('rotation_deg_per_rad', self.rotation_deg_per_rad, 0.0)
@@ -48,7 +49,7 @@ def displacement(motion: SkinMotion, params: Params, coefficients: dict, scale: 
         for segment, (rotation, translation) in coefficients.items()
     }
     slides = linear_slides(scaled, joint_drivers_rad(motion.table))
-    return slide_displacement(motion.npz, slides, skin_weights(motion), motion.side)
+    return slide_displacement(motion.npz, slides, slide_weights(motion, params), motion.side)
 
 
 def blend(own: dict, shared: dict, w_own: float, w_shared: float) -> dict:

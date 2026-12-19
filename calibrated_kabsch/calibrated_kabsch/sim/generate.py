@@ -52,7 +52,8 @@ from calibrated_kabsch.sim.artefacts.registry import make_artefact
 from calibrated_kabsch.sim.dataset_config import DatasetConfig, Split
 from calibrated_kabsch.sim.motion_presets import PRESET_FPS, calibration_hold_frames, calibration_holds, make_preset
 from calibrated_kabsch.sim.population import derived_seed, measured, population_body
-from calibrated_kabsch.sim.shards import body_layout, body_npz, make_shard
+from calibrated_kabsch.sim.shards import body_layout, body_npz, layout_sites, make_shard
+from calibrated_kabsch.sim.skin_source import body_rest, bone_fixed_npz
 
 GENERATOR_VERSION = 'generate 1.0'
 GENERATE_JSON = 'generate.json'
@@ -105,7 +106,7 @@ def body_shards(task: BodyTask) -> list[dict]:
     mix = config.mix_of(task.index)
     rows = []
     with tempfile.TemporaryDirectory(prefix=f'{body.body_id}_') as tmp:
-        layout = None
+        layout = rest = None
         for motion in (HOLDS_MOTION, *config.motions):  # holds first: its frame 0 is the body's rest pose
             table, hold_frames = motion_table(config, motion)
             npz, export, table = body_npz(body, table, config.side, tmp)
@@ -113,6 +114,10 @@ def body_shards(task: BodyTask) -> list[dict]:
                 if body.generator == 'skel':
                     body = measured(body, export)
                 layout = body_layout(npz, config.n_tattoos_per_segment)
+                if config.skin_source == 'bone_fixed':
+                    rest = body_rest(npz, layout_sites(layout))
+            if rest is not None:
+                npz = bone_fixed_npz(npz, rest)
             seed = shard_seed(config.recording_seed, body.seed, motion)
             info = ShardInfo(
                 body=body,

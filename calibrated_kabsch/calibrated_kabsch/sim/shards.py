@@ -172,11 +172,17 @@ def shard_trial(npz: dict, layout: BodyLayout, info: ShardInfo, calib_poses: lis
     )
 
 
+def layout_sites(layout: BodyLayout) -> dict[str, np.ndarray]:
+    """segment -> the skin vertices of its tattoos."""
+    return {s: np.array([v for v, g in zip(layout.vertices, layout.segments, strict=True) if g == s]) for s in SEGMENTS}
+
+
 def make_shard(
     npz: dict, table: pd.DataFrame, layout: BodyLayout, info: ShardInfo, calib_poses: list[list[int]] | None = None
 ) -> Shard:
     """The shard of a body's 6-DOF npz (no skin artefact yet) moved by table, with info.artefacts applied.
     calib_poses: see shard_trial."""
     side = str(npz['side'])
-    skin = apply_skin(SkinMotion(npz, table, side, LAYOUT_FPS), info.artefacts, info.body.anthropometrics)
+    motion = SkinMotion(npz, table, side, LAYOUT_FPS, layout_sites(layout))
+    skin = apply_skin(motion, info.artefacts, info.body.anthropometrics)
     return shard_from_trial(shard_trial(skin, layout, info, calib_poses), info, table)

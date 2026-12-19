@@ -31,6 +31,8 @@ from calibrated_kabsch.sim.artefacts import (
 )
 from calibrated_kabsch.sim.artefacts.base import (
     CONSISTENCY,
+    SHARED_SLIDE,
+    SHARED_SLIDE_LABEL,
     HoldFamily,
     MarkerContext,
     MarkerFamily,
@@ -43,6 +45,7 @@ from calibrated_kabsch.sim.artefacts.base import (
     family_rng,
     family_seed,
     pattern_rng,
+    shared_slide,
     tissue_linked,
     tissue_scale,
     with_consistency,
@@ -96,6 +99,8 @@ def load_family_config(path: str | Path) -> tuple[str, object]:
         problems.append("the label must say 'ASSUMED'")
     notes = values.get('notes', {})
     for key in asdict(params):
+        if key == SHARED_SLIDE and not shared_slide(params):
+            continue  # a switch, off: no tissue value to note
         if 'ASSUMED' not in notes.get(key, ''):
             problems.append(f"the note of {key!r} must say 'ASSUMED'")
     if problems:
@@ -114,16 +119,21 @@ def config_paths(path: str | Path) -> list[Path]:
 
 def params_record(params) -> dict:
     """The family's settings as stored in shard records and hashed in dataset configs: asdict(params), but
-    without population_consistency at 0, so records and hashes made before M8c stay the same."""
+    without population_consistency at 0 and shared_slide off, so records and hashes made before M8c and M12 stay
+    the same."""
     values = asdict(params)
     if values.get(CONSISTENCY) == 0.0:
         del values[CONSISTENCY]
+    if values.get(SHARED_SLIDE) is False:
+        del values[SHARED_SLIDE]
     return values
 
 
 def artefact_label(params) -> str:
-    """ARTEFACT_LABEL, plus TISSUE_LINK_LABEL with the tissue link on and the population consistency if above 0."""
-    return with_consistency(with_tissue_link(ARTEFACT_LABEL, tissue_linked(params)), consistency_of(params))
+    """ARTEFACT_LABEL, plus TISSUE_LINK_LABEL with the tissue link on, the population consistency if above 0 and
+    SHARED_SLIDE_LABEL with shared_slide on."""
+    label = with_consistency(with_tissue_link(ARTEFACT_LABEL, tissue_linked(params)), consistency_of(params))
+    return f'{label}; {SHARED_SLIDE_LABEL}' if shared_slide(params) else label
 
 
 def make_artefact(name: str, params, body_seed: int, shard_seed: int) -> Artefact:
@@ -154,7 +164,7 @@ def skin_displacement(
     family = get_family(name)
     if family.kind != 'skin':
         raise ValueError(f'{name} is a {family.kind} family, not a skin family')
-    motion = SkinMotion(motion.npz, validate_motion_table(motion.table), motion.side, motion.fps)
+    motion = SkinMotion(motion.npz, validate_motion_table(motion.table), motion.side, motion.fps, motion.sites)
     scale = tissue_scale(tissue_linked(params), anthropometrics)
     return family.displacement(motion, params, skin_coefficients(name, params, body_seed), scale)
 

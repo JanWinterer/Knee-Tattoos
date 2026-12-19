@@ -40,6 +40,8 @@ KINDS = ('skin', 'markers', 'holds')
 TISSUE_LINK_LABEL = 'ASSUMED tissue link'
 CONSISTENCY_LABEL = 'ASSUMED population consistency'
 CONSISTENCY = 'population_consistency'  # the Params field of the slide families
+SHARED_SLIDE = 'shared_slide'  # the switch of the slide families (E10 control 2); off: not in the records
+SHARED_SLIDE_LABEL = 'shared slide: every tattoo site of a segment gets the same slide'
 AMOUNT_LOG_SD = 0.3  # ASSUMED: log-normal spread of the body amount a (about 0.5 to 1.7 at +-2 SD)
 PATTERN_ROOT = zlib.crc32(b'population pattern')  # root seed of the shared pattern streams
 AMOUNT_KEY = zlib.crc32(b'population amount')  # child of the body's tissue stream that draws its amount
@@ -53,12 +55,14 @@ Markers = dict[int, dict[int, np.ndarray]]  # {frame: {tattoo id: (3,) metres}}
 @dataclass(frozen=True)
 class SkinMotion:
     """What a skin family moves: a 6-DOF npz (bones in place, skin_verts_no_sta), the motion table it was
-    made with, the leg, and the frame rate (s per frame matters for hysteresis only)."""
+    made with, the leg, the frame rate (s per frame matters for hysteresis only) and the tattoo sites (read
+    only by a slide family with shared_slide on)."""
 
     npz: dict
     table: pd.DataFrame
     side: str
     fps: float = LAYOUT_FPS
+    sites: dict[str, np.ndarray] | None = None  # segment -> the skin vertices of its tattoos (shared_slide only)
 
 
 @dataclass(frozen=True)
@@ -202,6 +206,27 @@ def tissue_scale(tissue_link: bool, anthropometrics: dict[str, float] | None) ->
 def skin_weights(motion: SkinMotion) -> dict[str, np.ndarray]:
     """segment -> (V,) share of the segment's slide per skin vertex: skin weight times the knee-band fade."""
     return segment_skin_weights(motion.npz, KNEE_BAND, motion.side)
+
+
+def shared_slide(params) -> bool:
+    """Whether a family's shared_slide switch is on (only the four slide families have one)."""
+    return bool(getattr(params, SHARED_SLIDE, False))
+
+
+def slide_weights(motion: SkinMotion, params) -> dict[str, np.ndarray]:
+    """skin_weights, or with the family's shared_slide on: weight exactly 1 for its own segment and 0 for the
+    other at every tattoo site (motion.sites), so every tattoo of a segment gets the same rigid slide; the other
+    vertices keep their skin weights (E10 control 2, user 2026-12-19)."""
+    weights = skin_weights(motion)
+    if not shared_slide(params):
+        return weights
+    if motion.sites is None:
+        raise ValueError('shared_slide needs the tattoo sites (SkinMotion.sites)')
+    out = {segment: w.copy() for segment, w in weights.items()}
+    for site_segment, vertices in motion.sites.items():
+        for segment in out:
+            out[segment][np.asarray(vertices, dtype=int)] = 1.0 if segment == site_segment else 0.0
+    return out
 
 
 def slides_from_vectors(rotvecs: np.ndarray, translations: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

@@ -26,6 +26,11 @@ Keys (all but name, label, generator, n_bodies, motions and mixes have defaults)
     recording_seed          root of the shard seeds, which draw only recording noise; default 0
     n_tattoos_per_segment   default 8
     split                   {"test_fraction": 0.25, "seed": 0}: the default body split, tagged in the manifest
+    skin_source             'skel' (default: the skinned mesh) or 'bone_fixed' (sim/skin_source.py: every vertex
+                            carried rigidly by its bone, no skinning; E10 control 1). Out of the records at 'skel'
+    shared_slide            optional, true: sets shared_slide in every slide family of the mixes (every tattoo
+                            site of a segment gets the same slide; base.slide_weights; E10 controls). The labels
+                            say it. Absent or false: out of the records, the data of before M12 bit for bit
 
 The resolved config (to_dict: every value, the family parameters instead of the folder) goes into
 dataset.json, and its hash into every shard, so the hash changes with any setting that changes the data.
@@ -42,13 +47,17 @@ from calibrated_kabsch.data.dataset import BODY_GENERATORS, HOLDS_MOTION, json_h
 from calibrated_kabsch.paths import REPO
 from calibrated_kabsch.sim.artefacts.base import (
     CONSISTENCY,
+    SHARED_SLIDE,
+    SHARED_SLIDE_LABEL,
     consistency_of,
+    shared_slide,
     tissue_linked,
     with_consistency,
     with_tissue_link,
 )
 from calibrated_kabsch.sim.artefacts.registry import get_family, load_family_config, params_record
 from calibrated_kabsch.sim.motion_presets import CALIBRATION_HOLD_FLEXIONS_DEG, PRESETS, calibration_hold_phases
+from calibrated_kabsch.sim.skin_source import BONE_FIXED_LABEL, DEFAULT_SKIN_SOURCE, SKIN_SOURCES
 
 DEFAULT_ARTEFACT_CONFIGS = 'configs/artefacts'
 SIDES = ('right', 'left')
@@ -91,9 +100,12 @@ class DatasetConfig:
     recording_seed: int = 0
     n_tattoos_per_segment: int = 8
     split: Split = Split()
+    skin_source: str = DEFAULT_SKIN_SOURCE
 
     def __post_init__(self):
         problems = []
+        if self.skin_source not in SKIN_SOURCES:
+            problems.append(f'skin_source {self.skin_source!r}, expected one of {SKIN_SOURCES}')
         if not self.name or any(c in self.name for c in '/\\') or self.name.startswith('.'):
             problems.append(f'name {self.name!r} must be a plain folder name')
         if 'synthetic' not in self.label.lower() or 'ASSUMED' not in self.label:
@@ -153,7 +165,12 @@ class DatasetConfig:
         """The label, plus TISSUE_LINK_LABEL when a family of the mix has its tissue link on, plus the population
         consistency of its families when above 0."""
         linked = with_tissue_link(self.label, any(tissue_linked(self.params[name]) for name in mix))
-        return with_consistency(linked, [consistency_of(self.params[name]) for name in mix])
+        label = with_consistency(linked, [consistency_of(self.params[name]) for name in mix])
+        if self.skin_source == 'bone_fixed' and BONE_FIXED_LABEL not in label:
+            label = f'{label}; {BONE_FIXED_LABEL}'
+        if any(shared_slide(self.params[name]) for name in mix) and SHARED_SLIDE_LABEL not in label:
+            label = f'{label}; {SHARED_SLIDE_LABEL}'
+        return label
 
     def to_dict(self) -> dict:
         """Every setting as plain JSON values, the family parameters included (dataset.json 'config')."""
@@ -162,6 +179,8 @@ class DatasetConfig:
         values['motions'] = list(self.motions)
         values['mixes'] = [list(mix) for mix in self.mixes]
         values['holds_motion'] = HOLDS_MOTION
+        if values['skin_source'] == DEFAULT_SKIN_SOURCE:
+            del values['skin_source']  # added in M12: out of to_dict at its default
         for key, default in HASHED_IF_SET.items():
             if tuple(values[key]) == default:
                 del values[key]
@@ -174,7 +193,11 @@ class DatasetConfig:
         return json_hash(self.to_dict())
 
 
-KEYS = {f.name for f in fields(DatasetConfig)} - {'params'} | {'artefact_configs', CONSISTENCY}  # of a config file
+KEYS = {f.name for f in fields(DatasetConfig)} - {'params'} | {
+    'artefact_configs',
+    CONSISTENCY,
+    SHARED_SLIDE,
+}  # of a config file
 
 
 def family_params(names: set[str], folder: str | Path) -> dict:
@@ -200,6 +223,14 @@ def with_population_consistency(params: dict, consistency: float) -> dict:
     return {name: replace(p, **{CONSISTENCY: consistency}) if name in has else p for name, p in params.items()}
 
 
+def with_shared_slide(params: dict) -> dict:
+    """params with shared_slide on in every slide family; refused if no family of the mixes has the switch."""
+    has = {name for name, p in params.items() if SHARED_SLIDE in {f.name for f in fields(p)}}
+    if not has:
+        raise ValueError(f'{SHARED_SLIDE} is set, but no slide family is in the mixes')
+    return {name: replace(p, **{SHARED_SLIDE: True}) if name in has else p for name, p in params.items()}
+
+
 def config_from_dict(values: dict) -> DatasetConfig:
     """The resolved DatasetConfig of a config file's values (module docstring)."""
     unknown = sorted(set(values) - KEYS)
@@ -213,6 +244,8 @@ def config_from_dict(values: dict) -> DatasetConfig:
         values['hold_flexions_deg'] = tuple(float(f) for f in values['hold_flexions_deg'])
     folder = REPO / values.pop('artefact_configs', DEFAULT_ARTEFACT_CONFIGS)
     params = family_params({name for mix in mixes for name in mix}, folder)
+    if values.pop(SHARED_SLIDE, False):
+        params = with_shared_slide(params)
     if CONSISTENCY in values:
         consistency = float(values.pop(CONSISTENCY))
         params = with_population_consistency(params, consistency)

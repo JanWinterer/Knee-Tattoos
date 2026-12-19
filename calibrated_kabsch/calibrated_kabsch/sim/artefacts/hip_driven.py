@@ -16,7 +16,7 @@ from calibrated_kabsch.sim.artefacts.base import (
     SkinMotion,
     blend_tree,
     check_range,
-    skin_weights,
+    slide_weights,
     slides_from_vectors,
 )
 from calibrated_kabsch.sim.sta_field import SEGMENTS, joint_drivers_rad, slide_displacement
@@ -33,6 +33,7 @@ class Params:
     tibia_share: float = 0.25
     tissue_link: bool = False
     population_consistency: float = 0.0
+    shared_slide: bool = False  # every tattoo site of a segment the same slide (base.slide_weights; E10 control)
 
     def __post_init__(self):
         check_range('rotation_deg_per_rad', self.rotation_deg_per_rad, 0.0)
@@ -59,7 +60,7 @@ def displacement(motion: SkinMotion, params: Params, coefficients: dict, scale: 
         segment: slides_from_vectors(hip @ rotation.T * scale[segment], hip @ translation.T * scale[segment])
         for segment, (rotation, translation) in coefficients.items()
     }
-    return slide_displacement(motion.npz, slides, skin_weights(motion), motion.side)
+    return slide_displacement(motion.npz, slides, slide_weights(motion, params), motion.side)
 
 
 def blend(own: dict, shared: dict, w_own: float, w_shared: float) -> dict:

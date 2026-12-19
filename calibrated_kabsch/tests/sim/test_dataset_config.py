@@ -38,7 +38,8 @@ def test_family_parameters_come_from_the_artefact_configs():
         assert load_family_config(REPO / 'configs' / 'artefacts' / f'{name}.json') == (name, params)
     values = config.to_dict()
     assert values['params']['hysteresis'] == params_record(config.params['hysteresis'])
-    assert {**values['params']['hysteresis'], CONSISTENCY: 0.0} == asdict(config.params['hysteresis'])
+    off = {CONSISTENCY: 0.0, 'shared_slide': False}  # left out of the records at these values (M8c, M12)
+    assert {**values['params']['hysteresis'], **off} == asdict(config.params['hysteresis'])
     assert values['holds_motion'] == HOLDS_MOTION
     assert 'artefact_configs' not in values  # the parameters are hashed, not where they were read from
 
