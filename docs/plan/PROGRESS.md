@@ -25,7 +25,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M11 Holds, fine-tuning, estimator integration | DONE (compressed: CorrectionCalibration, estimate CLI) | see `git log --grep '^M11'`, tags `m11-done`, `phase-3-done` | 2026-12-19 |
 | M12 Methods, experiments, runner | DONE | see `git log --grep '^M12'`, tag `m12-done` | 2026-12-19 |
 | M13 Metrics and policy | DONE | see `git log --grep '^M13'`, tag `m13-done` | 2026-12-19 |
-| M13b Strict placement and coverage fix (before M14) | IN PROGRESS (steps 1 to 4 done: screw_home_supine passes on all 32 bodies, _strict datasets made, M8c conclusions hold on strict; next: step 5 coverage fix) | see `git log --grep '^M13b'` | 2026-12-19 |
+| M13b Strict placement and coverage fix (before M14) | IN PROGRESS (steps 1 to 5b done: strict datasets, M8c conclusions hold, predictive sd 95 % band in target, 68 % too wide on c00 from heavy tails, K = 0 gain at c00 is shared SKEL skinning; next: step 6) | see `git log --grep '^M13b'` | 2026-12-19 |
 | M14 Comparison figures and dashboard | TODO | | |
 | M15 Demo and release | TODO | | |
 
@@ -192,6 +192,45 @@ b. Holds only gets its own band: its mean squared error per DOF, K and band, sam
 c. If the 95 % band falls below target from heavy tails, report it, do not tune. Quantile intervals per band are the January fix.
 d. skel_017 with 7 tibia tattoos in two islands is accepted, recorded as a known case.
 Steps: 5. coverage fix as in a and b, deployed model refit on skel_pop32_strict_c00, coverage per K (68 and 95 %, flexion and varus, before and after, row A and holds only) on strict c00 and c09; target 68 % band 60 to 76 %, 95 % band 90 to 98 %. 5b. shared-error check: e0 on strict sta_off through the runner (Kabsch, holds only K = 1, row A K = 0 and 1, flexion and varus median and RMSE) next to strict c00, two lines on whether SKEL skinning at the strict sites explains the doubled Kabsch error and the K = 0 prior gain at consistency 0. 6. If the M8c conclusions hold (step 4: they do): MAIN_DATASET to `_strict`, STORY.md numbers (5b as a caveat to the K = 0 claim), learning viewer rebuilt, `make check`, tag `m13b-done`, push.
+
+Step 5, coverage fix (code `6cbd222`):
+- Code: `core/correction/noise.py` (`PredictiveNoise`: noise variance per K, DOF and knee-angle band of the first-pass flexion, `EDGES_DEG` = the M13 bands; a flexion outside them takes the nearest band; JSON round trip; no truth). `learning/noise.py`: `row_a_noise` (decision a: inner cross-validation over the train bodies, the split of the tau tuning; noise variance = mean squared row A error - mean posterior variance, floored at 0; a band without frames takes its K and DOF's pooled value) and `holds_only_noise` (decision b: mean squared holds-only error on the train bodies). Mine, recorded here: the inner fits reuse the outer fit's tau and noise scale per K (the tuning already ran over this inner split; retuning it in every inner fold would repeat it four times). Rows gain `psd_flexion_deg`, `psd_varus_deg` (predictive sd; row A and holds only; row B, Kabsch and the oracles NaN); `sd_*` unchanged (the "before"). `summary.csv` coverage rows gain `sd_kind` (posterior, predictive); `table.md` shows both. Deployed model: `fit_model` adds the row A noise; model format 3 stores it (formats 1 and 2 refused with "Refit"); `CorrectionCalibration.describe` reports the predictive sd when the model has a noise, otherwise the posterior sd as before. `table.csv` rows unchanged (registry and runner tests: M8c rows bit for bit).
+- Tests: `tests/core/correction/test_noise_table.py` (band lookup, clamping, predictive sd, round trip, refusals, edges equal `angle_bands.EDGES_DEG`), `tests/learning/test_noise_estimate.py` (hand-made table: subtraction, floor, pooled empty band; slow: row A and holds-only noise on the tiny dataset), store round trip with noise, calibration predictive sd = sqrt(post^2 + var of its K and band), summary per sd kind, runner and registry updated.
+- Runs at `6cbd222` (clean), `outputs/logs/m13b_step5_runs.sh` (three jobs side by side, `OMP_NUM_THREADS=1`), all exit 0:
+  - `.venv/bin/python -m calibrated_kabsch.experiments run configs/experiments/e0_strict_coverage.json` (strict c00 and c09; kabsch, holds only, row A; K 0 to 5), 213 s, log `outputs/logs/m13b_e0_strict_coverage.log`, output `outputs/experiments/e0_strict_coverage/d3b23213c2e3823df5c85cf2e7eeaa9c11d60c62/`.
+  - `.venv/bin/python -m calibrated_kabsch.learning fit --dataset skel_pop32_strict_c00`, 35 s, config_hash `fa1e19c5026aec03f9c8d669788349d5125ad019`, `outputs/models/skel_pop32_strict_c00` (32 train bodies, K 0 to 5, with noise; noise sd per band in `outputs/logs/m13b_deployed_noise.log`: K = 0 flexion 1.18 deg at -5..15 up to 5.68 deg at 90..105; K = 1 flexion 0.95 to 1.88, varus 1.14 to 2.81 deg).
+- Reading: `.venv/bin/python outputs/logs/m13b_step5_reading.py <coverage run> <sta_off run>`, log `outputs/logs/m13b_step5_reading.log`. Coverage pooled over the four families and every test motion (exam, screw_home_supine, random), 8992 frames per row; synthetic, ASSUMED amplitudes, TRACKING-ONLY. Flexion 68 / 95, varus 68 / 95:
+
+  | dataset | method | K | before (posterior sd) | after (predictive sd) |
+  |---|---|---|---|---|
+  | strict c00 | row A | 0 | 0.282 / 0.608, 0.398 / 0.641 | 0.736 / 0.932, 0.725 / 0.945 |
+  | strict c00 | row A | 1 | 0.349 / 0.568, 0.205 / 0.378 | 0.841 / 0.955, 0.802 / 0.944 |
+  | strict c00 | row A | 2 to 5 | 0.031 to 0.221 / 0.061 to 0.406, 0.026 to 0.087 / 0.051 to 0.172 | 0.846 to 0.851 / 0.961 to 0.963, 0.816 to 0.817 / 0.943 |
+  | strict c00 | holds only | 0 | no band | 0.681 / 0.946, 0.698 / 0.959 |
+  | strict c00 | holds only | 1 to 5 | no band (sd 0) | 0.838 to 0.850 / 0.953 to 0.963, 0.800 to 0.817 / 0.943 to 0.945 |
+  | strict c09 | row A | 0 | 0.360 / 0.611, 0.172 / 0.313 | 0.725 / 0.945, 0.725 / 0.934 |
+  | strict c09 | row A | 1 to 5 | 0.019 to 0.321 / 0.041 to 0.536, 0.017 to 0.138 / 0.033 to 0.269 | 0.770 to 0.775 / 0.945 to 0.948, 0.749 to 0.775 / 0.942 to 0.950 |
+  | strict c09 | holds only | 0 | no band | 0.663 / 0.966, 0.733 / 0.931 |
+  | strict c09 | holds only | 1 to 5 | no band (sd 0) | 0.756 to 0.768 / 0.946 to 0.947, 0.744 to 0.774 / 0.940 to 0.949 |
+
+- Against the target (68 % band 60 to 76 %, 95 % band 90 to 98 %): the 95 % band is in target in every row (0.931 to 0.966). The 68 % band is in target at K = 0 everywhere and on c09 for holds only and row A varus; it is too wide on c00 from K = 1 (0.80 to 0.85) and just above on c09 row A flexion from K = 1 (0.770 to 0.775). Cause, heavy tails: frames beyond 3 predictive sd are 1.3 to 1.9 % (a Gaussian has 0.27 %), so the tail frames inflate the mean squared error and the Gaussian band is too wide in the middle while the 95 % band lands on target. Not tuned (decision c); quantile intervals per band are the January fix. Per family the bands are not calibrated (the noise pools the four families): predictive 68 % coverage ranges over families and K from 0.27 to 0.93 (c09 varus, holds only and row A), 95 % from 0.77 to 1.00.
+- Before against after: the posterior sd alone shrinks with K (median flexion sd 1.09 deg at K = 0 down to 0.02 at K = 5 on c00) while the errors stay near 1 deg, so its coverage falls to 3 to 6 % at K = 5; with the noise the median sd stays at 1.0 to 1.2 deg (c00) and 0.7 deg (c09) from K = 1, the size of the errors.
+- Known case (decision d): skel_017 has 7 tibia tattoos in two islands (step 2); accepted, in every strict dataset.
+
+Step 5b, shared-error check (same commit and script):
+- `.venv/bin/python -m calibrated_kabsch.experiments run configs/experiments/e0_strict_sta_off.json` (strict sta_off and strict c00; kabsch, holds only, row A, oracle_angle; K 0 to 5), 215 s, exit 0, log `outputs/logs/m13b_e0_strict_sta_off.log`, output `outputs/experiments/e0_strict_sta_off/06e300ad9f5d16caba4e8e4fb9c36f1635596cd8/`. Pooled over bodies, families and every test motion (so not the per-family exam and random numbers of step 4), deg, median / RMSE of |error|; synthetic, TRACKING-ONLY, the oracle row CALIB_ORACLE:
+
+  | method | K | flexion, strict sta_off | flexion, strict c00 | varus, strict sta_off | varus, strict c00 |
+  |---|---|---|---|---|---|
+  | Kabsch | 0 | 2.00 / 4.40 | 2.07 / 5.55 | 1.38 / 4.34 | 2.42 / 5.95 |
+  | holds only | 1 | 0.12 / 0.31 | 0.48 / 1.29 | 0.19 / 0.62 | 0.71 / 1.73 |
+  | row A | 0 | 0.21 / 0.43 | 1.57 / 3.62 | 0.25 / 0.84 | 1.55 / 3.90 |
+  | row A | 1 | 0.12 / 0.26 | 0.44 / 1.25 | 0.16 / 0.61 | 0.69 / 1.72 |
+  | angle floor | 0 | 0.12 / 0.22 | 0.36 / 1.15 | 0.25 / 0.55 | 0.63 / 1.63 |
+
+- Reading (2 lines):
+  1. Yes for Kabsch: with every skin artefact off, strict Kabsch already has 4.40 deg flexion and 4.34 deg varus RMSE (c00: 5.55 / 5.95; old layout c00 per family 1.47 to 3.55 flexion, step 4), so most of the strict Kabsch error is SKEL skinning at the strict sites (linear blend skinning moves the small patches with the knee), not skin artefact.
+  2. Yes for the K = 0 gain: that skinning error is nearly the same curve on every body, so row A at K = 0 removes it on sta_off (flexion RMSE 4.40 to 0.43, varus 4.34 to 0.84 deg) and that shared part is what it removes at consistency 0 on c00 (5.55 to 3.62, 5.95 to 3.90). The K = 0 prior gain at consistency 0 is a simulator effect (body-independent skinning), not evidence that a prior learns skin slide.
 
 ### M13 Metrics and policy (2026-12-19)
 
