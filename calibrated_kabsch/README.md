@@ -291,7 +291,7 @@ applied offline (the estimator is unchanged); M9 to M11 harden it:
 .venv/bin/python -m calibrated_kabsch preview [--dataset <dataset folder>] --body <id>   # only the numbers
 ```
 
-SKEL bodies (`skel_pop32`, `paths.MAIN_DATASET`) are the default for every result and preview (M8c); the
+SKEL bodies with the strict tattoo placement (`skel_pop32_strict_c00`, `paths.MAIN_DATASET`, M13b; `skel_pop32` before) are the default for every result and preview; the
 stand-in datasets are for tests, CI and quick checks, and their label calls them the CI and no-licence fallback.
 
 It fits the correction (twist from the Kabsch bone pose to the true one, a cubic B-spline in first-pass

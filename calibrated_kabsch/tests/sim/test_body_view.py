@@ -48,3 +48,20 @@ def test_refuses_another_config_or_an_unknown_shard(tiny):
         bv.body_view(other, folder, 'standin_000', 'knee_bend')
     with pytest.raises(ValueError, match='0 shards'):
         bv.body_view(config, folder, 'standin_007', 'knee_bend')
+
+
+WIDE_PLACEMENT = {  # wider than the strict rules (the stand-in leg is another shape), as in test_strict_layout
+    'femur': {'sector_deg': [20, 120], 'toward': 'lateral', 'distance': [60, 200], 'distance_unit': 'mm'},
+    'tibia': {'sector_deg': [0, 90], 'toward': 'medial', 'distance': [0.25, 0.75], 'distance_unit': 'tibia_length'},
+    'min_spacing_mm': 15,
+    'min_tattoos': 4,
+}
+
+
+def test_strict_layout_mesh_matches_the_shard(tmp_path):
+    """M13b step 6: a surface layout is re-chosen from every motion; its interpolated points equal the shard's."""
+    config = config_from_dict({**TINY, 'name': 'tiny_strict_view', 'n_bodies': 1, 'placement': WIDE_PLACEMENT})
+    folder = gen.generate(config, tmp_path / 'strict', workers=1)
+    arrays, record = bv.body_view(config, folder, 'standin_000', 'knee_bend')
+    assert record['check_max_abs_m'] <= bv.MESH_TOL_M
+    assert len(arrays['tattoo_index']) == 8 and arrays['tattoo_index'].max() < arrays['skin_verts'].shape[1]

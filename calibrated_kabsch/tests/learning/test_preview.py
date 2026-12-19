@@ -143,8 +143,8 @@ def test_cli_reports_the_capped_holds(tiny, tmp_path, capsys):
 
 
 def test_cli_defaults_to_the_main_dataset(tiny, tmp_path, monkeypatch, capsys):
-    """M8c: without --dataset the preview runs on paths.MAIN_DATASET (skel_pop32 outside this test)."""
-    assert paths.MAIN_DATASET.name == 'skel_pop32'
+    """M8c, M13b: without --dataset the preview runs on paths.MAIN_DATASET (skel_pop32_strict_c00 outside this test)."""
+    assert paths.MAIN_DATASET.name == 'skel_pop32_strict_c00'
     folder, body, _ = tiny
     monkeypatch.setattr(paths, 'MAIN_DATASET', folder)
     cli.main(['preview', '--body', body, '--out', str(tmp_path)])

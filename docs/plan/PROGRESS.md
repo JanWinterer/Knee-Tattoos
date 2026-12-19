@@ -25,7 +25,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M11 Holds, fine-tuning, estimator integration | DONE (compressed: CorrectionCalibration, estimate CLI) | see `git log --grep '^M11'`, tags `m11-done`, `phase-3-done` | 2026-12-19 |
 | M12 Methods, experiments, runner | DONE | see `git log --grep '^M12'`, tag `m12-done` | 2026-12-19 |
 | M13 Metrics and policy | DONE | see `git log --grep '^M13'`, tag `m13-done` | 2026-12-19 |
-| M13b Strict placement and coverage fix (before M14) | IN PROGRESS (steps 1 to 5b done: strict datasets, M8c conclusions hold, predictive sd 95 % band in target, 68 % too wide on c00 from heavy tails, K = 0 gain at c00 is shared SKEL skinning; decisions a to c recorded; next: step 6) | see `git log --grep '^M13b'` | 2026-12-19 |
+| M13b Strict placement and coverage fix (before M14) | DONE (strict datasets, M8c conclusions hold, predictive sd 95 % band in target, 68 % too wide on c00 from heavy tails, K = 0 gain at c00 is shared SKEL skinning; MAIN_DATASET = skel_pop32_strict_c00) | see `git log --grep '^M13b'`, tag `m13b-done` | 2026-12-19 |
 | M14 Comparison figures and dashboard | TODO | | |
 | M15 Demo and release | TODO | | |
 
@@ -236,6 +236,15 @@ User decisions after step 5b (2026-12-19), recorded before step 6 (also MASTER_P
 a. 5b result accepted: on the strict layout most simulated error comes from SKEL's skin deformation, not the skin-slide models (strict sta_off Kabsch 4.40 deg flexion RMSE against 5.55 with all artefacts, step 5b table). The K = 0 prior gain is the prior learning this shared skinning pattern. STORY.md's K = 0 claim replaced by the user's wording; added: a SKEL skin vertex is a point on a fitted surface, not a material point of skin like a tattoo.
 b. E10 in January: SKEL skin is confounded by skinning, so the main E10 dataset becomes `bone_fixed` skin plus the slide families (control 1 style with the families on).
 c. Coverage accepted for the demo: the 95 % band in target; the 68 % band too wide on c00 from heavy tails; not calibrated per family. Reusing the outer tau in the inner fits (step 5) is approved.
+
+Step 6, MAIN_DATASET, STORY.md, learning viewer (the M8c conclusions hold on strict, step 4):
+- `paths.MAIN_DATASET` = `output/calibrated_kabsch/datasets/skel_pop32_strict_c00` (the strict analogue of `skel_pop32`, which is c00); `tests/learning/test_preview.py` and `calibrated_kabsch/README.md` follow.
+- `sim/body_view.py`: a dataset with a placement re-chooses the strict layout from every motion, as `generate.body_shards` does (`strict_view`), checks the placed tattoos against the saved `layout/<body_id>.npz`, and takes the tattoo centres by barycentric interpolation (`BodyLayout.points`). Before, the strict datasets failed the mesh check (`skel_029 exam: re-made tattoo centres differ from the shard by 0.369 m`). The old path is unchanged (`points` = vertex indexing without triangles). Test `tests/sim/test_body_view.py::test_strict_layout_mesh_matches_the_shard` (stand-in body, the wide test placement).
+- Learning viewer: `OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 .venv/bin/python -m knee_viz learning --out outputs/viz/learning_strict_c00.html` (default dataset, so strict c00; every body predicted by the fold model of its own fold), 165 s, exit 0, log `outputs/logs/m13b_step6_learning.log`. Median body skel_029, worst skel_001 (both nonlinear_flexion; ranked at K = 2, median |flexion error| holds only 0.43 / row A 0.39 deg and 0.52 / 0.60 deg). Mesh check 0.0 m on both; 433 leg skin vertices. Page 4.0 MB.
+- STORY.md: findings 1 and 3 now from strict c00 (step 4 table, exam and random, per family: Kabsch 4.77 to 5.99 deg flexion RMSE, holds only K = 1 0.67 to 1.14 deg, hysteresis 4.83 to 2.17 deg; angle floor 0.57 to 2.11 deg, holds only above it by +0.06 to +0.54 at K = 1, +0.05 to +0.14 at K = 2); finding 2 the user's wording (decision a); caveats: SKEL skin is not skin, coverage (95 % band 0.931 to 0.966, 68 % band 0.800 to 0.851 on c00 from K = 1, step 5); E10 main dataset line (decision b).
+- `make check-fast` exit 0, 62.3 s wall (calibrated_kabsch 1391 passed in 44.0 s, marker_tracking 154, viz 131; under the 90 s rule), log `outputs/logs/m13b_step6_check_fast.log`.
+- `make check` exit 0, 153.7 s wall (calibrated_kabsch 1418 passed in 127.8 s, marker_tracking 154, viz 134), log `outputs/logs/m13b_step6_check.log`. `make regression` exit 0 (4 passed), log `outputs/logs/m13b_step6_regression.log`. Goldens unchanged (in `make check`).
+- M13b DONE. Tag `m13b-done`.
 
 ### M13 Metrics and policy (2026-12-19)
 
