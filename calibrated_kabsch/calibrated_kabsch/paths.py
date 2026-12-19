@@ -23,6 +23,7 @@ PREVIEW = OUTPUT / 'preview'
 PREVIEW_JSON = 'preview.json'  # learning slice preview of one test body (learning/preview.py)
 CONSISTENCY = OUTPUT / 'consistency'
 LEARNING = OUTPUT / 'learning'  # predictions and meshes for the learning viewer (learning/predictions.py)
+MODELS = REPO / 'outputs' / 'models'  # fitted corrections (learning fit, M10); outputs/ is never committed
 CONSISTENCY_JSON = 'consistency.json'  # population consistency results (learning/consistency.py, M8c)
 
 

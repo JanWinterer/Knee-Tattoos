@@ -1,0 +1,81 @@
+"""Fit the correction the estimator uses (M10): row A of M8c on one dataset, as a FittedCorrection
+(core/correction/store.py) ready to save.
+
+Row A (learning/consistency.py): the residual prior on straight lines through the holds, fitted on the training
+bodies of every mix, with tau and the noise scale per K and per DOF from inner cross-validation over those bodies.
+fold None trains on every body of the dataset (the model to deploy); fold f trains on the bodies not in test fold
+f of the M8c split and gives the prior M8c used for that fold, bit for bit.
+
+Synthetic data, ASSUMED artefact amplitudes, oracle calibration and simulator holds: TRACKING-ONLY.
+"""
+
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+
+from calibrated_kabsch.core.correction.residual import ResidualPrior
+from calibrated_kabsch.core.correction.store import LABELS, FittedCorrection
+from calibrated_kabsch.learning.consistency import (
+    HOLDS,
+    N_FOLDS,
+    SPLIT_SEED,
+    load_fold_data,
+    row_a_prior,
+    run_label,
+    tune_holds,
+)
+from calibrated_kabsch.learning.fit_population import RIDGE
+from calibrated_kabsch.learning.preview import EXTRA_HOLD_ORDER_DEG
+from calibrated_kabsch.learning.prior_strength import NOISE_GRID, TAU_GRID
+from calibrated_kabsch.paths import DATASETS
+
+logger = logging.getLogger(__name__)
+
+METHOD = 'row A: residual prior on straight lines through the holds, all families, tau per K and DOF (M8c)'
+
+
+def resolve_dataset(name: str | Path) -> Path:
+    """A dataset folder, or the name of one under paths.DATASETS."""
+    folder = Path(name)
+    if (folder / 'dataset.json').exists():
+        return folder
+    if (DATASETS / str(name) / 'dataset.json').exists():
+        return DATASETS / str(name)
+    raise FileNotFoundError(f'no dataset {name!r} (neither a dataset folder nor a name under {DATASETS})')
+
+
+def fit_model(folder: str | Path, fold: int | None = None, ks=HOLDS, n_folds: int = N_FOLDS) -> FittedCorrection:
+    """Row A on the dataset folder: every body (fold None) or the bodies outside test fold `fold`."""
+    d = load_fold_data(Path(folder), n_folds)
+    if fold is not None and fold not in set(d.fold_of.values()):
+        raise ValueError(f'fold {fold}: the dataset has folds {sorted(set(d.fold_of.values()))}')
+    test = [] if fold is None else [b for b in d.bodies if d.fold_of[b] == fold]
+    train = [b for b in d.bodies if b not in test]
+    tag = f'{d.manifest.name}, ' + ('every body' if fold is None else f'fold {fold}')
+    tuned, _, _ = row_a_prior(d, train, tag, tuple(ks), n_folds)
+    # row A fits every K up to the largest and tunes the asked ones: keep those (an untuned K cannot be used)
+    keep = sorted(tuned.per_k)
+    info = {k: v for k, v in tuned.info.items() if k in keep}
+    prior = ResidualPrior({k: tuned.models[k] for k in keep}, tuned.label, info=info, per_k=dict(tuned.per_k))
+    fit = {
+        'method': METHOD,
+        'datasets': [{'name': d.manifest.name, 'config_hash': d.manifest.config_hash}],
+        'fold': fold,
+        'n_folds': n_folds,
+        'split_seed': SPLIT_SEED,
+        'train_bodies': train,
+        'test_bodies': test,
+        'basis': d.basis.to_dict(),
+        'ridge': RIDGE,
+        'ks': sorted(prior.models),
+        'tuned_ks': list(tune_holds(tuple(ks))),
+        'hold_order_deg': list(EXTRA_HOLD_ORDER_DEG),
+        'tuning': {'per_dof': True, 'tau_grid': list(TAU_GRID), 'noise_grid': list(NOISE_GRID)},
+    }
+    label = f'{run_label([{"name": d.manifest.name, "generator": d.manifest.config["generator"]}])}; ' + str(
+        d.manifest.config['label']
+    )
+    families = tuple(sorted({d.family_of[b] for b in train}))
+    logger.info('%s: row A fitted on %d bodies (%s)', d.manifest.name, len(train), ', '.join(families))
+    return FittedCorrection(prior, tuple(EXTRA_HOLD_ORDER_DEG), fit, families, LABELS, label)

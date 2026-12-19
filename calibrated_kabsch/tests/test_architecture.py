@@ -105,7 +105,7 @@ def test_core_never_mentions_truth_objects():
 
 
 # Entry points that may print; every other module logs (logging.getLogger(__name__)).
-PRINT_ALLOWED = {'cli.py'}
+PRINT_ALLOWED = {'cli.py', 'learning/__main__.py'}  # CLI entry points
 LIBRARY_MODULES = [p for p in MODULES if str(p.relative_to(PKG)) not in PRINT_ALLOWED]
 
 

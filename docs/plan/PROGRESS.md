@@ -21,7 +21,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M8b Learning slice | DONE | see `git log --grep '^M8b:'` | 2026-12-18 |
 | M8c Population consistency, SKEL default | DONE (verdict: no clear win, `docs/plan/M8C_RESULT.md`) | see `git log --grep '^M8c'`, tag `m8c-done` | 2026-12-18 |
 | M9 Features and basis | MOVED to January, merged with M18 (user, 2026-12-18) | | |
-| M10 Correction model and population fit | TODO | | |
+| M10 Correction model and population fit | IN PROGRESS | | |
 | M11 Holds, fine-tuning, estimator integration | TODO | | |
 | M12 Methods, experiments, runner | TODO | | |
 | M13 Metrics and policy | TODO | | |
@@ -46,6 +46,16 @@ Recorded on the Mac (Python 3.12.16, `.venv/bin/python --version`) at `a32a3b8`,
 Newest entry on top. Per milestone: plan, what changed (files), commands run with results, open issues, next step.
 
 Phase tags: `phase-0-done` on `8b89a8d` (M1). `phase-1-done` on the commit that adds the Phase 1 review entry below (the last commit, as the user asked). `phase-2-done` on the commit that adds the Phase 2 review entry below, the same way.
+
+### M10 Save and load the fitted correction (2026-12-19)
+
+User (2026-12-19): the M8c close is approved (corrected oracle and varus numbers kept, pytest-xdist stays). Small CI fix first: pip caching in both CI jobs, report the new job times. Then M10 and M11 (compressed path).
+
+Plan:
+1. CI: `cache: pip` in `actions/setup-python`, keyed on the requirements files, both `pyproject.toml` and `ci.yml`; job times of the first run with a warm cache.
+2. `core/correction/store.py`: `FittedCorrection` (the residual prior per K with tau and noise scale per DOF and K, the basis, the band per K, the hold order, and a record: format_version, config_hash, training datasets, families, fold, labels SYNTHETIC, ASSUMED amplitudes, TRACKING-ONLY). `save` writes `model.npz` (arrays) and `model.json` (the rest), as the shards; `load` refuses an unknown format_version and a config_hash that is not the hash of the stored fit config (or not the one the caller expects), with a clear message. Core only: no data or learning import.
+3. `learning/fit_model.py`: row A of M8c (`consistency.row_a_prior`) on one dataset, all bodies or the train bodies of one fold, into a `FittedCorrection`. CLI `python -m calibrated_kabsch.learning fit --dataset <name> --out outputs/models/<name> [--fold f]`.
+4. Tests: save then load gives bit-identical predictions (prior and prior + holds on a test body); wrong format_version and config_hash refused; the CLI on a tiny dataset (slow), whose fold model equals the M8c row A prior.
 
 ### M8c Population consistency, SKEL default (2026-12-18)
 

@@ -37,3 +37,30 @@ def skel_models():
     has_models = all((REPO / 'models' / 'skel' / f'skel_{g}.pkl').exists() for g in ('male', 'female'))
     if not (has_models and all(importlib.util.find_spec(name) for name in ('torch', 'skel'))):
         pytest.skip('needs torch, skel and the licensed SKEL models in models/skel/')
+
+
+ROW_A_TINY = {
+    'name': 'tiny_row_a',
+    'label': 'synthetic: stand-in bodies (not SKEL); ASSUMED artefact amplitudes, not measured',
+    'generator': 'standin',
+    'n_bodies': 6,
+    'motions': ['knee_bend'],
+    'mixes': [['linear_rigid'], ['hip_driven']],
+    'n_tattoos_per_segment': 4,
+    'population_consistency': 0.5,
+}
+ROW_A_KS = (0, 1, 2, 3)
+
+
+@pytest.fixture(scope='session')
+def row_a_tiny(tmp_path_factory):
+    """(dataset folder, predictions folder) of a 6-body stand-in dataset: the M8c row A predictions of every body
+    in its fold at K = ROW_A_KS (learning/predictions.py). Slow: mark its tests slow."""
+    from calibrated_kabsch.learning import predictions
+    from calibrated_kabsch.sim import generate
+    from calibrated_kabsch.sim.dataset_config import config_from_dict
+
+    root = tmp_path_factory.mktemp('row_a')
+    folder = generate.generate(config_from_dict(ROW_A_TINY), root / 'tiny', workers=1)
+    predictions.write_predictions(folder, root / 'predictions', ks=ROW_A_KS)
+    return folder, root / 'predictions'
