@@ -62,6 +62,11 @@ Plan:
 5. `python -m knee_viz dashboard`: one offline page, viewer plus figures from saved results only, summary panel with STORY.md points and labels.
 6. Dashboard smoke test. 7. Close: `/code-review` medium on the M14 diff, must-fix only, `make check`, tag `m14-done`, push.
 
+Decisions after step 2 (user, 2026-12-19; also in MASTER_PLAN 9 "M14 for the demo" and "E12"):
+- Femur placement passes the landmark rule on all 32 bodies (77.6 to 81.0 mm above the lateral epicondyle): no change.
+- Tibia, applied after the demo: tuberosity = most anterior point relative to the shaft (T1, the strictest definition). Rule "highest tibia tattoo at least 50 mm below this point" on top of the middle-third rule; re-place the failing bodies (8 of 32), stop rule unchanged, regenerate the strict datasets.
+- New experiment E12, placement stress test (count sweep 3 to 16 tattoos, distance sweep femur 50 to 600 mm and tibia band 0.2-0.4 to 0.6-0.9), recorded only; runs right after the demo in the same session as the tibia fix (January week 1).
+
 Hand-off (context past half, stopped after step 4 as the user asked): steps 1 to 4 done and pushed. Next: step 5 `python -m knee_viz dashboard` (offline page: the learning viewer plus figures from saved results only; inputs: `outputs/experiments/e0_strict/b9c6340e…` (old vs strict, error vs K), `e0_strict_coverage/d3b23213…` (coverage per K), `e0_strict_sta_off/06e300ad…` (STA-off control), the M13 summary.csv per-band rows; STORY.md points; labels), step 6 its smoke test, step 7 close (`/code-review` medium on the M14 diff, `make check`, tag `m14-done`, push). Headless Chrome helper for tests: `viz/tests/viewers/browser.py`.
 
 Step 1, body switch bug (learning viewer):

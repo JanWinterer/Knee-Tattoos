@@ -456,7 +456,7 @@ January in four weeks (user decision 2026-12-19, at the phase 3 close; replaces 
 
 | Week | Work |
 |---|---|
-| 4 to 8 Jan | E10 (skin deformation) and E7 (generator hold-out), both on the M12 runner. `/simplify` of phase 3 (moved here from the phase 3 close). |
+| 4 to 8 Jan | First: the tibia landmark fix and E12 (placement stress test), same session, right after the demo. Then E10 (skin deformation) and E7 (generator hold-out), both on the M12 runner. `/simplify` of phase 3 (moved here from the phase 3 close). |
 | 11 to 15 Jan | E11 recordings. M16, M17 and M19 cut to what E11 needs: touches contract and divot holds (M16), D456 tattoo and pointer streams to a Trial with holds from touches (M17), divot repeatability check before the first volunteer (M19). |
 | 18 to 22 Jan | E9 if CAMS-Knee has arrived, starting with the shared-slide analysis (per bone, split each marker's slide into the part shared by all markers on that bone and the rest). Otherwise more E11 volunteers. Then results freeze and paper figures (M20). |
 | 25 to 31 Jan | Report and presentation. |
@@ -483,6 +483,7 @@ January experiments (user decision 2026-12-18). These are recorded only and have
 | E9 | Does it work on real knees? | CAMS-Knee: use a subset of the skin markers as tattoos and the fluoroscopy as truth. Public fallback: Knee Grand Challenge on SimTK. External data never goes inside the repo. E9 reads its data path from a config setting. | BLOCKED: data access requested |
 | E10 | Does skin deformation carry bone information? | See "E10" below. | planned (user, 2026-12-19) |
 | E11 | Does holds only beat row A on a real leg? | See "E11" below. | planned (user, 2026-12-19) |
+| E12 | How do tattoo count and distance from the joint change the error? | See "E12" in section 9 (count and distance sweeps). | planned (user, 2026-12-19), right after the demo |
 
 E9 addition (user, 2026-12-19): start with the shared-slide analysis. Per bone, split each marker's slide (marker position in the bone frame minus its calibration position) into the part shared by all markers on that bone (the rigid motion of the whole cluster) and the rest.
 
@@ -543,6 +544,20 @@ The written story is `docs/plan/STORY.md`.
 
 - Placement tightening, decided now, applied after the demo: femur lowest tattoo at least 50 mm above the lateral femoral epicondyle; tibia highest tattoo at least 50 mm below the tibial tuberosity (skin over the condyles excluded, the incision ends at the tubercle). Landmarks from the SKEL bone meshes per body. M14 measures only (`PROGRESS.md` M14 step 2); no regeneration before the demo.
 - The learning viewer shows all six DOF errors and the knee joint centre position error, each with its council badge (flexion REPORT, varus QUALIFY, IE CHANGE ONLY, translations WITHHOLD). Diagnostic display, not a result.
+- Placement landmark decision (user, 2026-12-19, after M14 step 2):
+  - Femur: the strict placement passes the 50 mm rule on all 32 bodies (lowest tattoo 77.6 to 81.0 mm above the lateral epicondyle along the femur axis). No change.
+  - Tibia, applied after the demo: tuberosity = the most anterior point relative to the tibia shaft (definition T1 of `PROGRESS.md` M14 step 2, the strictest). New rule on top of the middle-third rule: highest tibia tattoo at least 50 mm below this point. Re-place the failing bodies (8 of 32 at M14 step 2), stop rule unchanged (fewer than 6 sites at 15 mm spacing: stop and report, never relax), then regenerate the `_strict` datasets.
+
+### E12: placement stress test (user, 2026-12-19)
+
+Runs right after the demo, in the same session as the tibia landmark fix above. Recorded only, not run.
+- Count sweep: 3, 4, 6, 8, 12, 16 tattoos per segment at the strict bands, all from one 16-tattoo dataset by farthest-point prefixes (15 mm spacing kept; report each body's maximum count, never relax the spacing).
+- Distance sweep, 8 tattoos per segment: femur lowest tattoo at 50, 80, 110, 140, 170, 200, 400, 600 mm above the lateral epicondyle, as far as the thigh reaches (tibia unchanged); tibia band moved from 0.2 to 0.4 up to 0.6 to 0.9 of the tibia length (femur unchanged).
+- Settings past the tourniquet (femur) or the stockinette (tibia) carry the label "beyond surgical limit, stress test only".
+- Skin sources: SKEL skin, and `bone_fixed` skin plus the four slide families, for both sweeps.
+- Measures: Kabsch, holds only at K = 1, row A at K = 0; all six DOFs and the joint centre error; skinning distortion.
+- Limit: the smallest count where more tattoos improve the error by less than 5 %.
+- Figures: error vs count and error vs distance, the realistic range shaded, the stress range hatched. Caption caveat: real slide likely grows towards the hip (Stagni 2005, Barre 2015); this is not modelled.
 
 ---
 
