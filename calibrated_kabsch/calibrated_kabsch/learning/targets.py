@@ -40,6 +40,7 @@ class Targets:
     B_true: dict[str, np.ndarray]  # segment -> (P, 4, 4) true bone frame
     y: dict[str, np.ndarray]  # segment -> (P, 6) target, NaN where the frame failed
     side: str
+    rms_mm: dict[str, np.ndarray] | None = None  # segment -> (P,) Kabsch fit rms residual (mm), NaN where it failed
 
     @property
     def T_FT(self) -> np.ndarray:
@@ -104,9 +105,10 @@ def trial_targets(
     status = [r.status for r in results]
     failed = np.array([s != 'OK' for s in status])
     true = {'FEMUR': trial.truth.B_F[frames], 'TIBIA': trial.truth.B_T[frames]}
-    K, y = {}, {}
+    K, y, rms = {}, {}, {}
     for seg in SEGMENTS:
+        rms[seg] = np.array([r.rms_mm[seg] for r in results], dtype=float)
         K[seg] = np.stack([r.B[seg] for r in results]) if results else np.zeros((0, 4, 4))
         K[seg][failed] = np.nan  # a failed frame: no pose, even if this segment's fit worked
         y[seg] = se3_log(inv_T(K[seg]) @ true[seg])
-    return Targets(frames=list(frames), status=status, K=K, B_true=true, y=y, side=trial.side)
+    return Targets(frames=list(frames), status=status, K=K, B_true=true, y=y, side=trial.side, rms_mm=rms)

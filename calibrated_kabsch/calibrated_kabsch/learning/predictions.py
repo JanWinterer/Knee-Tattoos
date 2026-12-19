@@ -42,7 +42,14 @@ from calibrated_kabsch.core.rigid_transforms import inv_T
 from calibrated_kabsch.core.segments import SEGMENTS
 from calibrated_kabsch.data.dataset import HOLDS_MOTION
 from calibrated_kabsch.data.trial import Trial
-from calibrated_kabsch.learning.consistency import N_FOLDS, FoldData, load_fold_data, row_a_prior, run_label
+from calibrated_kabsch.learning.consistency import (
+    N_FOLDS,
+    FoldData,
+    dataset_record,
+    load_fold_data,
+    row_a_prior,
+    run_label,
+)
 from calibrated_kabsch.learning.preview import EXTRA_HOLD_ORDER_DEG, holds_only, knee_errors, prior_plus_holds
 
 HOLDS = (0, 1, 2, 3)  # the viewer's K selector (user, 2026-12-18)
@@ -58,7 +65,7 @@ logger = logging.getLogger(__name__)
 
 def dataset_label(d: FoldData) -> str:
     """The run label of consistency, naming this one dataset and its body kind."""
-    return run_label([{'name': d.manifest.name, 'generator': d.manifest.config['generator']}])
+    return run_label([dataset_record(d.manifest)])
 
 
 def method_name(method: str, k: int | None = None) -> str:
@@ -225,6 +232,7 @@ def write_predictions(
     index = {
         'format_version': FORMAT_VERSION,
         'label': f'{dataset_label(d)}; {d.manifest.config["label"]}',
+        'population_consistency': dataset_record(d.manifest)['consistency'],
         'dataset': d.manifest.name,
         'dataset_folder': str(folder),
         'config_hash': d.manifest.config_hash,

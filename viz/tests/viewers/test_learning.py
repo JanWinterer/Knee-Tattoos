@@ -58,6 +58,8 @@ def test_page_builds_with_all_four_methods_and_the_labels(built, capsys):
     payload = learning.learning_payload(files)
     for word in ('SYNTHETIC', 'ASSUMED', 'TRACKING-ONLY', 'not for clinical use'):
         assert word in payload['banner']
+    assert payload['population_consistency'] == 0.9 and '(tiny_viewer)' in payload['label']
+    assert 'ASSUMED population consistency ${D.population_consistency}' in text
     assert set(payload['methods']) == set(FOUR[1:]) and payload['holds'] == [0, 1, 2, 3]
     for body in payload['bodies'].values():
         assert set(body['truth']) == {'FEMUR', 'TIBIA'}

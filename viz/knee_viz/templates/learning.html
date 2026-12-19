@@ -105,7 +105,8 @@ let which = 'median', K = D.holds.includes(2) ? 2 : D.holds[0], mag = 1, i = 0, 
 let R, S, C, ctl, G = {};
 
 $('banner').textContent = D.banner;
-$('lede').textContent = `Dataset ${D.dataset}. Every body is held out: its fold's prior never saw it. ${D.label}.`;
+const pc = D.population_consistency === null ? '' : `, ASSUMED population consistency ${D.population_consistency}`;
+$('lede').textContent = `Dataset ${D.dataset}${pc}. Every body is held out: its fold's prior never saw it. ${D.label}.`;
 $('nearDeg').textContent = D.hold_near_deg;
 $('rankK').textContent = `bodies ranked at K = ${D.rank_holds} (row A against holds only, median |flexion error|)`;
 $('foot').innerHTML = `<p>${D.banner}.</p><p>Body choice: ${D.ranking}, at K = ${D.rank_holds}; rank 1 is the largest improvement. The median body sits at the middle rank, the worst at the last.</p><p>Error magnifier: each estimated bone pose E = inv(B_true) B_est is drawn as B_true exp(m log E); m = 1 shows the estimate as it is. The error panels and the table are never magnified. Config hash ${D.config_hash.slice(0, 12)}.</p>`;

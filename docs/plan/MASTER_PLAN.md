@@ -473,7 +473,7 @@ January experiments (user decision 2026-12-18). These are recorded only and have
 
 ## 10. Testing strategy
 
-- Fast suite under 60 seconds: `make test-fast` (`pytest -m "not slow"`). The Stop hook and CI run this.
+- Fast suite under 90 seconds in CI, checked at milestone close (user, 2026-12-19; was 60 s): `make test-fast` (`pytest -m "not slow"`). The Stop hook and CI run this.
 - Slow marker for generation and full experiments.
 - Regression: today's oracle and multi-pose runs on two stand-in trials, `estimates.csv` compared exactly after every milestone up to M11.
 - Golden payloads: viewer JSON payloads recorded before the viz move, compared after.

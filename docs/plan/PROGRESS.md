@@ -22,7 +22,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M8c Population consistency, SKEL default | DONE (verdict: no clear win, `docs/plan/M8C_RESULT.md`) | see `git log --grep '^M8c'`, tag `m8c-done` | 2026-12-18 |
 | M9 Features and basis | MOVED to January, merged with M18 (user, 2026-12-18) | | |
 | M10 Correction model and population fit | DONE (compressed: save and load of row A) | see `git log --grep '^M10'` | 2026-12-19 |
-| M11 Holds, fine-tuning, estimator integration | TODO | | |
+| M11 Holds, fine-tuning, estimator integration | IN PROGRESS | | |
 | M12 Methods, experiments, runner | TODO | | |
 | M13 Metrics and policy | TODO | | |
 | M14 Comparison figures and dashboard | TODO | | |
@@ -46,6 +46,27 @@ Recorded on the Mac (Python 3.12.16, `.venv/bin/python --version`) at `a32a3b8`,
 Newest entry on top. Per milestone: plan, what changed (files), commands run with results, open issues, next step.
 
 Phase tags: `phase-0-done` on `8b89a8d` (M1). `phase-1-done` on the commit that adds the Phase 1 review entry below (the last commit, as the user asked). `phase-2-done` on the commit that adds the Phase 2 review entry below, the same way.
+
+### M11 Holds and estimator integration (2026-12-19)
+
+User decisions (2026-12-19, at the M11 start):
+- a. CI: the 60 s goal is retired. New rule: the fast tests run under 90 s in CI, checked at milestone close only. No more CI work before the demo. (`CLAUDE.md` and MASTER_PLAN 6 updated to say the same.)
+- b. Model label: it states the dataset's own consistency value from its config, e.g. "population consistency 0 (skel_pop32)". The learning viewer reads the same field.
+- c. Flags computed in M11: `OUT_OF_FLEX_BAND`, `CALIB_ORACLE`, `SUBSET_CHANGE` (the visible tattoo set differs from the calibration set: yes or no, no share threshold) and `HIGH_RESIDUAL` (Kabsch fit residual above the 99th percentile of the training bodies' residuals, stored in the model at fit time, labelled ASSUMED rule; format_version bumped). Not computed in M11: `OUT_OF_HIP_BAND`, `DEFORM_OOD`, `STAGE_DRIFT`. If `HIGH_RESIDUAL` takes more than one small step, it is recorded as not computed too.
+
+Plan:
+1. Label from the dataset's consistency value (`population_consistency` in the fit config, `predictions.json` and the viewer payload); the `HIGH_RESIDUAL` threshold (99th percentile of the training bodies' per-segment Kabsch rms) in the model, format_version 2. Refit `skel_pop32`, report the threshold.
+2. `core/correction/holds.py` (`Hold`), `data/holds.py` (`HoldSource`, `SimulatorHoldSource`), `core/correction/calibration.py` (`CorrectionCalibration`: line through the holds plus the residual under the prior; per frame corrected poses, angles, flexion and varus posterior sd, per-DOF policy columns, flags).
+3. CLI `python -m calibrated_kabsch estimate --trial --model --holds --out`.
+4. Tests: row A predictions to 1e-12, tau = 0 gives holds only, defaults unchanged (`make regression`, goldens).
+5. Reviewer subagent, fixes, `make check`, `make regression`. 6. Tag `m11-done`, push.
+
+Step 1, label and HIGH_RESIDUAL gate (done):
+- Label (b): `consistency.consistency_text` and `run_label` state each dataset's own value, e.g. "ASSUMED population consistency 0 (skel_pop32)"; the value is `manifest_consistency` (the dataset's family params, checked against `configs/datasets/<name>.json`, as M8c did). `dataset_record(manifest)` feeds `fit_model`, `predictions` and the consistency run. `predictions.json` gets `population_consistency`; the learning viewer payload reads it (`None` for older files) and the page lede shows it. The fit config records `population_consistency` and `high_residual_percentile`.
+- Gate (c): `Targets.rms_mm` (per segment and frame, the Kabsch fit rms in mm, NaN where the fit failed); `fit_model.residual_gate`: per segment the 99th percentile over every finite frame of the train bodies, every motion. `FittedCorrection.residual_gate_mm`; `model.json` `high_residual` (rule text "ASSUMED rule: ...", percentile, rms_mm). `store.FORMAT_VERSION` 2; format 1 files are refused with "Refit".
+- Tests: store round trip of the gate, format 1 refused; fold model label and gate equal to `np.percentile` of the train bodies' rms (slow); `residual_gate` on hand-made values; run label with three consistency values; viewer payload and page.
+- Command: `OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 .venv/bin/python -m calibrated_kabsch.learning fit --dataset skel_pop32 --out outputs/models/skel_pop32` (step 1 changes staged, not yet committed), 23.5 s wall, log `outputs/logs/m11_fit_skel_pop32.log`. format_version 2, config_hash `116b6db89e378d0611bd0d37595249904a732470`, population consistency 0. HIGH_RESIDUAL gate: FEMUR 22.79 mm, TIBIA 12.38 mm (99th percentile of 32 bodies, every motion). Label: "synthetic: SKEL bodies (skel_pop32); ASSUMED artefact amplitudes and ASSUMED population consistency 0 (skel_pop32), not measured; ...". Synthetic, ASSUMED amplitudes, TRACKING-ONLY.
+- `make check-fast`: ruff clean; calibrated_kabsch 1180 passed, 15 deselected (36.06 s); marker_tracking 154; viz 124 passed, 3 deselected. Slow: `test_fit_model.py` 4 passed, `viz/tests/viewers/test_learning.py` 3 passed.
 
 ### M10 Save and load the fitted correction (2026-12-19)
 

@@ -64,7 +64,7 @@ Research prototype: knee kinematics (tibia relative to femur, 6 DOF) from skin t
 ## Tests
 
 - Every new module gets tests in the mirrored test folder.
-- Fast suite under 60 seconds. Mark anything slower `@pytest.mark.slow`.
+- Fast suite under 90 seconds in CI, checked at milestone close (user, 2026-12-19). Mark anything slower `@pytest.mark.slow`.
 - Tests needing SKEL models skip cleanly without them.
 
 ## Data and honesty

@@ -125,9 +125,15 @@ DEFAULT_DATASETS = tuple(DATASETS / name for name in DATASET_NAMES)
 BODIES = {'skel': 'SKEL bodies', 'standin': 'stand-in bodies (CI and no-licence fallback)'}
 
 
+def consistency_text(datasets: list[dict]) -> str:
+    """'population consistency 0 (skel_pop32), 0.5 (skel_pop32_c05)': each dataset's own value (records with
+    'name' and 'consistency', the value of manifest_consistency), in the order given (user, 2026-12-19)."""
+    return 'population consistency ' + ', '.join(f'{float(d["consistency"]):g} ({d["name"]})' for d in datasets)
+
+
 def run_label(datasets: list[dict]) -> str:
-    """The run's label, naming the body kinds and the datasets used (dataset records with 'name' and
-    'generator'), SKEL first."""
+    """The run's label, naming the body kinds and the datasets used, SKEL first, and each dataset's population
+    consistency (dataset records with 'name', 'generator' and 'consistency')."""
     order = [g for g in BODIES if any(d['generator'] == g for d in datasets)]
     order += sorted({d['generator'] for d in datasets} - set(order))
     parts = [
@@ -135,9 +141,18 @@ def run_label(datasets: list[dict]) -> str:
         for g in order
     ]
     return (
-        f'synthetic: {" and ".join(parts)}; ASSUMED artefact amplitudes and ASSUMED population consistency, not '
-        f'measured; {SLICE_LABEL}'
+        f'synthetic: {" and ".join(parts)}; ASSUMED artefact amplitudes and ASSUMED {consistency_text(datasets)}, '
+        f'not measured; {SLICE_LABEL}'
     )
+
+
+def dataset_record(manifest: dataset.Manifest) -> dict:
+    """name, generator and consistency of a dataset: what run_label needs."""
+    return {
+        'name': manifest.name,
+        'generator': manifest.config['generator'],
+        'consistency': manifest_consistency(manifest),
+    }
 
 
 KEYS = ['dataset', 'generator', 'consistency']
@@ -197,6 +212,16 @@ def dataset_consistency(params: dict) -> float:
     if len(values) > 1:
         raise ValueError(f'the families record different population consistencies: {sorted(values)}')
     return values.pop() if values else 0.0
+
+
+def manifest_consistency(manifest: dataset.Manifest) -> float:
+    """The dataset's population consistency from its config (dataset_consistency of its family params); refused
+    when configs/datasets/<name>.json says another value."""
+    consistency = dataset_consistency(manifest.config['params'])
+    explicit = explicit_consistency(manifest.name)
+    if explicit is not None and explicit != consistency:
+        raise ValueError(f'{manifest.name}: its config says consistency {explicit}, the dataset records {consistency}')
+    return consistency
 
 
 def explicit_consistency(name: str) -> float | None:
@@ -342,10 +367,8 @@ def dataset_errors(folder: Path, ks: tuple[int, ...], n_folds: int = N_FOLDS) ->
                 'tuning': {'A-spline': tuning_s, 'A': tuning_a, 'B': tuning_b},
             }
         )
-    consistency = dataset_consistency(manifest.config['params'])
+    consistency = manifest_consistency(manifest)
     explicit = explicit_consistency(manifest.name)
-    if explicit is not None and explicit != consistency:
-        raise ValueError(f'{manifest.name}: its config says consistency {explicit}, the dataset records {consistency}')
     errors = pd.concat(parts, ignore_index=True).assign(
         dataset=manifest.name, generator=manifest.config['generator'], consistency=consistency
     )

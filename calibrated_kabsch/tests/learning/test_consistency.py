@@ -112,11 +112,14 @@ def test_clear_both_needs_flexion_and_varus():
 
 
 def test_run_label_names_the_body_kinds_and_datasets_used():
-    skel = [{'name': f'skel_pop32_{c}', 'generator': 'skel'} for c in ('c00', 'c05', 'c09')]
-    standin = [{'name': 'standin_pop64_c00', 'generator': 'standin'}]
+    skel = [
+        {'name': f'skel_pop32_{c}', 'generator': 'skel', 'consistency': int(c[1:]) / 10} for c in ('c00', 'c05', 'c09')
+    ]
+    standin = [{'name': 'standin_pop64_c00', 'generator': 'standin', 'consistency': 0.0}]
     only_skel = con.run_label(skel)
     assert only_skel.startswith('synthetic: SKEL bodies (skel_pop32_c00, skel_pop32_c05, skel_pop32_c09); ASSUMED')
     assert 'stand-in' not in only_skel and 'TRACKING-ONLY' in only_skel
+    assert 'ASSUMED population consistency 0 (skel_pop32_c00), 0.5 (skel_pop32_c05), 0.9 (skel_pop32_c09)' in only_skel
     both = con.run_label(standin + skel)  # SKEL first, whatever the order of the datasets
     assert both.startswith(
         'synthetic: SKEL bodies (skel_pop32_c00, skel_pop32_c05, skel_pop32_c09) and stand-in bodies '

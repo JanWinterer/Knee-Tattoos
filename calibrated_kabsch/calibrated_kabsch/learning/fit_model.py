@@ -14,12 +14,16 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
+import numpy as np
+
 from calibrated_kabsch.core.correction.residual import ResidualPrior
-from calibrated_kabsch.core.correction.store import LABELS, FittedCorrection
+from calibrated_kabsch.core.correction.store import HIGH_RESIDUAL_PERCENTILE, LABELS, FittedCorrection
+from calibrated_kabsch.core.segments import SEGMENTS
 from calibrated_kabsch.learning.consistency import (
     HOLDS,
     N_FOLDS,
     SPLIT_SEED,
+    dataset_record,
     load_fold_data,
     row_a_prior,
     run_label,
@@ -28,6 +32,7 @@ from calibrated_kabsch.learning.consistency import (
 from calibrated_kabsch.learning.fit_population import RIDGE
 from calibrated_kabsch.learning.preview import EXTRA_HOLD_ORDER_DEG
 from calibrated_kabsch.learning.prior_strength import NOISE_GRID, TAU_GRID
+from calibrated_kabsch.learning.targets import Targets
 from calibrated_kabsch.paths import DATASETS
 
 logger = logging.getLogger(__name__)
@@ -73,9 +78,21 @@ def fit_model(folder: str | Path, fold: int | None = None, ks=HOLDS, n_folds: in
         'hold_order_deg': list(EXTRA_HOLD_ORDER_DEG),
         'tuning': {'per_dof': True, 'tau_grid': list(TAU_GRID), 'noise_grid': list(NOISE_GRID)},
     }
-    label = f'{run_label([{"name": d.manifest.name, "generator": d.manifest.config["generator"]}])}; ' + str(
-        d.manifest.config['label']
-    )
+    record = dataset_record(d.manifest)
+    fit['population_consistency'] = record['consistency']
+    fit['high_residual_percentile'] = HIGH_RESIDUAL_PERCENTILE
+    label = f'{run_label([record])}; {d.manifest.config["label"]}'
     families = tuple(sorted({d.family_of[b] for b in train}))
+    gate = residual_gate([d.targets[b] for b in train])
     logger.info('%s: row A fitted on %d bodies (%s)', d.manifest.name, len(train), ', '.join(families))
-    return FittedCorrection(prior, tuple(EXTRA_HOLD_ORDER_DEG), fit, families, LABELS, label)
+    return FittedCorrection(prior, tuple(EXTRA_HOLD_ORDER_DEG), fit, families, LABELS, label, gate)
+
+
+def residual_gate(targets: list[dict[str, Targets]], percentile: float = HIGH_RESIDUAL_PERCENTILE) -> dict[str, float]:
+    """segment -> the percentile of the Kabsch fit rms (mm) over every fitted frame of these bodies (motion ->
+    Targets each), every motion; the HIGH_RESIDUAL gate (ASSUMED rule, core/correction/store.py)."""
+    gate = {}
+    for seg in SEGMENTS:
+        rms = np.concatenate([t.rms_mm[seg] for body in targets for t in body.values()])
+        gate[seg] = float(np.percentile(rms[np.isfinite(rms)], percentile))
+    return gate

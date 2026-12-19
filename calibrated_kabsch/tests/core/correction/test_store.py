@@ -48,7 +48,10 @@ def fitted(per_dof: bool = True) -> store.FittedCorrection:
         'fold': 1,
         'hold_order_deg': list(ORDER),
     }
-    return store.FittedCorrection(raw.scaled_per_k(strengths), ORDER, fit, ('hip_driven', 'linear_rigid'))
+    gate = {'FEMUR': 1.2345678901234567, 'TIBIA': 0.9876543210987654}
+    return store.FittedCorrection(
+        raw.scaled_per_k(strengths), ORDER, fit, ('hip_driven', 'linear_rigid'), residual_gate_mm=gate
+    )
 
 
 def holds(k: int):
@@ -92,7 +95,11 @@ def test_wrong_format_version_is_refused(tmp_path):
     record = json.loads((folder / store.MODEL_JSON).read_text())
     record['format_version'] = store.FORMAT_VERSION + 1
     (folder / store.MODEL_JSON).write_text(json.dumps(record))
-    with pytest.raises(ValueError, match=r'format_version 2, this code reads format 1.*Refit'):
+    with pytest.raises(ValueError, match=r'format_version 3, this code reads format 2.*Refit'):
+        store.load(folder)
+    record['format_version'] = 1  # an M10 file, without the HIGH_RESIDUAL gate
+    (folder / store.MODEL_JSON).write_text(json.dumps(record))
+    with pytest.raises(ValueError, match=r'format_version 1, this code reads format 2.*Refit'):
         store.load(folder)
 
 
@@ -129,6 +136,9 @@ def test_files_and_record(tmp_path):
     assert record['basis']['knots_deg'] == [0.0, 25.0, 61.3, 90.0, 120.0]
     m0 = record['models']['0']
     assert len(m0['tau']) == 6 and m0['band']['kind'] == 'flexion_band' and m0['info'] == {'n_bodies': 3}
+    gate = record['high_residual']
+    assert gate['percentile'] == 99.0 and gate['rule'].startswith('ASSUMED rule: HIGH_RESIDUAL')
+    assert store.load(folder).residual_gate_mm == fitted().residual_gate_mm  # exact round trip
 
 
 def test_every_k_needs_a_strength():

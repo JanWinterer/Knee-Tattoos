@@ -9,12 +9,16 @@ A folder with two files, as the dataset shards (arrays in npz, the rest in JSON)
     model.json   format_version, config_hash, fit (the hashed fit config: training datasets with their config hashes,
                  fold, train bodies, basis, ridge, K, hold order, tuning), families, labels, label, and per K the
                  model label, its flexion band (training range, deg), its tau and noise scale (one value or one per
-                 twist component) and the fit summary
+                 twist component) and the fit summary; high_residual: the HIGH_RESIDUAL gate per segment (format 2)
 
 config_hash is the sha1 of the fit config as JSON with sorted keys (the convention of the dataset configs). load
 refuses a file whose format_version this code does not read, a config_hash that is not the hash of its fit config
 (the JSON was edited by hand or written by other code) and, when the caller names one, a config_hash other than
 the expected one. Floats round-trip exactly through both files, so a loaded model predicts bit for bit as saved.
+
+HIGH_RESIDUAL gate (user, 2026-12-19; ASSUMED rule): per segment, the 99th percentile of the Kabsch fit rms residual
+(mm) over every fitted frame of the training bodies, stored at fit time. A frame whose rms is above the gate in any
+segment is flagged (calibration.py). Format 2 added it; format 1 files are refused (refit).
 """
 
 from __future__ import annotations
@@ -31,10 +35,15 @@ from calibrated_kabsch.core.correction.basis import FlexionBasis
 from calibrated_kabsch.core.correction.model import CorrectionModel
 from calibrated_kabsch.core.correction.residual import ResidualPrior, Strength, as_strength
 
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2  # 2: high_residual gate (M11)
 MODEL_NPZ = 'model.npz'
 MODEL_JSON = 'model.json'
 LABELS = ('SYNTHETIC', 'ASSUMED amplitudes', 'TRACKING-ONLY')  # every model fitted on simulated data says these
+HIGH_RESIDUAL_PERCENTILE = 99.0
+HIGH_RESIDUAL_RULE = (
+    'ASSUMED rule: HIGH_RESIDUAL when a segment\'s Kabsch fit rms residual is above the 99th percentile of the '
+    'training bodies\' rms residuals of that segment'
+)
 
 
 def fit_hash(fit: dict) -> str:
@@ -53,6 +62,7 @@ class FittedCorrection:
     prior: per_k strengths for every fitted K. hold_order_deg: the nominal flexion (deg) of the extra holds in the
     order they are added, K = 1 first; the reference hold (0 deg) is always used. fit: the hashed fit config.
     families, labels, label: what the model was trained on and what its results must say.
+    residual_gate_mm: segment -> HIGH_RESIDUAL gate (mm, module docstring); empty: the flag is not computed.
     """
 
     prior: ResidualPrior
@@ -61,6 +71,7 @@ class FittedCorrection:
     families: tuple[str, ...]
     labels: tuple[str, ...] = LABELS
     label: str = ''
+    residual_gate_mm: dict[str, float] = field(default_factory=dict)
     extra: dict = field(default_factory=dict, compare=False)  # free JSON-ready notes (e.g. the tuning record)
 
     def __post_init__(self):
@@ -117,6 +128,11 @@ def save(fitted: FittedCorrection, folder: str | Path) -> Path:
         'label': fitted.label,
         'prior_label': fitted.prior.label,
         'models': models,
+        'high_residual': {
+            'rule': HIGH_RESIDUAL_RULE,
+            'percentile': HIGH_RESIDUAL_PERCENTILE,
+            'rms_mm': {seg: float(v) for seg, v in fitted.residual_gate_mm.items()},
+        },
         'extra': fitted.extra,
     }
     np.savez(folder / MODEL_NPZ, **arrays)
@@ -189,5 +205,6 @@ def load(folder: str | Path, expected_config_hash: str | None = None) -> FittedC
         tuple(record['families']),
         tuple(record['labels']),
         record['label'],
+        {seg: float(v) for seg, v in record['high_residual']['rms_mm'].items()},
         record.get('extra', {}),
     )

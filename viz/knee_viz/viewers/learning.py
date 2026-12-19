@@ -154,6 +154,7 @@ def learning_payload(folder: str | Path) -> dict:
     return {
         'banner': BANNER,
         'label': index['label'],
+        'population_consistency': index.get('population_consistency'),  # None in files before M11
         'dataset': index['dataset'],
         'config_hash': index['config_hash'],
         'holds': ks,
