@@ -6,6 +6,7 @@
     python -m calibrated_kabsch preview [--dataset <dataset folder>] --body <test body> [--body ...] [--holds 0 1 3 5]
     python -m calibrated_kabsch consistency [--dataset <dataset folder> ...] [--out DIR] [--holds 0 1 2 3 5]
     python -m calibrated_kabsch learning --dataset <folder> [--out DIR] [--motion exam] [--holds 0 1 2 3] [--rank-k 2]
+    python -m calibrated_kabsch estimate --trial <shard or trial> --model <dir> --holds <holds shard> --out <dir> [--k 2]
     python -m calibrated_kabsch run --trial <name or folder> [--fitter kabsch] [--clean-points seen|all] [--name <run>]
 
 Robust per-segment fit (core/robust/, docs/ROBUST_FIT.md), every part off unless asked for:
@@ -49,6 +50,11 @@ prior + K holds and holds only on the linear_rigid test bodies of the consistenc
 standin_pop64 (default: all six), with the clear-margin verdicts. It writes output/calibrated_kabsch/consistency/;
 python -m knee_viz consistency draws error against K.
 
+estimate runs the estimator with the learned correction (M11, correction_run.py): the saved model (python -m
+calibrated_kabsch.learning fit), the holds shard's oracle calibration and K extra holds. It writes estimates.csv,
+bones.npz, calibration.json, estimate.json (and errors.csv with truth) and prints a one-line summary. Synthetic
+holds from ground truth: CALIB_ORACLE, TRACKING-ONLY.
+
 learning writes the files of the learning viewer (M8c step 7): learning/predictions.py (every body held out in its
 fold, plain Kabsch, holds only and row A prior plus holds for K = 0 to 3; the ranking by row A's improvement over
 holds only at K = 2) and, for the median and the worst body, the skin and bone meshes of one motion
@@ -65,7 +71,7 @@ import json
 import sys
 from pathlib import Path
 
-from calibrated_kabsch import paths, pipeline
+from calibrated_kabsch import correction_run, paths, pipeline
 from calibrated_kabsch.core.calibration.multi_pose import AUTO, DISTANCES, KERNELS, MODES, SELECTORS, MultiPoseConfig
 from calibrated_kabsch.core.calibration.multi_pose.selectors.lowest_loo_error import METRICS as SELECTOR_METRICS
 from calibrated_kabsch.core.estimate import EstimatorConfig
@@ -485,7 +491,27 @@ def main(argv=None) -> None:
     lrn.add_argument(
         '--rank-k', type=int, default=predictions.RANK_HOLDS, help='K of the body ranking (default %(default)s)'
     )
+    est = sub.add_parser('estimate', help='estimator with the learned correction (synthetic holds, CALIB_ORACLE)')
+    est.add_argument('--trial', required=True, help='dataset shard (.npz) or saved trial folder')
+    est.add_argument('--model', required=True, help='fitted correction folder (model.json, model.npz)')
+    est.add_argument('--holds', required=True, help="the body's holds shard (.npz)")
+    est.add_argument('--out', required=True, help='output folder')
+    est.add_argument(
+        '--k',
+        type=int,
+        default=correction_run.DEFAULT_K,
+        help='extra holds besides the reference (default %(default)s)',
+    )
     a = ap.parse_args(argv)
+
+    if a.cmd == 'estimate':
+        try:
+            record = correction_run.run_estimate(a.trial, a.model, a.holds, a.out, a.k)
+        except (ValueError, FileNotFoundError) as error:
+            raise SystemExit(f'estimate: {error}') from error
+        print(f'Wrote {Path(a.out).resolve()}')
+        print(correction_run.summary_line(record))
+        return
 
     if a.cmd == 'learning':
         learning_files(a.dataset, a.out, a.motion, a.holds, a.rank_k)
