@@ -6,6 +6,7 @@
 Smooth between poses and uses every pose, so noise in one calibration pose is partly averaged out. With a
 Gaussian kernel the bandwidth moves it between 'nearest' (small) and 'avg' (large).
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -19,6 +20,7 @@ from calibrated_kabsch.core.rigid_transforms import mean_pose
 @dataclass(frozen=True)
 class WeightedMode:
     """distance: any distance from ../distances/. kernel: any kernel from ../kernels/."""
+
     distance: object
     kernel: object
     name: str = 'weighted'

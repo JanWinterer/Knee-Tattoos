@@ -3,10 +3,10 @@ import json
 import cv2
 import numpy as np
 import pytest
+from test_io import CAM, make_take
 
 from marker_tracking.check_take import check_take, main
 from marker_tracking.io import write_take_markers
-from test_io import CAM, make_take
 
 
 def errors_and_warnings(folder):
@@ -37,15 +37,18 @@ def test_bad_json(tmp_path):
     assert 'not valid JSON' in errors_and_warnings(tmp_path)[0]
 
 
-@pytest.mark.parametrize('changes, message', [
-    ({'fx': 0}, 'focal lengths'),
-    ({'fps': 0}, 'fps'),
-    ({'depth_scale_m': 0}, 'depth_scale_m'),
-    ({'cx': 500}, 'principal point'),
-    ({'dist_coeffs': [0, 0, 0]}, 'dist_coeffs'),
-    ({'format_version': 2}, 'format_version'),
-    ({'width': 32}, 'camera.json says'),          # images bigger than camera.json says
-])
+@pytest.mark.parametrize(
+    'changes, message',
+    [
+        ({'fx': 0}, 'focal lengths'),
+        ({'fps': 0}, 'fps'),
+        ({'depth_scale_m': 0}, 'depth_scale_m'),
+        ({'cx': 500}, 'principal point'),
+        ({'dist_coeffs': [0, 0, 0]}, 'dist_coeffs'),
+        ({'format_version': 2}, 'format_version'),
+        ({'width': 32}, 'camera.json says'),  # images bigger than camera.json says
+    ],
+)
 def test_camera_errors(tmp_path, changes, message):
     make_take(tmp_path)
     edit_camera(tmp_path, **changes)
@@ -60,11 +63,14 @@ def test_missing_key(tmp_path):
     assert "missing keys ['cy']" in errors_and_warnings(tmp_path)[0]
 
 
-@pytest.mark.parametrize('changes, message', [
-    ({'fx': 2.0, 'fy': 2.0}, 'field of view'),    # focal length in mm instead of px
-    ({'fy': 80.0}, 'differ a lot'),
-    ({'cx': 5.0}, 'far from the image centre'),
-])
+@pytest.mark.parametrize(
+    'changes, message',
+    [
+        ({'fx': 2.0, 'fy': 2.0}, 'field of view'),  # focal length in mm instead of px
+        ({'fy': 80.0}, 'differ a lot'),
+        ({'cx': 5.0}, 'far from the image centre'),
+    ],
+)
 def test_camera_warnings(tmp_path, changes, message):
     make_take(tmp_path)
     edit_camera(tmp_path, **changes)
@@ -130,8 +136,8 @@ def test_main_exit_code(tmp_path, capsys):
     assert e.value.code == 1
 
 
-
 # ---- markers.json ----
+
 
 def test_markers_json_is_reported(tmp_path):
     make_take(tmp_path)

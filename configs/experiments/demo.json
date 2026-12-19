@@ -1,0 +1,10 @@
+{
+  "name": "demo",
+  "description": "M15 make demo: STAND-IN DEMO, the CI and no-licence fallback. E0 on the tiny stand-in dataset standin_demo (16 bodies, two families), 4-fold split by body, seed 0; K 0 to 2; Kabsch, holds only, row A and the angle-space floor (CALIB_ORACLE). Synthetic stand-in bodies (not SKEL), ASSUMED amplitudes and consistency, TRACKING-ONLY. Not the main result (make demo-skel).",
+  "datasets": ["standin_demo"],
+  "split": {"type": "body_kfold", "n_folds": 4},
+  "ks": [0, 1, 2],
+  "methods": ["kabsch", "holds_only", "row_A", "oracle_angle"],
+  "feature_set": "knee_angle",
+  "seed": 0
+}

@@ -1,25 +1,44 @@
 """The parts of the multi-pose calibration on their own: distances, kernels, modes, leave-one-out, selectors."""
+
 import numpy as np
 import pytest
+from multi_pose_test_data import NO_SLIDE, SIDE, SLIDE, calibrate, relative
 from scipy.spatial.transform import Rotation
 
 from calibrated_kabsch.core import knee_angles
-from calibrated_kabsch.core.calibration.multi_pose.distances import (FlexionDistance, PointDisplacementDistance,
-                                                                     RotationGeodesicDistance, WeightedDofDistance)
+from calibrated_kabsch.core.calibration.multi_pose.distances import (
+    FlexionDistance,
+    PointDisplacementDistance,
+    RotationGeodesicDistance,
+    WeightedDofDistance,
+)
 from calibrated_kabsch.core.calibration.multi_pose.kernels import GaussianKernel, InverseDistanceKernel
-from calibrated_kabsch.core.calibration.multi_pose.leave_one_out import (LeaveOneOutScore, held_out_positions,
-                                                                         leave_one_out_scores)
-from calibrated_kabsch.core.calibration.multi_pose.modes import (AverageMode, InterpolatedMode, NearestMode,
-                                                                 ReferenceMode, WeightedMode)
-from calibrated_kabsch.core.calibration.multi_pose.selectors import (DesignRuleSelector, FixedSelector,
-                                                                     LowestLooErrorSelector)
+from calibrated_kabsch.core.calibration.multi_pose.leave_one_out import (
+    LeaveOneOutScore,
+    held_out_positions,
+    leave_one_out_scores,
+)
+from calibrated_kabsch.core.calibration.multi_pose.modes import (
+    AverageMode,
+    InterpolatedMode,
+    NearestMode,
+    ReferenceMode,
+    WeightedMode,
+)
+from calibrated_kabsch.core.calibration.multi_pose.selectors import (
+    DesignRuleSelector,
+    FixedSelector,
+    LowestLooErrorSelector,
+)
 from calibrated_kabsch.core.rigid_transforms import interpolate_pose, make_T, mean_pose
 
-from multi_pose_test_data import NO_SLIDE, SIDE, SLIDE, calibrate, relative
-
 POINTS_M = np.array([[0.05, 0.0, -0.10], [-0.04, 0.03, -0.25], [0.0, -0.05, -0.30]])
-DISTANCES = [FlexionDistance(SIDE), RotationGeodesicDistance(), PointDisplacementDistance(POINTS_M),
-             WeightedDofDistance(SIDE, {'flexion_deg': 1.0, 'ie_deg': 0.5})]
+DISTANCES = [
+    FlexionDistance(SIDE),
+    RotationGeodesicDistance(),
+    PointDisplacementDistance(POINTS_M),
+    WeightedDofDistance(SIDE, {'flexion_deg': 1.0, 'ie_deg': 0.5}),
+]
 
 
 def knee(**values) -> np.ndarray:
@@ -27,6 +46,7 @@ def knee(**values) -> np.ndarray:
 
 
 # --- distances -------------------------------------------------------------------------------------------------
+
 
 @pytest.mark.parametrize('distance', DISTANCES, ids=lambda d: d.name)
 def test_distance_is_zero_to_itself_and_positive_otherwise(distance):
@@ -65,22 +85,28 @@ def test_point_displacement_matches_its_closed_form():
     difference = E[:3, :3] - np.eye(3)
     centroid = POINTS_M.mean(axis=0)
     covariance = (POINTS_M - centroid).T @ (POINTS_M - centroid) / len(POINTS_M)
-    closed_form_mm = np.sqrt(np.sum((difference @ centroid + E[:3, 3]) ** 2)
-                             + np.trace(difference.T @ difference @ covariance)) * 1000.0
+    closed_form_mm = (
+        np.sqrt(np.sum((difference @ centroid + E[:3, 3]) ** 2) + np.trace(difference.T @ difference @ covariance))
+        * 1000.0
+    )
     assert PointDisplacementDistance(POINTS_M).between(now, calibration[None])[0] == pytest.approx(closed_form_mm)
 
 
 def test_weighted_dof_with_only_flexion_is_the_flexion_distance():
     poses = np.stack([knee(flexion_deg=10, ie_deg=3), knee(flexion_deg=70, varus_deg=2)])
     now = knee(flexion_deg=33, ie_deg=-4)
-    np.testing.assert_allclose(WeightedDofDistance(SIDE, {'flexion_deg': 1.0}).between(now, poses),
-                               FlexionDistance(SIDE).between(now, poses), atol=1e-9)
+    np.testing.assert_allclose(
+        WeightedDofDistance(SIDE, {'flexion_deg': 1.0}).between(now, poses),
+        FlexionDistance(SIDE).between(now, poses),
+        atol=1e-9,
+    )
     with_rotation = WeightedDofDistance(SIDE, {'flexion_deg': 1.0, 'ie_deg': 0.5}).between(now, poses)
     assert with_rotation[0] == pytest.approx(np.hypot(23.0, 7.0 / 0.5), abs=1e-6)
 
 
-@pytest.mark.parametrize('scales, message', [({}, 'at least one'), ({'twist_deg': 1.0}, 'unknown value'),
-                                             ({'ie_deg': 0.0}, 'above 0')])
+@pytest.mark.parametrize(
+    'scales, message', [({}, 'at least one'), ({'twist_deg': 1.0}, 'unknown value'), ({'ie_deg': 0.0}, 'above 0')]
+)
 def test_weighted_dof_rejects_bad_scales(scales, message):
     with pytest.raises(ValueError, match=message):
         WeightedDofDistance(SIDE, scales)
@@ -111,14 +137,16 @@ def test_inverse_distance_special_cases():
     assert InverseDistanceKernel(500.0).weights(DISTANCE_VALUES)[1] == pytest.approx(1.0)  # no overflow
 
 
-@pytest.mark.parametrize('make', [lambda: GaussianKernel(0.0), lambda: GaussianKernel(-1.0),
-                                  lambda: InverseDistanceKernel(-1.0)])
+@pytest.mark.parametrize(
+    'make', [lambda: GaussianKernel(0.0), lambda: GaussianKernel(-1.0), lambda: InverseDistanceKernel(-1.0)]
+)
 def test_kernels_reject_bad_settings(make):
     with pytest.raises(ValueError):
         make()
 
 
 # --- modes -----------------------------------------------------------------------------------------------------
+
 
 def all_modes(distance=None, kernel=None):
     distance = distance or FlexionDistance(SIDE)
@@ -135,14 +163,18 @@ def test_without_skin_slide_every_mode_gives_the_same_frame(mode):
             np.testing.assert_allclose(mode.reference_frame(seg, knee(flexion_deg=flexion), poses), expected, atol=1e-9)
 
 
-@pytest.mark.parametrize('mode', [NearestMode(FlexionDistance(SIDE)), WeightedMode(FlexionDistance(SIDE),
-                                  GaussianKernel(1e-3)), InterpolatedMode()], ids=lambda m: m.name)
+@pytest.mark.parametrize(
+    'mode',
+    [NearestMode(FlexionDistance(SIDE)), WeightedMode(FlexionDistance(SIDE), GaussianKernel(1e-3)), InterpolatedMode()],
+    ids=lambda m: m.name,
+)
 def test_local_modes_are_exact_at_the_calibration_poses(mode):
     poses = calibrate(SLIDE).poses
     for k in range(len(poses)):
         for seg in ('FEMUR', 'TIBIA'):
-            np.testing.assert_allclose(mode.reference_frame(seg, poses.knee_poses[k], poses),
-                                       poses.reference_frames[seg][k], atol=1e-9)
+            np.testing.assert_allclose(
+                mode.reference_frame(seg, poses.knee_poses[k], poses), poses.reference_frames[seg][k], atol=1e-9
+            )
 
 
 def test_nearest_switches_halfway_between_poses():
@@ -169,8 +201,11 @@ def test_interp_between_poses_and_outside_the_range():
     poses = calibrate(SLIDE).poses
     frames = poses.reference_frames['TIBIA']
     middle = (poses.flexion_deg[1] + poses.flexion_deg[2]) / 2
-    np.testing.assert_allclose(InterpolatedMode().reference_frame('TIBIA', knee(flexion_deg=middle), poses),
-                               interpolate_pose(frames[1], frames[2], 0.5), atol=1e-9)
+    np.testing.assert_allclose(
+        InterpolatedMode().reference_frame('TIBIA', knee(flexion_deg=middle), poses),
+        interpolate_pose(frames[1], frames[2], 0.5),
+        atol=1e-9,
+    )
     below = InterpolatedMode().reference_frame('TIBIA', knee(flexion_deg=poses.flexion_deg.min() - 20), poses)
     above = InterpolatedMode().reference_frame('TIBIA', knee(flexion_deg=poses.flexion_deg.max() + 20), poses)
     np.testing.assert_allclose(below, frames[np.argmin(poses.flexion_deg)], atol=1e-12)
@@ -180,14 +215,16 @@ def test_interp_between_poses_and_outside_the_range():
 def test_interp_averages_poses_at_the_same_flexion():
     poses = calibrate(SLIDE, flexions_deg=(0.0, 60.0, 60.0, 90.0)).poses
     expected = mean_pose(poses.reference_frames['FEMUR'][[1, 2]])
-    np.testing.assert_allclose(InterpolatedMode().reference_frame('FEMUR', poses.knee_poses[1], poses), expected,
-                               atol=1e-9)
+    np.testing.assert_allclose(
+        InterpolatedMode().reference_frame('FEMUR', poses.knee_poses[1], poses), expected, atol=1e-9
+    )
 
 
 def test_reference_mode_picks_its_pose_and_is_nan_without_it():
     poses = calibrate(SLIDE).poses
-    np.testing.assert_array_equal(ReferenceMode(2).reference_frame('FEMUR', np.eye(4), poses),
-                                  poses.reference_frames['FEMUR'][2])
+    np.testing.assert_array_equal(
+        ReferenceMode(2).reference_frame('FEMUR', np.eye(4), poses), poses.reference_frames['FEMUR'][2]
+    )
     assert np.isnan(ReferenceMode(2).reference_frame('FEMUR', np.eye(4), poses.subset([0, 1, 3]))).all()
 
 
@@ -200,15 +237,26 @@ def test_pose_weights_sum_to_one(mode):
         assert np.isclose(weights.sum(), 1.0)
 
 
-@pytest.mark.parametrize('mode', [ReferenceMode(2), AverageMode(), NearestMode(FlexionDistance(SIDE)),
-                                  WeightedMode(FlexionDistance(SIDE), GaussianKernel(20.0))], ids=lambda m: m.name)
+@pytest.mark.parametrize(
+    'mode',
+    [
+        ReferenceMode(2),
+        AverageMode(),
+        NearestMode(FlexionDistance(SIDE)),
+        WeightedMode(FlexionDistance(SIDE), GaussianKernel(20.0)),
+    ],
+    ids=lambda m: m.name,
+)
 def test_pose_weights_give_the_modes_frame(mode):
     """For every mode that is a weighted mean of the B0_k, its weights reproduce its frame."""
     poses = calibrate(SLIDE).poses
     now = knee(flexion_deg=40)
     for seg in ('FEMUR', 'TIBIA'):
-        np.testing.assert_allclose(mean_pose(poses.reference_frames[seg], mode.pose_weights(now, poses)),
-                                   mode.reference_frame(seg, now, poses), atol=1e-9)
+        np.testing.assert_allclose(
+            mean_pose(poses.reference_frames[seg], mode.pose_weights(now, poses)),
+            mode.reference_frame(seg, now, poses),
+            atol=1e-9,
+        )
 
 
 def test_interp_pose_weights_are_the_neighbours_shares():
@@ -217,14 +265,17 @@ def test_interp_pose_weights_are_the_neighbours_shares():
     quarter = flexions[1] + 0.25 * (flexions[2] - flexions[1])
     weights = InterpolatedMode().pose_weights(knee(flexion_deg=quarter), poses)
     np.testing.assert_allclose(weights, [0.0, 0.75, 0.25, 0.0], atol=1e-9)
-    np.testing.assert_allclose(InterpolatedMode().pose_weights(knee(flexion_deg=flexions.max() + 5), poses),
-                               [0.0, 0.0, 0.0, 1.0])
+    np.testing.assert_allclose(
+        InterpolatedMode().pose_weights(knee(flexion_deg=flexions.max() + 5), poses), [0.0, 0.0, 0.0, 1.0]
+    )
     same = calibrate(SLIDE, flexions_deg=(0.0, 60.0, 60.0, 90.0)).poses
-    np.testing.assert_allclose(InterpolatedMode().pose_weights(same.knee_poses[1], same), [0.0, 0.5, 0.5, 0.0],
-                               atol=1e-6)
+    np.testing.assert_allclose(
+        InterpolatedMode().pose_weights(same.knee_poses[1], same), [0.0, 0.5, 0.5, 0.0], atol=1e-6
+    )
 
 
 # --- leave-one-pose-out ----------------------------------------------------------------------------------------
+
 
 def test_held_out_positions():
     poses = calibrate(SLIDE).poses
@@ -265,8 +316,12 @@ def test_reference_mode_skips_the_held_out_reference_pose():
 
 # --- selectors -------------------------------------------------------------------------------------------------
 
-SCORES = {'avg': LeaveOneOutScore(1.0, 5.0, 2), 'interp': LeaveOneOutScore(0.5, 2.0, 2),
-          'nearest': LeaveOneOutScore(0.1, 3.0, 2), 'weighted': LeaveOneOutScore(float('nan'), float('nan'), 0)}
+SCORES = {
+    'avg': LeaveOneOutScore(1.0, 5.0, 2),
+    'interp': LeaveOneOutScore(0.5, 2.0, 2),
+    'nearest': LeaveOneOutScore(0.1, 3.0, 2),
+    'weighted': LeaveOneOutScore(float('nan'), float('nan'), 0),
+}
 
 
 def test_fixed_selector():

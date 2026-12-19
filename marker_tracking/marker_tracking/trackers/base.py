@@ -18,6 +18,7 @@ and checks every returned Detection:
 
 New tracker: copy _template.py (see trackers/__init__.py).
 """
+
 from dataclasses import dataclass, field
 
 # Tracker name -> factory(**settings) that returns a new Tracker. Filled by register().
@@ -27,19 +28,20 @@ REGISTRY = {}
 @dataclass
 class Detection:
     """One marker found in one frame."""
+
     marker_id: int
-    u_px: float                                  # marker centre, pixels
+    u_px: float  # marker centre, pixels
     v_px: float
-    extra: dict = field(default_factory=dict)   # {column name: number}, keys from Tracker.extra_columns
+    extra: dict = field(default_factory=dict)  # {column name: number}, keys from Tracker.extra_columns
 
 
 class Tracker:
     """Base class of all trackers. Subclass it and register the subclass (see register())."""
 
-    name = None          # the registered name, set by trackers.get_tracker()
-    extra_columns = []   # names of the values a Detection may carry in .extra, in CSV column order
-    camera = None        # io.Camera of the current take, set by start()
-    markers = None       # markers.json of the current take ({'tracker', 'ids', 'size_m'}) or None
+    name = None  # the registered name, set by trackers.get_tracker()
+    extra_columns = []  # names of the values a Detection may carry in .extra, in CSV column order
+    camera = None  # io.Camera of the current take, set by start()
+    markers = None  # markers.json of the current take ({'tracker', 'ids', 'size_m'}) or None
 
     def start(self, camera, markers):
         """Called once per take, before the first frame.
@@ -92,6 +94,7 @@ def register(name, factory=None):
         def decorator(cls):
             register(name, cls)
             return cls
+
         return decorator
     if name in REGISTRY:
         raise ValueError(f'tracker name {name!r} is registered twice')

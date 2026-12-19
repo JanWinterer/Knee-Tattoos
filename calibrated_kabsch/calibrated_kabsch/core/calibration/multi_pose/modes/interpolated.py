@@ -9,8 +9,10 @@ flexion are averaged first.
 It needs an order, so it always uses flexion; the other distances have no order. With a general distance
 the 'weighted' mode does the same job.
 """
+
 from __future__ import annotations
 
+import itertools
 from dataclasses import dataclass
 
 import numpy as np
@@ -33,7 +35,7 @@ class InterpolatedMode:
         used and how much; the B0 itself comes from Slerp, not from a weighted mean."""
         flexion_now = float(np.asarray(knee_angles.decompose(knee_pose, poses.side)['flexion_deg']).reshape(-1)[0])
         flexions = np.unique(poses.flexion_deg)  # sorted; poses closer than SAME_FLEXION_DEG count as one
-        groups = [flexions[0]] + [f for previous, f in zip(flexions, flexions[1:]) if f - previous > SAME_FLEXION_DEG]
+        groups = [flexions[0]] + [f for previous, f in itertools.pairwise(flexions) if f - previous > SAME_FLEXION_DEG]
         groups = np.array(groups)
         shares = np.zeros(len(groups))
         if flexion_now <= groups[0]:

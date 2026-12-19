@@ -11,6 +11,7 @@ estimation error. Camera noise and occlusion appear as tracking error.
 Room frame W: Z up, table top at z = 0, head towards -X. For the right leg the anatomical axes are
 X = -Y_W, Y = +Z_W, Z = -X_W.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -31,8 +32,7 @@ R_W_ANAT0 = np.column_stack([[0.0, -1.0, 0.0], [0.0, 0.0, 1.0], [-1.0, 0.0, 0.0]
 
 # Measured on the rigid 'timer' recording (D4xx camera, 0.3-0.7 m): about 1.7 mm 3D noise per marker
 # and rare outliers up to ~20 mm. How it divides into lateral and depth noise is assumed.
-NOISE = dict(sigma_xy_mm=0.5, sigma_z_mm=1.5, outlier_rate=0.004, outlier_mm=12.0, dropout=0.02,
-             max_view_deg=70.0)
+NOISE = dict(sigma_xy_mm=0.5, sigma_z_mm=1.5, outlier_rate=0.004, outlier_mm=12.0, dropout=0.02, max_view_deg=70.0)
 
 
 def _smooth(a: float, b: float, u: np.ndarray) -> np.ndarray:
@@ -55,12 +55,22 @@ STRESS_AMPLITUDE = {'ie': 10.0, 'varus': 5.0}  # deg, two cycles per phase
 
 @dataclass
 class Motion:
-    t: np.ndarray                 # (n,) s
-    dof: dict                     # knee_angles.DOF -> (n,) true clinical values
-    stress: dict                  # 'ie', 'varus' -> (n,) imposed stress part (deg)
-    phase: np.ndarray             # (n,) phase index
-    T_FT: np.ndarray              # (n,4,4)
-    calib_frames: np.ndarray      # frames of the still calibration window
+    t: np.ndarray  # (n,) s
+    dof: dict  # knee_angles.DOF -> (n,) true clinical values
+    stress: dict  # 'ie', 'varus' -> (n,) imposed stress part (deg)
+    phase: np.ndarray  # (n,) phase index
+    T_FT: np.ndarray  # (n,4,4)
+    calib_frames: np.ndarray  # frames of the still calibration window
+
+
+def phase_spans(motion: Motion) -> list[tuple[str, float, float]]:
+    """(name, start s, end s) of each phase in the motion; the end adds 1/30 s, one frame at the default fps."""
+    spans = []
+    for k, (name, *_rest) in enumerate(PHASES):
+        idx = np.flatnonzero(motion.phase == k)
+        if len(idx):
+            spans.append((name, motion.t[idx[0]], motion.t[idx[-1]] + 1 / 30))
+    return spans
 
 
 def surgical_motion(fps: float = 30.0) -> Motion:
@@ -105,9 +115,9 @@ def leg_poses(motion: Motion) -> tuple[np.ndarray, np.ndarray]:
 
 @dataclass
 class Skin:
-    local: dict          # 'FEMUR'/'TIBIA' -> (N,3) marker sites in the bone frame at calibration
-    ids: dict            # seg -> list of marker ids
-    nonrigid: dict       # seg -> (N,3) per-marker drift direction * amplitude (m) at full drift
+    local: dict  # 'FEMUR'/'TIBIA' -> (N,3) marker sites in the bone frame at calibration
+    ids: dict  # seg -> list of marker ids
+    nonrigid: dict  # seg -> (N,3) per-marker drift direction * amplitude (m) at full drift
 
 
 def make_skin(n_per_segment: int = 12, seed: int = 0) -> Skin:
@@ -115,8 +125,10 @@ def make_skin(n_per_segment: int = 12, seed: int = 0) -> Skin:
     P_F, P_T = synth.make_clouds(n_per_segment, seed)
     rng = np.random.default_rng(seed + 1)
     local = {'FEMUR': P_F, 'TIBIA': P_T}
-    ids = {'FEMUR': [synth.FEMUR_ID0 + i for i in range(len(P_F))],
-           'TIBIA': [synth.TIBIA_ID0 + i for i in range(len(P_T))]}
+    ids = {
+        'FEMUR': [synth.FEMUR_ID0 + i for i in range(len(P_F))],
+        'TIBIA': [synth.TIBIA_ID0 + i for i in range(len(P_T))],
+    }
     nonrigid = {}
     for seg, P in local.items():
         d = rng.normal(size=P.shape)
@@ -153,7 +165,7 @@ def skin_points(skin: Skin, B_F: np.ndarray, B_T: np.ndarray, motion: Motion, dr
                 N = N @ D[:3, :3].T
             X = apply_T(B, P)  # into the room frame
             NW = N @ B[:3, :3].T
-            for mid, x, n in zip(skin.ids[seg], X, NW):
+            for mid, x, n in zip(skin.ids[seg], X, NW, strict=True):
                 frame[mid] = (x, n)
         out[i] = frame
     return out
@@ -187,7 +199,7 @@ def track(true_pts: dict, T_W_C: np.ndarray, skin: Skin, motion: Motion, seed: i
     rng = np.random.default_rng(seed)
     T_C_W = inv_T(T_W_C)
     cam = T_W_C[:3, 3]
-    local_z = {mid: z for seg in skin.ids for mid, z in zip(skin.ids[seg], skin.local[seg][:, 2])}
+    local_z = {mid: z for seg in skin.ids for mid, z in zip(skin.ids[seg], skin.local[seg][:, 2], strict=True)}
     cos_max = np.cos(np.radians(noise['max_view_deg']))
     out = {}
     for i, frame in true_pts.items():
@@ -215,9 +227,9 @@ class Simulation:
     B_F_W: np.ndarray
     B_T_W: np.ndarray
     T_W_C: np.ndarray
-    true_W: dict           # {frame: {id: (pos_W, normal_W)}}
-    true_C: dict           # {frame: {id: xyz}} true skin points in the camera frame (all markers)
-    tracked_C: dict        # {frame: {id: xyz}} what the tracker reports
+    true_W: dict  # {frame: {id: (pos_W, normal_W)}}
+    true_C: dict  # {frame: {id: xyz}} true skin points in the camera frame (all markers)
+    tracked_C: dict  # {frame: {id: xyz}} what the tracker reports
     segment_map: dict
 
 
@@ -241,9 +253,23 @@ LABEL_NOTES = ['toy skin drift', 'camera noise from a real recording']
 def to_trial(sim: Simulation, name: str = 'demo_scenario', fps: float = 30.0) -> Trial:
     """Tracked points in the camera frame; truth: bone frames, T_FT and the true skin points (camera frame)."""
     T_C_W = inv_T(sim.T_W_C)
-    truth = Truth(T_FT=sim.motion.T_FT, B_F=T_C_W @ sim.B_F_W, B_T=T_C_W @ sim.B_T_W, points=sim.true_C,
-                  knee_deg=sim.motion.dof['flexion_deg'])
-    return Trial(name=name, markers=sim.tracked_C, segment_map=sim.segment_map, side=SIDE, fps=fps,
-                 source='synthetic scene', notes=list(LABEL_NOTES),
-                 calib_frames=[int(f) for f in sim.motion.calib_frames], truth=truth,
-                 times={i: float(t) for i, t in enumerate(sim.motion.t)}, extras={'kind': 'scenario'})
+    truth = Truth(
+        T_FT=sim.motion.T_FT,
+        B_F=T_C_W @ sim.B_F_W,
+        B_T=T_C_W @ sim.B_T_W,
+        points=sim.true_C,
+        knee_deg=sim.motion.dof['flexion_deg'],
+    )
+    return Trial(
+        name=name,
+        markers=sim.tracked_C,
+        segment_map=sim.segment_map,
+        side=SIDE,
+        fps=fps,
+        source='synthetic scene',
+        notes=list(LABEL_NOTES),
+        calib_frames=[int(f) for f in sim.motion.calib_frames],
+        truth=truth,
+        times={i: float(t) for i, t in enumerate(sim.motion.t)},
+        extras={'kind': 'scenario'},
+    )

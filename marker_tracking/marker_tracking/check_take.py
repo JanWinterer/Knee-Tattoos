@@ -6,6 +6,7 @@
 Errors: the tracker cannot run or would give wrong numbers. Warnings: looks
 suspicious, check by hand. Exit code 1 if there is any error.
 """
+
 import argparse
 import json
 from dataclasses import dataclass, field
@@ -20,10 +21,10 @@ from marker_tracking.trackers import get_tracker, list_trackers
 
 # Plausibility limits (warnings only)
 MIN_VALID_DEPTH_FRACTION = 0.10  # at least 10 % of pixels should have depth
-DEPTH_RANGE_M = (0.1, 5.0)       # median depth of a frame should be in this range
-MAX_FX_FY_RATIO = 1.1            # fx and fy should be about equal (square pixels)
-MAX_PRINCIPAL_OFFSET = 0.15      # cx, cy within 15 % of the image size from the centre
-FOV_DEG = (20.0, 120.0)          # horizontal field of view
+DEPTH_RANGE_M = (0.1, 5.0)  # median depth of a frame should be in this range
+MAX_FX_FY_RATIO = 1.1  # fx and fy should be about equal (square pixels)
+MAX_PRINCIPAL_OFFSET = 0.15  # cx, cy within 15 % of the image size from the centre
+FOV_DEG = (20.0, 120.0)  # horizontal field of view
 
 
 @dataclass
@@ -67,8 +68,10 @@ def check_camera(data, r):
         r.warnings.append(f'fx = {cam.fx:.1f} and fy = {cam.fy:.1f} differ a lot (non-square pixels?)')
     if not (0 <= cam.cx < cam.width and 0 <= cam.cy < cam.height):
         r.errors.append(f'principal point ({cam.cx:.1f}, {cam.cy:.1f}) outside the image')
-    elif (abs(cam.cx - (cam.width - 1) / 2) > MAX_PRINCIPAL_OFFSET * cam.width
-          or abs(cam.cy - (cam.height - 1) / 2) > MAX_PRINCIPAL_OFFSET * cam.height):
+    elif (
+        abs(cam.cx - (cam.width - 1) / 2) > MAX_PRINCIPAL_OFFSET * cam.width
+        or abs(cam.cy - (cam.height - 1) / 2) > MAX_PRINCIPAL_OFFSET * cam.height
+    ):
         r.warnings.append(f'principal point ({cam.cx:.1f}, {cam.cy:.1f}) far from the image centre')
     fov = np.degrees(2 * np.arctan(cam.width / (2 * cam.fx)))
     if not FOV_DEG[0] <= fov <= FOV_DEG[1]:
@@ -78,8 +81,10 @@ def check_camera(data, r):
     max_depth = 65535 * cam.depth_scale_m
     if max_depth < DEPTH_RANGE_M[1]:
         r.warnings.append(f'depth_scale_m = {cam.depth_scale_m}: 16 bit only reaches {max_depth:.2f} m')
-    r.info.append(f'camera: {cam.width} x {cam.height} px, {cam.fps:g} fps, horizontal FOV {fov:.1f} deg, '
-                  f'depth step {cam.depth_scale_m * 1000:g} mm, source {cam.source}')
+    r.info.append(
+        f'camera: {cam.width} x {cam.height} px, {cam.fps:g} fps, horizontal FOV {fov:.1f} deg, '
+        f'depth step {cam.depth_scale_m * 1000:g} mm, source {cam.source}'
+    )
     return cam
 
 
@@ -143,8 +148,9 @@ def check_frame(folder, index, cam, r):
     elif color.dtype != np.uint8 or color.ndim != 3 or color.shape[2] != 3:
         r.errors.append(f'frame {index}: colour must be 8-bit 3-channel, got {color.dtype} {color.shape}')
     elif color.shape[:2] != (cam.height, cam.width):
-        r.errors.append(f'frame {index}: colour is {color.shape[1]} x {color.shape[0]}, '
-                        f'camera.json says {cam.width} x {cam.height}')
+        r.errors.append(
+            f'frame {index}: colour is {color.shape[1]} x {color.shape[0]}, camera.json says {cam.width} x {cam.height}'
+        )
     if raw is None:
         r.errors.append(f'frame {index}: cannot read depth image')
         return None
@@ -152,8 +158,9 @@ def check_frame(folder, index, cam, r):
         r.errors.append(f'frame {index}: depth must be 16-bit single channel, got {raw.dtype} {raw.shape}')
         return None
     if raw.shape != (cam.height, cam.width):
-        r.errors.append(f'frame {index}: depth is {raw.shape[1]} x {raw.shape[0]}, '
-                        f'camera.json says {cam.width} x {cam.height}')
+        r.errors.append(
+            f'frame {index}: depth is {raw.shape[1]} x {raw.shape[0]}, camera.json says {cam.width} x {cam.height}'
+        )
         return None
     good = raw > 0
     fraction = float(good.mean())
@@ -182,7 +189,7 @@ def check_take(folder, every=1):
         return r
 
     stats = {}
-    for i in indices[::max(1, every)]:
+    for i in indices[:: max(1, every)]:
         s = check_frame(folder, i, cam, r)
         if s is not None:
             stats[i] = s
@@ -191,13 +198,16 @@ def check_take(folder, every=1):
 
     sparse = [i for i, (frac, _) in stats.items() if frac < MIN_VALID_DEPTH_FRACTION]
     if sparse:
-        r.warnings.append(f'{len(sparse)} frames with depth on < {MIN_VALID_DEPTH_FRACTION:.0%} of pixels, '
-                          f'e.g. {sparse[:5]}')
+        r.warnings.append(
+            f'{len(sparse)} frames with depth on < {MIN_VALID_DEPTH_FRACTION:.0%} of pixels, e.g. {sparse[:5]}'
+        )
     off = [i for i, (frac, med) in stats.items() if frac > 0 and not DEPTH_RANGE_M[0] <= med <= DEPTH_RANGE_M[1]]
     if off:
         meds = [stats[i][1] for i in off[:3]]
-        r.warnings.append(f'{len(off)} frames with median depth outside {DEPTH_RANGE_M} m, e.g. '
-                          f'{[round(m, 4) for m in meds]} m (wrong depth_scale_m?)')
+        r.warnings.append(
+            f'{len(off)} frames with median depth outside {DEPTH_RANGE_M} m, e.g. '
+            f'{[round(m, 4) for m in meds]} m (wrong depth_scale_m?)'
+        )
 
     fracs = [f for f, _ in stats.values()]
     meds = [m for f, m in stats.values() if f > 0]

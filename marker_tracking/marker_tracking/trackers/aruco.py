@@ -19,6 +19,7 @@ Extras (markers_extra.csv):
                           Only if markers.json gives size_m. Depth is not used, so this
                           is an independent second estimate next to the depth-based xyz.
 """
+
 import functools
 
 import cv2
@@ -77,10 +78,10 @@ class ArucoTracker(Tracker):
             return []
 
         detections = []
-        for quad, marker_id in zip(corners, ids.ravel()):
+        for quad, marker_id in zip(corners, ids.ravel(), strict=True):
             quad = quad.reshape(4, 2).astype(float)  # clockwise from the marker's top-left corner
             u, v = quad_centre(quad)
-            extra = dict(zip(CORNER_COLUMNS, quad.ravel()))
+            extra = dict(zip(CORNER_COLUMNS, quad.ravel(), strict=True))
             if self.size_m:
                 extra.update(self._pose_from_corners(quad))
             detections.append(Detection(int(marker_id), float(u), float(v), extra))
@@ -92,12 +93,16 @@ class ArucoTracker(Tracker):
         # Corners in the marker's own frame, in the order SOLVEPNP_IPPE_SQUARE expects
         # (same order as the detected corners: top-left, top-right, bottom-right, bottom-left).
         marker_corners = np.array([[-half, half, 0], [half, half, 0], [half, -half, 0], [-half, -half, 0]])
-        ok, rvec, tvec = cv2.solvePnP(marker_corners, quad, self.camera.K,
-                                      np.asarray(self.camera.dist_coeffs, dtype=float),
-                                      flags=cv2.SOLVEPNP_IPPE_SQUARE)
+        ok, rvec, tvec = cv2.solvePnP(
+            marker_corners,
+            quad,
+            self.camera.K,
+            np.asarray(self.camera.dist_coeffs, dtype=float),
+            flags=cv2.SOLVEPNP_IPPE_SQUARE,
+        )
         if not ok:
             return {}
-        return dict(zip(PNP_COLUMNS, np.concatenate([tvec.ravel(), rvec.ravel()])))
+        return dict(zip(PNP_COLUMNS, np.concatenate([tvec.ravel(), rvec.ravel()]), strict=True))
 
     def render(self, marker_id, size_px):
         """Black-on-white marker including its black border, without a white margin around it.

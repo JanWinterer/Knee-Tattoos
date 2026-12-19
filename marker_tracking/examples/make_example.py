@@ -15,20 +15,20 @@ made up, but consistent: xyz is projected with the D456 K to get u, v.
 Run from the marker_tracking folder:
     python examples/make_example.py
 """
+
 import math
 import os
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 from marker_tracking import frame as frame_tf  # noqa: E402
-from marker_tracking.table import (  # noqa: E402
-    make_camera_rows, make_world_rows, write_camera_csv, write_world_csv)
+from marker_tracking.table import make_camera_rows, make_world_rows, write_camera_csv, write_world_csv  # noqa: E402
 
 FX, FY, CX, CY = 645.486328125, 644.7218017578125, 641.44970703125, 371.508178710938  # D456 colour
 FPS = 30
 N_FRAMES = 46
 MARKER_IDS = [0, 1, 2, 3]
-KNEE = (0.0, -0.05, 0.70)                 # knee position in the camera frame [m]
+KNEE = (0.0, -0.05, 0.70)  # knee position in the camera frame [m]
 DIST_BELOW_KNEE = [0.05, 0.10, 0.15, 0.20]  # marker distance along the shank [m]
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT_CAMERA = os.path.join(HERE, 'markers_camera_example.csv')
@@ -37,17 +37,21 @@ OUT_WORLD = os.path.join(HERE, 'markers_world_example.csv')
 results = {}
 for frame in range(N_FRAMES):
     angle = math.radians(90 * frame / (N_FRAMES - 1))  # 0 = shank straight down, 90 = towards camera
-    for marker_id, d in zip(MARKER_IDS, DIST_BELOW_KNEE):
+    for marker_id, d in zip(MARKER_IDS, DIST_BELOW_KNEE, strict=True):
         if marker_id == 2 and 20 <= frame <= 29:
             continue  # not detected
         x = KNEE[0]
-        y = KNEE[1] + d * math.cos(angle)   # y down
-        z = KNEE[2] - d * math.sin(angle)   # z forward, shank swings towards the camera
+        y = KNEE[1] + d * math.cos(angle)  # y down
+        z = KNEE[2] - d * math.sin(angle)  # z forward, shank swings towards the camera
         valid = not (marker_id == 3 and 10 <= frame <= 14)
         results[(frame, marker_id)] = {
-            'u_px': CX + FX * x / z, 'v_px': CY + FY * y / z,
-            'x_cam_m': x, 'y_cam_m': y, 'z_cam_m': z,
-            'n_depth_px': 25 if valid else 2, 'valid': valid,
+            'u_px': CX + FX * x / z,
+            'v_px': CY + FY * y / z,
+            'x_cam_m': x,
+            'y_cam_m': y,
+            'z_cam_m': z,
+            'n_depth_px': 25 if valid else 2,
+            'valid': valid,
         }
 
 camera_rows = make_camera_rows(N_FRAMES, FPS, MARKER_IDS, results)

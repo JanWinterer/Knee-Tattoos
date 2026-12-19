@@ -3,6 +3,7 @@
 A new tracker file in trackers/ is picked up automatically. If it implements
 render(), it is checked end to end: render a marker -> detect -> right id and centre.
 """
+
 import json
 import py_compile
 from pathlib import Path
@@ -12,14 +13,12 @@ import pytest
 
 from marker_tracking import detect
 from marker_tracking.io import Camera
-from marker_tracking.trackers import (IMPORT_ERRORS, REGISTRY, Detection, Tracker, get_tracker,
-                                      list_trackers, register)
+from marker_tracking.trackers import IMPORT_ERRORS, REGISTRY, Detection, Tracker, get_tracker, list_trackers, register
 from marker_tracking.trackers.aruco import CORNER_COLUMNS, PNP_COLUMNS
 from marker_tracking.trackers.geometry import quad_centre
 
 W, H = 200, 160
-CAM = Camera(width=W, height=H, fps=30, fx=200.0, fy=200.0, cx=99.5, cy=79.5, depth_scale_m=0.001,
-             source='synthetic')
+CAM = Camera(width=W, height=H, fps=30, fx=200.0, fy=200.0, cx=99.5, cy=79.5, depth_scale_m=0.001, source='synthetic')
 MARKER_PX = 72
 NO_DEPTH = np.zeros((H, W), np.float32)
 TEMPLATE = Path(__file__).parents[1] / 'marker_tracking' / 'trackers' / '_template.py'
@@ -32,12 +31,13 @@ def marker_image(tracker, marker_id, x0, y0, size_px=MARKER_PX, width=W, height=
     covering pixels x0 .. x0 + size_px - 1 has its centre at x0 + (size_px - 1) / 2.
     """
     grey = np.full((height, width), 255, np.uint8)
-    grey[y0:y0 + size_px, x0:x0 + size_px] = tracker.render(marker_id, size_px)
+    grey[y0 : y0 + size_px, x0 : x0 + size_px] = tracker.render(marker_id, size_px)
     centre = (x0 + (size_px - 1) / 2, y0 + (size_px - 1) / 2)
     return np.dstack([grey] * 3), centre
 
 
 # ---- contract, run on every registered tracker ----
+
 
 @pytest.mark.parametrize('name', list_trackers())
 def test_tracker_finds_its_own_marker(name):
@@ -67,6 +67,7 @@ def test_settings_can_be_stored_in_run_json(name):
 
 
 # ---- registry ----
+
 
 def test_all_tracker_modules_were_imported():
     assert IMPORT_ERRORS == {}
@@ -106,6 +107,7 @@ def test_register_as_class_decorator(scratch_registry):
     class Dummy(Tracker):
         def detect(self, color, depth_m):
             return []
+
     scratch_registry.append('test_dummy')
 
     assert isinstance(get_tracker('test_dummy'), Dummy)  # decorator hands the class back unchanged
@@ -123,8 +125,10 @@ def test_template_is_valid_python():
 
 # ---- detect.py: contract checks ----
 
+
 class Scripted(Tracker):
     """Returns the detections it was given; for testing the contract checks."""
+
     name = 'scripted'
     extra_columns = ['score']
 
@@ -139,17 +143,20 @@ def check(detections):
     return detect.check_detections(detections, Scripted(detections), W, H)
 
 
-@pytest.mark.parametrize('detections, message', [
-    ([Detection(-1, 10.0, 10.0)], 'integer >= 0'),
-    ([Detection(1.5, 10.0, 10.0)], 'integer >= 0'),
-    ([Detection(True, 10.0, 10.0)], 'integer >= 0'),
-    ([Detection(1, float('nan'), 10.0)], 'non-finite'),
-    ([Detection(1, W + 5.0, 10.0)], 'outside'),
-    ([Detection(1, 10.0, -3.0)], 'outside'),
-    ([Detection(1, 10.0, 10.0, {'speed': 1.0})], 'not listed in extra_columns'),
-    ([Detection(1, 10.0, 10.0, {'score': 'high'})], 'not a number'),
-    ([(1, 10.0, 10.0)], 'Detection objects'),
-])
+@pytest.mark.parametrize(
+    'detections, message',
+    [
+        ([Detection(-1, 10.0, 10.0)], 'integer >= 0'),
+        ([Detection(1.5, 10.0, 10.0)], 'integer >= 0'),
+        ([Detection(True, 10.0, 10.0)], 'integer >= 0'),
+        ([Detection(1, float('nan'), 10.0)], 'non-finite'),
+        ([Detection(1, W + 5.0, 10.0)], 'outside'),
+        ([Detection(1, 10.0, -3.0)], 'outside'),
+        ([Detection(1, 10.0, 10.0, {'speed': 1.0})], 'not listed in extra_columns'),
+        ([Detection(1, 10.0, 10.0, {'score': 'high'})], 'not a number'),
+        ([(1, 10.0, 10.0)], 'Detection objects'),
+    ],
+)
 def test_contract_violations_raise(detections, message):
     with pytest.raises(detect.TrackerError, match=message):
         check(detections)
@@ -179,6 +186,7 @@ def test_image_edges_count_as_inside():
 
 # ---- geometry ----
 
+
 def test_quad_centre_is_the_true_centre_under_perspective():
     # A square in a plane tilted away from the camera: the far half looks smaller.
     corners_3d = np.array([[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]], dtype=float) * 0.02
@@ -197,6 +205,7 @@ def test_quad_centre_is_the_true_centre_under_perspective():
 
 
 # ---- ArUco extras ----
+
 
 def test_aruco_extras_corners_and_pnp():
     tracker = get_tracker('aruco_4x4_50')

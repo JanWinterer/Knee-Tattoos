@@ -1,0 +1,19 @@
+{
+  "family": "press",
+  "kind": "skin",
+  "label": "STA off: every amplitude 0 (M8c diagnostic); other parameters ASSUMED, as configs/artefacts",
+  "params": {
+    "depth_mm": 0.0,
+    "radius_mm": 40.0,
+    "height_mm": -120.0,
+    "direction": "anterior",
+    "tissue_link": false
+  },
+  "notes": {
+    "depth_mm": "ASSUMED 0 for the STA-off diagnostic (M8c, user 2026-12-18): the only Kabsch error left is SKEL skinning",
+    "radius_mm": "ASSUMED: as configs/sta_default.json (press_radius_mm)",
+    "height_mm": "ASSUMED: as configs/sta_default.json (press_height_mm), on the shank",
+    "direction": "ASSUMED: as configs/sta_default.json (press_direction)",
+    "tissue_link": "ASSUMED switch, default off: scale the dent depth by the tissue thickness of the pressed segment (thigh if height_mm >= 0, else shank) over the average SKEL male (ablation only; outputs then say ASSUMED tissue link)"
+  }
+}

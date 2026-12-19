@@ -1,8 +1,10 @@
 """
 Load the SKEL model from models/skel/ (or from the SKEL_MODEL_PATH environment variable).
 """
+
 import os
 from pathlib import Path
+
 from skel.skel_model import SKEL
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -15,5 +17,6 @@ def load_skel(gender='male', model_path=None):
     if not pkl.exists():
         raise FileNotFoundError(
             f'{pkl} not found. Download skel_models_v1.1.zip from https://skel.is.tue.mpg.de/download.php '
-            f'(free account, non-commercial licence) and put skel_female.pkl and skel_male.pkl in {model_dir}/')
+            f'(free account, non-commercial licence) and put skel_female.pkl and skel_male.pkl in {model_dir}/'
+        )
     return SKEL(gender=gender, model_path=str(model_dir))

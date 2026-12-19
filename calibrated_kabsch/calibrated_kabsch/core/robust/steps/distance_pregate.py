@@ -20,6 +20,7 @@ Weaknesses:
 
 The factor and the scale floor are untuned starting values.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -69,6 +70,7 @@ def median_distance_changes_mm(calibration_points: np.ndarray, current_points: n
 class DistancePregate:
     """factor: a tattoo is dropped when its Δd is above factor * scale.
     scale_floor_mm: lower limit of the scale, mm."""
+
     factor: float = 3.0
     scale_floor_mm: float = SCALE_FLOOR_MM
     name: str = 'distance_pregate'

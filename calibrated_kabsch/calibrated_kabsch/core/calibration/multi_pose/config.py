@@ -14,6 +14,7 @@ MultiPoseCalibration.with_mode directly, for example in a test of a new idea.
 Every default number (kernel bandwidth, inverse-distance power, weighted_dof scales) is an untuned starting
 value. The design-rule thresholds have no default: they must come from a noise-only simulation.
 """
+
 from __future__ import annotations
 
 import json
@@ -22,14 +23,26 @@ from pathlib import Path
 
 import numpy as np
 
-from calibrated_kabsch.core.calibration.multi_pose.distances import (FlexionDistance, PointDisplacementDistance,
-                                                                     RotationGeodesicDistance, WeightedDofDistance)
+from calibrated_kabsch.core.calibration.multi_pose.distances import (
+    FlexionDistance,
+    PointDisplacementDistance,
+    RotationGeodesicDistance,
+    WeightedDofDistance,
+)
 from calibrated_kabsch.core.calibration.multi_pose.kernels import GaussianKernel, InverseDistanceKernel
 from calibrated_kabsch.core.calibration.multi_pose.leave_one_out import HELD_OUT_CHOICES
-from calibrated_kabsch.core.calibration.multi_pose.modes import (AverageMode, InterpolatedMode, NearestMode,
-                                                                 ReferenceMode, WeightedMode)
-from calibrated_kabsch.core.calibration.multi_pose.selectors import (DesignRuleSelector, FixedSelector,
-                                                                     LowestLooErrorSelector)
+from calibrated_kabsch.core.calibration.multi_pose.modes import (
+    AverageMode,
+    InterpolatedMode,
+    NearestMode,
+    ReferenceMode,
+    WeightedMode,
+)
+from calibrated_kabsch.core.calibration.multi_pose.selectors import (
+    DesignRuleSelector,
+    FixedSelector,
+    LowestLooErrorSelector,
+)
 from calibrated_kabsch.core.calibration.multi_pose.selectors.lowest_loo_error import METRICS
 
 
@@ -41,6 +54,7 @@ class BuildContext:
     tibia_points_m: (N, 3) the shank tattoos' calibration positions in the tibia frame, metres (for
         point_displacement).
     """
+
     side: str
     tibia_points_m: np.ndarray
 
@@ -64,11 +78,16 @@ MODES = {
 }
 SELECTORS = {
     'fixed': lambda config: FixedSelector(config.fixed_mode),
-    'lowest_loo_error': lambda config: LowestLooErrorSelector(tuple(config.selector_candidates), config.selector_metric,
-                                                              config.fallback_mode),
-    'design_rule': lambda config: DesignRuleSelector(config.design_rule_rotation_deg, config.design_rule_translation_mm,
-                                                     config.design_rule_pass_mode, config.design_rule_fail_mode,
-                                                     config.fallback_mode),
+    'lowest_loo_error': lambda config: LowestLooErrorSelector(
+        tuple(config.selector_candidates), config.selector_metric, config.fallback_mode
+    ),
+    'design_rule': lambda config: DesignRuleSelector(
+        config.design_rule_rotation_deg,
+        config.design_rule_translation_mm,
+        config.design_rule_pass_mode,
+        config.design_rule_fail_mode,
+        config.fallback_mode,
+    ),
 }
 AUTO = 'auto'
 
@@ -94,6 +113,7 @@ class MultiPoseConfig:
     loo_held_out: 'inner' or 'all' (leave_one_out.py).
     reference_pose: index of the calibration pose P0 comes from (and the 'reference' mode uses).
     """
+
     mode: str = 'avg'
     distance: str = 'flexion'
     dof_scales: dict = field(default_factory=lambda: {'flexion_deg': 1.0})
@@ -130,7 +150,9 @@ class MultiPoseConfig:
         if not _is_number(self.kernel_bandwidth) or self.kernel_bandwidth <= 0:
             raise ValueError(f'kernel_bandwidth must be a number above 0, got {self.kernel_bandwidth!r}.')
         if not _is_number(self.inverse_distance_power) or self.inverse_distance_power < 0:
-            raise ValueError(f'inverse_distance_power must be a number of 0 or more, got {self.inverse_distance_power!r}.')
+            raise ValueError(
+                f'inverse_distance_power must be a number of 0 or more, got {self.inverse_distance_power!r}.'
+            )
         if isinstance(self.reference_pose, bool) or not isinstance(self.reference_pose, int) or self.reference_pose < 0:
             raise ValueError(f'reference_pose must be a whole number of 0 or more, got {self.reference_pose!r}.')
         WeightedDofDistance('right', self.dof_scales)  # checks the scales
@@ -157,10 +179,14 @@ class MultiPoseConfig:
 
     def label(self) -> str:
         """Short description for run names and figures, e.g. 'weighted(flexion, gaussian 20)'."""
-        parts = {'reference': f'reference(pose {self.reference_pose})', 'avg': 'avg', 'interp': 'interp(flexion)',
-                 'nearest': f'nearest({self.distance})',
-                 'weighted': f'weighted({self.distance}, {self._kernel_label()})',
-                 AUTO: f'auto({self.selector})'}
+        parts = {
+            'reference': f'reference(pose {self.reference_pose})',
+            'avg': 'avg',
+            'interp': 'interp(flexion)',
+            'nearest': f'nearest({self.distance})',
+            'weighted': f'weighted({self.distance}, {self._kernel_label()})',
+            AUTO: f'auto({self.selector})',
+        }
         return parts[self.mode]
 
     def _kernel_label(self) -> str:

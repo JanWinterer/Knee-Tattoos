@@ -15,6 +15,7 @@ Optional:   pose_weights(knee_pose (4, 4), poses) -> (K,) how much each calibrat
 knee_pose is the estimator's first-pass knee pose (made with the average B0). A mode that cannot give a
 frame for this table (for example 'reference' on a table without its pose) returns a NaN matrix.
 """
+
 from calibrated_kabsch.core.calibration.multi_pose.modes.average import AverageMode
 from calibrated_kabsch.core.calibration.multi_pose.modes.interpolated import InterpolatedMode
 from calibrated_kabsch.core.calibration.multi_pose.modes.nearest import NearestMode

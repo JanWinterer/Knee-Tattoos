@@ -1,0 +1,10 @@
+{
+  "name": "e0_consistency",
+  "description": "M8c ported (population consistency, SKEL): 4-fold split by body, stratified by mix, seed 0; the reference hold plus K extra holds; row A and row B with tau per K and DOF; the oracle floor (CALIB_ORACLE). Must reproduce the M8c rows of output/calibrated_kabsch/consistency_dof/table.csv exactly. Synthetic, ASSUMED amplitudes and consistency, TRACKING-ONLY.",
+  "datasets": ["skel_pop32_c00", "skel_pop32_c05", "skel_pop32_c09"],
+  "split": {"type": "body_kfold", "n_folds": 4},
+  "ks": [0, 1, 2, 3, 4, 5],
+  "methods": ["kabsch", "holds_only", "row_A", "row_B", "oracle_floor"],
+  "feature_set": "knee_angle",
+  "seed": 0
+}

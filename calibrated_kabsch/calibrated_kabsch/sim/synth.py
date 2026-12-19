@@ -3,6 +3,7 @@
 Femur and tibia are cylinders with markers fixed on their front surface, away from the knee. There is no
 skin motion. Femur marker ids start at 100, tibia ids at 200.
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -29,8 +30,10 @@ def cylinder_points(n: int, z_range: tuple[float, float], radius: float, rng: np
 def make_clouds(n_per_segment: int = 8, seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
     """Marker positions in the femur and tibia anatomical frames (metres)."""
     rng = np.random.default_rng(seed)
-    return (cylinder_points(n_per_segment, FEMUR_Z, RADIUS['FEMUR'], rng),
-            cylinder_points(n_per_segment, TIBIA_Z, RADIUS['TIBIA'], rng))
+    return (
+        cylinder_points(n_per_segment, FEMUR_Z, RADIUS['FEMUR'], rng),
+        cylinder_points(n_per_segment, TIBIA_Z, RADIUS['TIBIA'], rng),
+    )
 
 
 def single_axis_motion(dof: str, amplitude: float, n_frames: int, side: str = 'right') -> np.ndarray:
@@ -47,8 +50,9 @@ def segment_map_for(n_femur: int, n_tibia: int) -> dict[int, tuple[str, bool]]:
     return m
 
 
-def observe(T_C_F: np.ndarray, T_FT: np.ndarray, clouds: tuple[np.ndarray, np.ndarray],
-            noise_mm: float = 0.0, seed: int = 0):
+def observe(
+    T_C_F: np.ndarray, T_FT: np.ndarray, clouds: tuple[np.ndarray, np.ndarray], noise_mm: float = 0.0, seed: int = 0
+):
     """Marker positions in the camera frame for given femur poses and knee motion.
 
     T_C_F: (n,4,4) femur anatomical frame in camera coordinates (or one (4,4) for all frames).
@@ -69,7 +73,7 @@ def observe(T_C_F: np.ndarray, T_FT: np.ndarray, clouds: tuple[np.ndarray, np.nd
         if noise_mm > 0:
             X = X + rng.normal(scale=noise_mm / 1000.0, size=X.shape)
         ids = [FEMUR_ID0 + i for i in range(len(P_F))] + [TIBIA_ID0 + i for i in range(len(P_T))]
-        markers[f] = dict(zip(ids, X))
+        markers[f] = dict(zip(ids, X, strict=True))
     truth = {'B_F': np.array(T_C_F), 'B_T': B_T, 'T_FT': T_FT}
     return markers, segment_map_for(len(P_F), len(P_T)), truth
 
@@ -78,13 +82,21 @@ AMPLITUDE = {'flexion_deg': 110.0, 'varus_deg': 10.0, 'ie_deg': 25.0, 'ml_mm': 8
 T_C_F_DEFAULT = np.array([[1, 0, 0, 0.05], [0, 0, -1, 0.10], [0, 1, 0, 0.80], [0, 0, 0, 1.0]])  # femur 0.8 m ahead
 
 
-def rigid_trial(dof: str = 'all', noise_mm: float = 0.0, n_frames: int = 60, n_per_segment: int = 12,
-                fps: float = 30.0) -> Trial:
+def rigid_trial(
+    dof: str = 'all', noise_mm: float = 0.0, n_frames: int = 60, n_per_segment: int = 12, fps: float = 30.0
+) -> Trial:
     """Rigid synthetic trial: one DOF moving (or all six, one after another), optional Gaussian noise."""
     dofs = knee_angles.DOF if dof == 'all' else (dof,)
     T_FT = np.concatenate([single_axis_motion(d, AMPLITUDE[d], n_frames) for d in dofs])
     markers, smap, truth = observe(T_C_F_DEFAULT, T_FT, make_clouds(n_per_segment, seed=0), noise_mm=noise_mm)
-    return Trial(name=f'synth_{dof}_noise{noise_mm:g}mm', markers=markers, segment_map=smap, side='right', fps=fps,
-                 source=f'synthetic rigid cylinders, {dof} DOF', notes=[f'{noise_mm:g} mm marker noise'],
-                 truth=Truth(T_FT=truth['T_FT'], B_F=truth['B_F'], B_T=truth['B_T']),
-                 extras={'kind': 'synth', 'dof': dof, 'noise_mm': noise_mm, 'n_frames': n_frames})
+    return Trial(
+        name=f'synth_{dof}_noise{noise_mm:g}mm',
+        markers=markers,
+        segment_map=smap,
+        side='right',
+        fps=fps,
+        source=f'synthetic rigid cylinders, {dof} DOF',
+        notes=[f'{noise_mm:g} mm marker noise'],
+        truth=Truth(T_FT=truth['T_FT'], B_F=truth['B_F'], B_T=truth['B_T']),
+        extras={'kind': 'synth', 'dof': dof, 'noise_mm': noise_mm, 'n_frames': n_frames},
+    )

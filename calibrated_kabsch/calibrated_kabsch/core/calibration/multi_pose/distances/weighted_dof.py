@@ -7,6 +7,7 @@ left out does not count. With scales {'flexion_deg': 1.0} this is the flexion di
 {'ie_deg': 0.25} says that 1 deg of internal/external rotation counts as much as 4 deg of flexion. The
 result is in 'scale units' (1 = one scale step). Every scale is a setting chosen by the user.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -19,6 +20,7 @@ from calibrated_kabsch.core import knee_angles
 @dataclass(frozen=True)
 class WeightedDofDistance:
     """side: 'right' or 'left'. scales: clinical value name -> scale (> 0), in that value's units."""
+
     side: str
     scales: dict = field(default_factory=lambda: {'flexion_deg': 1.0})
     name: str = 'weighted_dof'

@@ -17,6 +17,7 @@ Writes to <out>/:
     markers_extra.csv     tracker-specific extras, only if the tracker has any
     run.json              which tracker, settings and take produced these files
 """
+
 import argparse
 import json
 from dataclasses import dataclass, field
@@ -34,11 +35,12 @@ RUN_JSON = 'run.json'
 @dataclass
 class TrackResult:
     """Everything one tracker run produced, before it is written to files."""
-    marker_ids: list                  # ids that get a row in every frame
-    ids_from: str                     # 'markers.json' or 'detections'
-    camera_rows: list                 # see table.make_camera_rows
-    extra_rows: list                  # see table.make_extra_rows
-    n_dropped_duplicates: int = 0     # (frame, id) pairs dropped because the id appeared twice
+
+    marker_ids: list  # ids that get a row in every frame
+    ids_from: str  # 'markers.json' or 'detections'
+    camera_rows: list  # see table.make_camera_rows
+    extra_rows: list  # see table.make_extra_rows
+    n_dropped_duplicates: int = 0  # (frame, id) pairs dropped because the id appeared twice
     ignored_ids: list = field(default_factory=list)  # detected ids that are not in markers.json
 
 
@@ -55,8 +57,8 @@ def markers_for(take, tracker_name):
 def track(take, tracker, markers=None):
     """Run detect -> lift over the whole take and build the table rows. Returns a TrackResult."""
     listed_ids = markers['ids'] if markers else None
-    lifted = {}    # (frame, marker_id) -> lift result
-    extras = {}    # (frame, marker_id) -> Detection.extra
+    lifted = {}  # (frame, marker_id) -> lift result
+    extras = {}  # (frame, marker_id) -> Detection.extra
     n_dropped, ignored = 0, set()
 
     for frame, detections, dropped_ids in detect.detect_take(take, tracker, markers):
@@ -159,10 +161,13 @@ def summary(take, tracker, markers, result, out):
     n_valid = sum(r['valid'] for r in rows)
     lines = []
     if take.markers is not None and markers is None:
-        lines.append(f"note: markers.json is for {take.markers['tracker']}, not {tracker.name}; "
-                     f'its ids and size are not used')
-    lines += [f'tracker {tracker.name}: ids {result.marker_ids} (from {result.ids_from})',
-             f'detected {n_detected} of {len(rows)} frame-marker slots, {n_valid} with a valid 3D position']
+        lines.append(
+            f"note: markers.json is for {take.markers['tracker']}, not {tracker.name}; its ids and size are not used"
+        )
+    lines += [
+        f'tracker {tracker.name}: ids {result.marker_ids} (from {result.ids_from})',
+        f'detected {n_detected} of {len(rows)} frame-marker slots, {n_valid} with a valid 3D position',
+    ]
     if result.ignored_ids:
         lines.append(f'ignored ids not in markers.json: {result.ignored_ids}')
     if result.n_dropped_duplicates:
@@ -176,8 +181,13 @@ def main(argv=None):
     p.add_argument('--take', help='take folder (format: see io.py)')
     p.add_argument('--out', help='output folder for the CSVs and run.json')
     p.add_argument('--tracker', help="tracker name (default: from the take's markers.json)")
-    p.add_argument('--set', action='append', default=[], metavar='KEY=VALUE',
-                   help='tracker setting, e.g. --set refinement=none (repeatable)')
+    p.add_argument(
+        '--set',
+        action='append',
+        default=[],
+        metavar='KEY=VALUE',
+        help='tracker setting, e.g. --set refinement=none (repeatable)',
+    )
     p.add_argument('--list', action='store_true', help='list the available trackers and exit')
     args = p.parse_args(argv)
 

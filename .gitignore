@@ -16,6 +16,14 @@ __pycache__/
 # Recordings / takes (large, local only)
 videos/
 
-# Notes
-*.md
-!README.md
+# Notes and local files
+notes/
+*.local.md
+
+# Build and tool caches
+*.egg-info/
+.ruff_cache/
+.pytest_cache/
+
+# Viewer pages written to outputs/ (python -m knee_viz learning --out outputs/viz/...)
+outputs/

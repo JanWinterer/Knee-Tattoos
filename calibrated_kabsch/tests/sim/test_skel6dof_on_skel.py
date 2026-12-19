@@ -3,6 +3,7 @@
 Make one with the licensed SKEL models (docs/SKEL_6DOF.md):
     python run_knee_bend.py male right --motion exam --sta configs/sta_default.json
 """
+
 import numpy as np
 import pytest
 
@@ -17,11 +18,14 @@ EXACT = 1e-6  # deg and mm
 
 @pytest.fixture
 def skel6dof_skel_path():
-    candidates = [path for path in sorted(REPO.glob('output/skel6dof/skel6dof_*.npz'))
-                  if gender_of(path) in ('male', 'female')]
+    candidates = [
+        path for path in sorted(REPO.glob('output/skel6dof/skel6dof_*.npz')) if gender_of(path) in ('male', 'female')
+    ]
     if not candidates:
-        pytest.skip('no SKEL 6-DOF file in output/skel6dof/ (needs the licensed SKEL models: '
-                    'python run_knee_bend.py male right --motion exam --sta configs/sta_default.json)')
+        pytest.skip(
+            'no SKEL 6-DOF file in output/skel6dof/ (needs the licensed SKEL models: '
+            'python run_knee_bend.py male right --motion exam --sta configs/sta_default.json)'
+        )
     return candidates[0]
 
 

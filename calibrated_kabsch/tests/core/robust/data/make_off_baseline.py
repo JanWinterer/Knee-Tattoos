@@ -14,6 +14,7 @@ Do not re-run it after the estimator changes: it would record the new code's out
 The numbers are bit-exact only on the same numpy/LAPACK build; on another machine the SVD may differ in
 the last bit (see the docstring of the test).
 """
+
 import tempfile
 from pathlib import Path
 
@@ -60,17 +61,27 @@ def main() -> None:
     markers = add_camera_noise(trial.markers, NOISE_SEED)
     frames = sorted(markers)
     marker_ids = sorted(trial.segment_map)
-    calib = calibration.calibrate_oracle(markers[0], trial.segment_map, trial.truth.B_F[0], trial.truth.B_T[0],
-                                         trial.side, 0)
+    calib = calibration.calibrate_oracle(
+        markers[0], trial.segment_map, trial.truth.B_F[0], trial.truth.B_T[0], trial.side, 0
+    )
     table_out = estimate_sequence(markers, trial.segment_map, calib)
     points = np.array([[markers[frame][marker_id] for marker_id in marker_ids] for frame in frames])
     numeric_columns = [c for c in table_out.columns if c != 'status']
-    np.savez(OUT, frames=np.array(frames), marker_ids=np.array(marker_ids), points=points,
-             segments=np.array([trial.segment_map[m][0] for m in marker_ids]), side=trial.side,
-             B0_femur=calib.B0['FEMUR'], B0_tibia=calib.B0['TIBIA'],
-             P0_ids=np.array(marker_ids), P0_points=np.array([markers[0][m] for m in marker_ids]),
-             columns=np.array(numeric_columns), values=table_out[numeric_columns].to_numpy(dtype=float),
-             status=table_out['status'].to_numpy(dtype=str))
+    np.savez(
+        OUT,
+        frames=np.array(frames),
+        marker_ids=np.array(marker_ids),
+        points=points,
+        segments=np.array([trial.segment_map[m][0] for m in marker_ids]),
+        side=trial.side,
+        B0_femur=calib.B0['FEMUR'],
+        B0_tibia=calib.B0['TIBIA'],
+        P0_ids=np.array(marker_ids),
+        P0_points=np.array([markers[0][m] for m in marker_ids]),
+        columns=np.array(numeric_columns),
+        values=table_out[numeric_columns].to_numpy(dtype=float),
+        status=table_out['status'].to_numpy(dtype=str),
+    )
     print(f'Wrote {OUT}: {len(frames)} frames, status {table_out["status"].value_counts().to_dict()}')
 
 

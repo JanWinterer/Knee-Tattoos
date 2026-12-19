@@ -1,4 +1,5 @@
 """What the robust fit did for one segment in one frame: RobustFitInfo."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -21,6 +22,7 @@ class RobustFitInfo:
     scale_mm: robust scale of the residuals in the last iteration, mm (NaN when the loop did not run).
     rms_kept_mm: rms residual of the tattoos with non-zero final weight, mm (NaN on failure).
     """
+
     status: str = 'OK'
     parts_run: tuple[str, ...] = ()
     weights: dict[int, float] = field(default_factory=dict)

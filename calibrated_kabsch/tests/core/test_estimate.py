@@ -3,12 +3,14 @@
 Each DOF moving alone, with zero noise, must give errors below 1e-6 on all six outputs while the whole leg
 also moves. Too few or collinear markers must give NaN with the right status.
 """
+
 import numpy as np
 import pytest
 from scipy.spatial.transform import Rotation
 
 from calibrated_kabsch.core import calibration as calibrate
-from calibrated_kabsch.core import estimate, knee_angles as jcs
+from calibrated_kabsch.core import estimate
+from calibrated_kabsch.core import knee_angles as jcs
 from calibrated_kabsch.core import rigid_transforms as se3
 from calibrated_kabsch.core.segment_fit import fit_segment
 from calibrated_kabsch.sim import synth
@@ -21,15 +23,17 @@ def moving_leg(n, rng):
     start = se3.make_T(Rotation.random(random_state=1).as_matrix(), [0.1, -0.05, 0.8])
     out = []
     for k in range(n):
-        step = se3.make_T(Rotation.from_rotvec(np.array([0.3, -0.2, 0.1]) * k / n).as_matrix(),
-                          np.array([0.05, 0.02, -0.03]) * k / n)
+        step = se3.make_T(
+            Rotation.from_rotvec(np.array([0.3, -0.2, 0.1]) * k / n).as_matrix(), np.array([0.05, 0.02, -0.03]) * k / n
+        )
         out.append(step @ start)
     return np.stack(out)
 
 
 def run(markers, segment_map, truth, side, calib_frame=0):
-    calib = calibrate.calibrate_oracle(markers[calib_frame], segment_map, truth['B_F'][calib_frame],
-                                       truth['B_T'][calib_frame], side, calib_frame)
+    calib = calibrate.calibrate_oracle(
+        markers[calib_frame], segment_map, truth['B_F'][calib_frame], truth['B_T'][calib_frame], side, calib_frame
+    )
     return estimate.estimate_sequence(markers, segment_map, calib)
 
 
@@ -67,8 +71,10 @@ def test_noise_gives_small_nonzero_error(rng):
 
 
 def _calib_two_segments():
-    P0 = {'FEMUR': {1: np.zeros(3), 2: np.array([0.1, 0, 0]), 3: np.array([0, 0.1, 0])},
-          'TIBIA': {11: np.zeros(3), 12: np.array([0.1, 0, 0]), 13: np.array([0, 0.1, 0])}}
+    P0 = {
+        'FEMUR': {1: np.zeros(3), 2: np.array([0.1, 0, 0]), 3: np.array([0, 0.1, 0])},
+        'TIBIA': {11: np.zeros(3), 12: np.array([0.1, 0, 0]), 13: np.array([0, 0.1, 0])},
+    }
     smap = {i: ('FEMUR', True) for i in (1, 2, 3)} | {i: ('TIBIA', True) for i in (11, 12, 13)}
     return calibrate.Calibration(P0, {'FEMUR': np.eye(4), 'TIBIA': np.eye(4)}, 'oracle', 'right', 0), smap
 

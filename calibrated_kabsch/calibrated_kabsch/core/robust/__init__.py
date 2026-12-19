@@ -19,6 +19,7 @@ These methods handle the non-rigid part of skin motion and gross tracking errors
 skin artefact (the whole tattoo cluster moving over the bone) changes no distance and leaves no residual,
 so none of them can see it. See docs/ROBUST_FIT.md.
 """
+
 from calibrated_kabsch.core.robust.config import WEIGHT_FUNCTIONS, RobustConfig, RobustSteps
 from calibrated_kabsch.core.robust.fit import robust_fit
 from calibrated_kabsch.core.robust.info import RobustFitInfo

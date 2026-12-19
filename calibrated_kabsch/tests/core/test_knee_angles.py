@@ -1,6 +1,7 @@
 """Grood-Suntay tests: decompose inverts compose, pure flexion has no varus or rotation, and both legs
 give the same clinical signs.
 """
+
 import numpy as np
 import pytest
 
@@ -10,8 +11,14 @@ S = np.diag([-1.0, 1.0, 1.0, 1.0])  # mirror through the sagittal plane (x -> -x
 
 
 def random_dof(rng):
-    return dict(flexion_deg=rng.uniform(-10, 130), varus_deg=rng.uniform(-15, 15), ie_deg=rng.uniform(-30, 30),
-                ml_mm=rng.uniform(-10, 10), ap_mm=rng.uniform(-15, 15), pd_mm=rng.uniform(-10, 10))
+    return dict(
+        flexion_deg=rng.uniform(-10, 130),
+        varus_deg=rng.uniform(-15, 15),
+        ie_deg=rng.uniform(-30, 30),
+        ml_mm=rng.uniform(-10, 10),
+        ap_mm=rng.uniform(-15, 15),
+        pd_mm=rng.uniform(-10, 10),
+    )
 
 
 @pytest.mark.parametrize('side', ['right', 'left'])

@@ -13,6 +13,7 @@ It keeps every mode built from its configuration plus the leave-one-pose-out sco
 is active. with_config and with_mode give a copy with other settings or another mode object, without
 calibrating again, so variants can be compared on exactly the same calibration.
 """
+
 from __future__ import annotations
 
 import dataclasses
@@ -43,6 +44,7 @@ class MultiPoseCalibration(Calibration):
     loo_scores: mode name -> LeaveOneOutScore.
     pose_frames: frames each calibration pose was taken from (for reports).
     """
+
     poses: CalibrationPoses | None = None
     config: MultiPoseConfig = field(default_factory=MultiPoseConfig)
     context: BuildContext | None = None
@@ -81,10 +83,13 @@ class MultiPoseCalibration(Calibration):
         differences = FlexionDistance(self.side).between(knee_pose, self.poses.knee_poses)
         closest = int(np.argmin(differences))
         flexion_now = float(np.asarray(knee_angles.decompose(knee_pose, self.side)['flexion_deg']).reshape(-1)[0])
-        return {'nearest_calibration_pose': int(self.poses.pose_index[closest]),
-                'flexion_to_nearest_pose_deg': float(differences[closest]),
-                'outside_calibrated_flexion': bool(flexion_now < self.poses.flexion_deg.min()
-                                                   or flexion_now > self.poses.flexion_deg.max())}
+        return {
+            'nearest_calibration_pose': int(self.poses.pose_index[closest]),
+            'flexion_to_nearest_pose_deg': float(differences[closest]),
+            'outside_calibrated_flexion': bool(
+                flexion_now < self.poses.flexion_deg.min() or flexion_now > self.poses.flexion_deg.max()
+            ),
+        }
 
     def with_config(self, config: MultiPoseConfig) -> MultiPoseCalibration:
         """A copy with modes, scores and the active mode rebuilt from another configuration. The poses are
@@ -118,8 +123,9 @@ class MultiPoseCalibration(Calibration):
         return data
 
 
-def choose_mode(config: MultiPoseConfig, context: BuildContext,
-                poses: CalibrationPoses) -> tuple[dict, str, dict[str, LeaveOneOutScore]]:
+def choose_mode(
+    config: MultiPoseConfig, context: BuildContext, poses: CalibrationPoses
+) -> tuple[dict, str, dict[str, LeaveOneOutScore]]:
     """Every mode of the configuration, the active mode's name, and every mode's leave-one-pose-out score."""
     modes = config.build_modes(context)
     scores = leave_one_out_scores(poses, modes, config.loo_held_out)
@@ -135,15 +141,26 @@ def load_multi_pose(path: str | Path) -> MultiPoseCalibration:
         raise ValueError(f'{path} is not a multi-pose calibration.')
     stored = data['multi_pose']
     config = MultiPoseConfig.from_dict(stored['config'])
-    poses = poses_from_reference_frames({seg: np.array(stored['motions'][seg]) for seg in SEGMENTS},
-                                        {seg: np.array(stored['reference_frames'][seg]) for seg in SEGMENTS},
-                                        data['side'], tuple(stored['labels']))
+    poses = poses_from_reference_frames(
+        {seg: np.array(stored['motions'][seg]) for seg in SEGMENTS},
+        {seg: np.array(stored['reference_frames'][seg]) for seg in SEGMENTS},
+        data['side'],
+        tuple(stored['labels']),
+    )
     context = BuildContext(side=data['side'], tibia_points_m=np.array(stored['tibia_points_m']))
     modes, mode_name, scores = choose_mode(config, context, poses)
     return MultiPoseCalibration(
         P0={seg: {int(mid): np.array(p) for mid, p in pts.items()} for seg, pts in data['P0'].items()},
-        B0={seg: np.array(B) for seg, B in data['B0'].items()}, frame_source=data['frame_source'],
-        side=data['side'], calib_frame=int(data['calib_frame']), method=data.get('method', 'multi_pose'),
-        poses=poses, config=config, context=context, modes=modes,
+        B0={seg: np.array(B) for seg, B in data['B0'].items()},
+        frame_source=data['frame_source'],
+        side=data['side'],
+        calib_frame=int(data['calib_frame']),
+        method=data.get('method', 'multi_pose'),
+        poses=poses,
+        config=config,
+        context=context,
+        modes=modes,
         mode_name=stored['mode_name'] if stored.get('mode_name') in modes else mode_name,
-        loo_scores=scores, pose_frames=tuple(tuple(frames) for frames in stored.get('pose_frames', [])))
+        loo_scores=scores,
+        pose_frames=tuple(tuple(frames) for frames in stored.get('pose_frames', [])),
+    )

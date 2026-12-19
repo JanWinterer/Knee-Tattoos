@@ -1,0 +1,29 @@
+{
+  "name": "e7_amplitude_shift_x15",
+  "description": "E7 amplitude shift: the M8c folds of skel_pop32_c00; each test body read from skel_pop32_amp15 (the same bodies, every skin amplitude x1.5, depth noise and dropout unchanged). Synthetic, ASSUMED amplitudes and consistency, TRACKING-ONLY; written and dry-run checked in M12, not run.",
+  "datasets": [
+    "skel_pop32_c00",
+    "skel_pop32_amp15"
+  ],
+  "split": {
+    "type": "amplitude_shift",
+    "n_folds": 4
+  },
+  "ks": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "methods": [
+    "kabsch",
+    "holds_only",
+    "row_A",
+    "row_B",
+    "oracle_floor"
+  ],
+  "feature_set": "knee_angle",
+  "seed": 0
+}

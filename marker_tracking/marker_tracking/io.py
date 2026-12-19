@@ -49,6 +49,7 @@ Use:
     write_take_frame(folder, i, color, depth_m, camera.depth_scale_m)
     write_take_markers(folder, 'aruco_4x4_50', [0, 1, 2, 3], size_m=0.03)
 """
+
 import json
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -92,13 +93,21 @@ class Camera:
         if missing:
             raise ValueError(f'{CAMERA_FILE}: missing keys {missing}')
         if data['format_version'] != FORMAT_VERSION:
-            raise ValueError(f"{CAMERA_FILE}: format_version {data['format_version']}, "
-                             f'this code reads version {FORMAT_VERSION}')
-        return cls(width=int(data['width']), height=int(data['height']), fps=float(data['fps']),
-                   fx=float(data['fx']), fy=float(data['fy']), cx=float(data['cx']), cy=float(data['cy']),
-                   depth_scale_m=float(data['depth_scale_m']),
-                   dist_coeffs=[float(c) for c in data.get('dist_coeffs', [0.0] * 5)],
-                   source=str(data.get('source', 'unknown')))
+            raise ValueError(
+                f"{CAMERA_FILE}: format_version {data['format_version']}, this code reads version {FORMAT_VERSION}"
+            )
+        return cls(
+            width=int(data['width']),
+            height=int(data['height']),
+            fps=float(data['fps']),
+            fx=float(data['fx']),
+            fy=float(data['fy']),
+            cx=float(data['cx']),
+            cy=float(data['cy']),
+            depth_scale_m=float(data['depth_scale_m']),
+            dist_coeffs=[float(c) for c in data.get('dist_coeffs', [0.0] * 5)],
+            source=str(data.get('source', 'unknown')),
+        )
 
     def to_dict(self):
         return {'format_version': FORMAT_VERSION, **asdict(self)}
@@ -108,7 +117,7 @@ class Camera:
 class Frame:
     index: int
     time_s: float
-    color: np.ndarray    # BGR uint8 (H, W, 3)
+    color: np.ndarray  # BGR uint8 (H, W, 3)
     depth_m: np.ndarray  # float32 (H, W) metres, 0 = no depth
 
 
@@ -167,8 +176,9 @@ class Take:
         color = frame_indices(self.folder / COLOR_DIR, COLOR_EXTS)
         depth = frame_indices(self.folder / DEPTH_DIR)
         if color != depth:
-            raise ValueError(f'{self.folder}: color/ and depth/ have different frame numbers '
-                             f'({len(color)} vs {len(depth)} files)')
+            raise ValueError(
+                f'{self.folder}: color/ and depth/ have different frame numbers ({len(color)} vs {len(depth)} files)'
+            )
         if color != list(range(len(color))):
             raise ValueError(f'{self.folder}: frames must be numbered 000000, 000001, ... without gaps')
         self.n_frames = len(color)
@@ -177,9 +187,12 @@ class Take:
         if not 0 <= index < self.n_frames:
             raise IndexError(f'frame {index} not in 0..{self.n_frames - 1}')
         name = frame_name(index)
-        return Frame(index=index, time_s=index / self.camera.fps,
-                     color=read_color(frame_path(self.folder / COLOR_DIR, index, COLOR_EXTS)),
-                     depth_m=read_depth(self.folder / DEPTH_DIR / name, self.camera.depth_scale_m))
+        return Frame(
+            index=index,
+            time_s=index / self.camera.fps,
+            color=read_color(frame_path(self.folder / COLOR_DIR, index, COLOR_EXTS)),
+            depth_m=read_depth(self.folder / DEPTH_DIR / name, self.camera.depth_scale_m),
+        )
 
     def __len__(self):
         return self.n_frames
@@ -200,8 +213,11 @@ def read_markers(path):
     if not isinstance(tracker, str) or not tracker:
         raise ValueError(f"{path}: 'tracker' must be a tracker name")
     ids = data.get('ids')
-    if (not isinstance(ids, list) or not ids
-            or not all(isinstance(i, int) and not isinstance(i, bool) and i >= 0 for i in ids)):
+    if (
+        not isinstance(ids, list)
+        or not ids
+        or not all(isinstance(i, int) and not isinstance(i, bool) and i >= 0 for i in ids)
+    ):
         raise ValueError(f"{path}: 'ids' must be a non-empty list of integers >= 0")
     if len(set(ids)) != len(ids):
         raise ValueError(f"{path}: 'ids' contains duplicates")

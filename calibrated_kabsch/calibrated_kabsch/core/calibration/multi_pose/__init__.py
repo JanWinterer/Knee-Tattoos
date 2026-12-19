@@ -17,13 +17,34 @@ which B0 to use for the current knee pose.
 
 See docs/MULTI_POSE_CALIBRATION.md.
 """
+
 from calibrated_kabsch.core.calibration.multi_pose.calibrate import calibrate_multi_pose
 from calibrated_kabsch.core.calibration.multi_pose.calibration import MultiPoseCalibration, load_multi_pose
-from calibrated_kabsch.core.calibration.multi_pose.config import (AUTO, DISTANCES, KERNELS, MODES, SELECTORS,
-                                                                  BuildContext, MultiPoseConfig)
+from calibrated_kabsch.core.calibration.multi_pose.config import (
+    AUTO,
+    DISTANCES,
+    KERNELS,
+    MODES,
+    SELECTORS,
+    BuildContext,
+    MultiPoseConfig,
+)
 from calibrated_kabsch.core.calibration.multi_pose.leave_one_out import LeaveOneOutScore, leave_one_out_scores
 from calibrated_kabsch.core.calibration.multi_pose.poses import CalibrationPoses, build_poses
 
-__all__ = ['AUTO', 'DISTANCES', 'KERNELS', 'MODES', 'SELECTORS', 'BuildContext', 'CalibrationPoses',
-           'LeaveOneOutScore', 'MultiPoseCalibration', 'MultiPoseConfig', 'build_poses', 'calibrate_multi_pose',
-           'leave_one_out_scores', 'load_multi_pose']
+__all__ = [
+    'AUTO',
+    'DISTANCES',
+    'KERNELS',
+    'MODES',
+    'SELECTORS',
+    'BuildContext',
+    'CalibrationPoses',
+    'LeaveOneOutScore',
+    'MultiPoseCalibration',
+    'MultiPoseConfig',
+    'build_poses',
+    'calibrate_multi_pose',
+    'leave_one_out_scores',
+    'load_multi_pose',
+]

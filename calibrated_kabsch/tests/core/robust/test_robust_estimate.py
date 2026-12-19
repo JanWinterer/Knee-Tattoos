@@ -1,10 +1,13 @@
 """The robust fit inside the estimator: off means identical (test 1), too many rejected (test 6), every
 combination of parts (test 8b), and the settings reaching run.json."""
+
 import itertools
 import json
+import os
 
 import numpy as np
 import pytest
+from robust_test_data import load_off_baseline, make_cluster, moved_cluster, some_motion
 
 from calibrated_kabsch import pipeline
 from calibrated_kabsch.core import calibration as calibrate
@@ -15,10 +18,13 @@ from calibrated_kabsch.core.segment_fit import fit_segment, fit_segment_with_inf
 from calibrated_kabsch.core.segments import usable_points
 from calibrated_kabsch.sim import synth
 
-from robust_test_data import load_off_baseline, make_cluster, moved_cluster, some_motion
-
 VALID_STATUSES = {'OK', 'TOO_FEW', 'COLLINEAR', 'TOO_FEW_AFTER_GATE', 'COLLINEAR_AFTER_GATE'}
 NEW_COLUMNS = ['n_rejected_femur', 'n_rejected_tibia', 'rms_kept_femur_mm', 'rms_kept_tibia_mm']
+# With CI=true (GitHub Actions, Linux LAPACK) test 1 compares numeric columns with assert_allclose(rtol=1e-9,
+# atol=1e-12); locally it stays bit for bit. Same switch as tests/regression/test_regression.py.
+ON_CI = os.environ.get('CI', '').lower() == 'true'
+CI_RTOL = 1e-9
+CI_ATOL = 1e-12
 
 
 @pytest.fixture(scope='module')
@@ -28,10 +34,16 @@ def off_baseline():
 
 # --- test 1: off means identical -----------------------------------------------------------------------------
 
-@pytest.mark.parametrize('config', [estimate.EstimatorConfig(),
-                                    estimate.EstimatorConfig(robust=RobustConfig()),
-                                    estimate.EstimatorConfig(robust=PRESETS['off'])],
-                         ids=['default', 'explicit_off', 'preset_off'])
+
+@pytest.mark.parametrize(
+    'config',
+    [
+        estimate.EstimatorConfig(),
+        estimate.EstimatorConfig(robust=RobustConfig()),
+        estimate.EstimatorConfig(robust=PRESETS['off']),
+    ],
+    ids=['default', 'explicit_off', 'preset_off'],
+)
 def test_off_gives_the_old_output_bit_for_bit(off_baseline, config):
     """The stored output was made by the estimator before core/robust/ existed (data/make_off_baseline.py).
 
@@ -41,7 +53,12 @@ def test_off_gives_the_old_output_bit_for_bit(off_baseline, config):
     markers, segment_map, calib, expected = off_baseline
     table = estimate.estimate_sequence(markers, segment_map, calib, config)
     for column, values in expected.items():
-        assert np.array_equal(table[column].to_numpy(), values, equal_nan=column != 'status'), column
+        if ON_CI and column != 'status':
+            np.testing.assert_allclose(
+                table[column].to_numpy(float), values, rtol=CI_RTOL, atol=CI_ATOL, equal_nan=True, err_msg=column
+            )
+        else:
+            assert np.array_equal(table[column].to_numpy(), values, equal_nan=column != 'status'), column
     assert (table['n_rejected_femur'] == 0).all() and (table['n_rejected_tibia'] == 0).all()
     np.testing.assert_array_equal(table['rms_kept_femur_mm'], table['rms_femur_mm'])
 
@@ -58,10 +75,13 @@ def test_fit_segment_keeps_its_four_tuple():
 
 # --- test 6: too many rejected -------------------------------------------------------------------------------
 
+
 def _calibration_with_clusters(femur_points: np.ndarray, tibia_points: np.ndarray):
     """Calibration with identity bone frames and the segment map for these points (ids 100+, 200+)."""
-    P0 = {'FEMUR': {100 + i: p for i, p in enumerate(femur_points)},
-          'TIBIA': {200 + i: p for i, p in enumerate(tibia_points)}}
+    P0 = {
+        'FEMUR': {100 + i: p for i, p in enumerate(femur_points)},
+        'TIBIA': {200 + i: p for i, p in enumerate(tibia_points)},
+    }
     segment_map = synth.segment_map_for(len(femur_points), len(tibia_points))
     calib = calibrate.Calibration(P0, {'FEMUR': np.eye(4), 'TIBIA': np.eye(4)}, 'oracle', 'right', 0)
     return calib, segment_map
@@ -91,15 +111,18 @@ def test_collinear_after_gate_in_the_estimator():
     motion = some_motion()
     femur_now = moved_cluster(femur, motion, displaced={4: motion[:3, :3] @ np.array([0.0, 0.0, 0.03])})
     frame = {100 + i: p for i, p in enumerate(femur_now)} | {200 + i: p for i, p in enumerate(tibia)}
-    result = estimate.estimate_frame(frame, segment_map, calib, estimate.EstimatorConfig(robust=PRESETS['pregate_only']))
+    result = estimate.estimate_frame(
+        frame, segment_map, calib, estimate.EstimatorConfig(robust=PRESETS['pregate_only'])
+    )
     assert result.status == 'COLLINEAR_AFTER_GATE' and np.isnan(result.T_FT).all()
 
 
 # --- test 8b: every combination ------------------------------------------------------------------------------
 
-COMBINATIONS = [RobustConfig(use_distance_pregate=pregate, use_residual_gate=residual_gate, weight_function=weights)
-                for pregate, residual_gate, weights in itertools.product((False, True), (False, True),
-                                                                         ('none', 'huber', 'tukey'))]
+COMBINATIONS = [
+    RobustConfig(use_distance_pregate=pregate, use_residual_gate=residual_gate, weight_function=weights)
+    for pregate, residual_gate, weights in itertools.product((False, True), (False, True), ('none', 'huber', 'tukey'))
+]
 
 
 def test_twelve_combinations():
@@ -132,6 +155,7 @@ def test_every_combination_runs_and_each_part_off_has_no_effect(off_baseline, co
 
 
 # --- run.json records the robust settings --------------------------------------------------------------------
+
 
 def test_run_json_records_robust_settings(tmp_path):
     robust = PRESETS['full_huber']

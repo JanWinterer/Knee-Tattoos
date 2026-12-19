@@ -1,4 +1,5 @@
 """End to end: a tiny take with real ArUco markers -> run.py -> CSVs, extras and run.json."""
+
 import json
 
 import numpy as np
@@ -10,13 +11,14 @@ from marker_tracking.io import Camera, write_take_camera, write_take_frame, writ
 from marker_tracking.table import read_csv
 from marker_tracking.trackers import get_tracker
 
-CAM = Camera(width=320, height=240, fps=30, fx=300.0, fy=300.0, cx=159.5, cy=119.5, depth_scale_m=0.0001,
-             source='synthetic')
+CAM = Camera(
+    width=320, height=240, fps=30, fx=300.0, fy=300.0, cx=159.5, cy=119.5, depth_scale_m=0.0001, source='synthetic'
+)
 TRACKER = 'aruco_4x4_50'
 MARKER_PX = 60
-WALL_M = 0.6                                  # flat wall facing the camera
-SIZE_M = MARKER_PX * WALL_M / CAM.fx          # real marker size that appears MARKER_PX wide at WALL_M
-TOP_LEFT = {0: (40, 50), 1: (200, 120)}       # marker id -> top-left pixel
+WALL_M = 0.6  # flat wall facing the camera
+SIZE_M = MARKER_PX * WALL_M / CAM.fx  # real marker size that appears MARKER_PX wide at WALL_M
+TOP_LEFT = {0: (40, 50), 1: (200, 120)}  # marker id -> top-left pixel
 N_FRAMES = 3
 
 
@@ -35,7 +37,7 @@ def make_marker_take(folder, markers_json_ids=(0, 1, 2)):
         for marker_id, (x0, y0) in TOP_LEFT.items():
             if marker_id == 1 and i == 2:
                 continue  # occluded
-            grey[y0:y0 + MARKER_PX, x0:x0 + MARKER_PX] = tracker.render(marker_id, MARKER_PX)
+            grey[y0 : y0 + MARKER_PX, x0 : x0 + MARKER_PX] = tracker.render(marker_id, MARKER_PX)
         write_take_frame(folder, i, np.dstack([grey] * 3), np.full(grey.shape, WALL_M), CAM.depth_scale_m)
     return folder
 

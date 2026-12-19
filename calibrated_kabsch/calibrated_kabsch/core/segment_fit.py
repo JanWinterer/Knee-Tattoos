@@ -9,6 +9,7 @@ gates and soft weights) after these two checks. If the robust fit keeps too few 
 ones, the status is TOO_FEW_AFTER_GATE or COLLINEAR_AFTER_GATE and the result is NaN. With robust=None or
 every part off, the code path is the plain fit, unchanged.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -35,6 +36,7 @@ class SegmentFit:
     status: OK | TOO_FEW | COLLINEAR | TOO_FEW_AFTER_GATE | COLLINEAR_AFTER_GATE.
     robust_info: what the robust fit did; None when it did not run (plain fit, or a check failed before it).
     """
+
     M: np.ndarray
     n_used: int
     rms_mm: float
@@ -42,9 +44,14 @@ class SegmentFit:
     robust_info: RobustFitInfo | None = None
 
 
-def fit_segment_with_info(P0_seg: dict[int, np.ndarray], Pt_seg: dict[int, np.ndarray], fitter: str = 'kabsch',
-                          min_markers: int = MIN_MARKERS, min_spread_m: float = MIN_SPREAD_M,
-                          robust: RobustConfig | None = None) -> SegmentFit:
+def fit_segment_with_info(
+    P0_seg: dict[int, np.ndarray],
+    Pt_seg: dict[int, np.ndarray],
+    fitter: str = 'kabsch',
+    min_markers: int = MIN_MARKERS,
+    min_spread_m: float = MIN_SPREAD_M,
+    robust: RobustConfig | None = None,
+) -> SegmentFit:
     """Fit one segment and return the details (SegmentFit), including what the robust fit did.
 
     P0_seg: marker id -> (3,) calibration position, metres. Pt_seg: marker id -> (3,) position now, metres.
@@ -67,19 +74,26 @@ def fit_segment_with_info(P0_seg: dict[int, np.ndarray], Pt_seg: dict[int, np.nd
         M = FITTERS[fitter](P, Q)  # M: the segment's motion since calibration, Q ~= M applied to P
     else:
         if fitter != 'kabsch':
-            raise ValueError(f"The robust fit is built on Kabsch, but fitter is {fitter!r}. Use fitter='kabsch' "
-                             'or switch every robust part off.')
+            raise ValueError(
+                f"The robust fit is built on Kabsch, but fitter is {fitter!r}. Use fitter='kabsch' "
+                'or switch every robust part off.'
+            )
         M, info = robust_fit(P, Q, ids, robust, min_markers, min_spread_m)
         if info.status != 'OK':  # too few or collinear tattoos left after the gates: no pose
             return SegmentFit(NAN_T.copy(), n, np.nan, info.status, info)
     # how far each tattoo is from where the rigid motion puts it (skin deformation + noise)
     res = np.linalg.norm(apply_T(M, P) - Q, axis=1)
-    return SegmentFit(M, n, float(np.sqrt(np.mean(res ** 2)) * 1000.0), 'OK', info)
+    return SegmentFit(M, n, float(np.sqrt(np.mean(res**2)) * 1000.0), 'OK', info)
 
 
-def fit_segment(P0_seg: dict[int, np.ndarray], Pt_seg: dict[int, np.ndarray], fitter: str = 'kabsch',
-                min_markers: int = MIN_MARKERS, min_spread_m: float = MIN_SPREAD_M,
-                robust: RobustConfig | None = None):
+def fit_segment(
+    P0_seg: dict[int, np.ndarray],
+    Pt_seg: dict[int, np.ndarray],
+    fitter: str = 'kabsch',
+    min_markers: int = MIN_MARKERS,
+    min_spread_m: float = MIN_SPREAD_M,
+    robust: RobustConfig | None = None,
+):
     """Returns (M, tattoos used, rms residual in mm, status).
 
     M maps the calibration positions onto the current ones. It is NaN unless the status is 'OK'.

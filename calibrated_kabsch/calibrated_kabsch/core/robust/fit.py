@@ -19,6 +19,7 @@ this part is of the same size as the residual; see docs/ROBUST_FIT.md.
 
 Units: points in metres (as everywhere in core), residuals and scales in mm.
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -69,7 +70,9 @@ def kept_points_status(points: np.ndarray, min_markers: int, min_spread_m: float
     return 'OK'
 
 
-def pose_change(previous_transform: np.ndarray, transform: np.ndarray, source_points: np.ndarray) -> tuple[float, float]:
+def pose_change(
+    previous_transform: np.ndarray, transform: np.ndarray, source_points: np.ndarray
+) -> tuple[float, float]:
     """How much the pose changed between two iterations.
 
     The translation change is measured at the centroid of the segment's tattoos, not at the coordinate
@@ -85,12 +88,19 @@ def pose_change(previous_transform: np.ndarray, transform: np.ndarray, source_po
     """
     rotation_change_deg = rot_error_deg(previous_transform[:3, :3], transform[:3, :3])
     centroid = source_points.mean(axis=0)
-    translation_change_mm = float(np.linalg.norm(apply_T(transform, centroid) - apply_T(previous_transform, centroid))) * 1000.0
+    translation_change_mm = (
+        float(np.linalg.norm(apply_T(transform, centroid) - apply_T(previous_transform, centroid))) * 1000.0
+    )
     return rotation_change_deg, translation_change_mm
 
 
-def run_before_fit_steps(steps: RobustSteps, source_points: np.ndarray, target_points: np.ndarray,
-                         marker_ids: np.ndarray, info: RobustFitInfo) -> np.ndarray:
+def run_before_fit_steps(
+    steps: RobustSteps,
+    source_points: np.ndarray,
+    target_points: np.ndarray,
+    marker_ids: np.ndarray,
+    info: RobustFitInfo,
+) -> np.ndarray:
     """Step 1. (n,) bool, True for tattoos every before-fit step keeps; records what each step dropped."""
     kept = np.ones(len(marker_ids), dtype=bool)
     for step in steps.before_fit:
@@ -100,8 +110,13 @@ def run_before_fit_steps(steps: RobustSteps, source_points: np.ndarray, target_p
     return kept
 
 
-def reweighting_weights(steps: RobustSteps, scaled_residuals: np.ndarray, kept_before_fit: np.ndarray,
-                        marker_ids: np.ndarray, info: RobustFitInfo) -> np.ndarray:
+def reweighting_weights(
+    steps: RobustSteps,
+    scaled_residuals: np.ndarray,
+    kept_before_fit: np.ndarray,
+    marker_ids: np.ndarray,
+    info: RobustFitInfo,
+) -> np.ndarray:
     """Step 3c. (n,) weights in [0, 1]: the product of every reweighting step's weights, 0 for tattoos a
     before-fit step dropped. Records what each step dropped in this iteration."""
     weights = kept_before_fit.astype(float)
@@ -112,9 +127,14 @@ def reweighting_weights(steps: RobustSteps, scaled_residuals: np.ndarray, kept_b
     return weights
 
 
-def robust_fit(source_points: np.ndarray, target_points: np.ndarray, marker_ids, config: RobustConfig,
-               min_markers: int = DEFAULT_MIN_MARKERS,
-               min_spread_m: float = DEFAULT_MIN_SPREAD_M) -> tuple[np.ndarray, RobustFitInfo]:
+def robust_fit(
+    source_points: np.ndarray,
+    target_points: np.ndarray,
+    marker_ids,
+    config: RobustConfig,
+    min_markers: int = DEFAULT_MIN_MARKERS,
+    min_spread_m: float = DEFAULT_MIN_SPREAD_M,
+) -> tuple[np.ndarray, RobustFitInfo]:
     """Rigid motion of one segment, with the steps config includes.
 
     Args:
@@ -134,8 +154,10 @@ def robust_fit(source_points: np.ndarray, target_points: np.ndarray, marker_ids,
     source_points = np.asarray(source_points, dtype=float)
     target_points = np.asarray(target_points, dtype=float)
     if not (source_points.shape == target_points.shape == (len(marker_ids), 3)):
-        raise ValueError(f'robust_fit needs source and target points of shape (n, 3) and n marker ids; got '
-                         f'{source_points.shape}, {target_points.shape} and {len(marker_ids)} ids.')
+        raise ValueError(
+            f'robust_fit needs source and target points of shape (n, 3) and n marker ids; got '
+            f'{source_points.shape}, {target_points.shape} and {len(marker_ids)} ids.'
+        )
     # sort the rows by marker id, so the order the tattoos come in cannot change any sum in the fit
     order = np.argsort(marker_ids, kind='stable')
     marker_ids, source_points, target_points = marker_ids[order], source_points[order], target_points[order]
@@ -174,16 +196,18 @@ def robust_fit(source_points: np.ndarray, target_points: np.ndarray, marker_ids,
             previous_transform = transform
             transform = kabsch(source_points[used], target_points[used], weights[used])
             rotation_change_deg, translation_change_mm = pose_change(previous_transform, transform, source_points)
-            if (rotation_change_deg < config.convergence_rotation_deg
-                    and translation_change_mm < config.convergence_translation_mm):
+            if (
+                rotation_change_deg < config.convergence_rotation_deg
+                and translation_change_mm < config.convergence_translation_mm
+            ):
                 info.converged = True
                 break
 
     used = weights > 0.0
-    info.weights = {int(marker_id): float(weight) for marker_id, weight in zip(marker_ids, weights)}
+    info.weights = {int(marker_id): float(weight) for marker_id, weight in zip(marker_ids, weights, strict=True)}
     info.rejected_ids = _ids_where(marker_ids, ~used)
     kept_residuals_mm = residual_norms_mm(transform, source_points[used], target_points[used])
-    info.rms_kept_mm = float(np.sqrt(np.mean(kept_residuals_mm ** 2)))
+    info.rms_kept_mm = float(np.sqrt(np.mean(kept_residuals_mm**2)))
     return transform, info
 
 
@@ -198,10 +222,12 @@ def _record_dropped(info: RobustFitInfo, step_name: str, marker_ids: np.ndarray,
         info.dropped_by[step_name] = _ids_where(marker_ids, dropped)
 
 
-def _failed(status: str, marker_ids: np.ndarray, weights: np.ndarray, info: RobustFitInfo) -> tuple[np.ndarray, RobustFitInfo]:
+def _failed(
+    status: str, marker_ids: np.ndarray, weights: np.ndarray, info: RobustFitInfo
+) -> tuple[np.ndarray, RobustFitInfo]:
     """NaN pose and the info for a fit that kept too few (or collinear) tattoos."""
     info.status = status
     info.converged = False
-    info.weights = {int(marker_id): float(weight) for marker_id, weight in zip(marker_ids, weights)}
+    info.weights = {int(marker_id): float(weight) for marker_id, weight in zip(marker_ids, weights, strict=True)}
     info.rejected_ids = _ids_where(marker_ids, weights == 0.0)
     return np.full((4, 4), np.nan), info

@@ -1,66 +1,144 @@
 """Simulate a knee exam, run the estimator on it, and write the error-budget figure and 3D viewer.
 
     python calibrated_kabsch/scripts/run_demo.py [--seed 0] [--real timer_rigid]
+    python calibrated_kabsch/scripts/run_demo.py --layout <layout trial folder> [--seed 0]
 
 The scene is described in sim/scenario.py. If the rigid-object run from make_rigid_trial.py exists, the
 viewer also shows its real-camera numbers.
+
+--layout takes the scene from a layout trial of make_skel6dof_trials.py instead (SKEL or stand-in, e.g.
+output/skel6dof/trials/layout_skel6dof_exam_fixed_hip_male_right_seed0): the true tattoo centres plus the
+camera noise and rare depth outliers of sim/scenario.NOISE (no rendering, no tracker, no occlusion), laid
+on the simulated scene's table. Output: output/calibrated_kabsch/runs/demo_<layout trial>/oracle/.
 """
+
 import argparse
+import dataclasses
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 from calibrated_kabsch import paths, pipeline
 from calibrated_kabsch.cli import run_trial
+from calibrated_kabsch.data import io
 from calibrated_kabsch.data import trial as trial_io
-from calibrated_kabsch.report import demo_viewer, plots
 from calibrated_kabsch.sim import scenario
+from calibrated_kabsch.sim.marker_corruption import add_camera_noise
+from calibrated_kabsch.sim.motion_presets import preset_phase_frames
+from calibrated_kabsch.sim.tattoo_layout import LAYOUT_NOTE
+from knee_viz.plots import run as plots
+from knee_viz.report import write_report
+from knee_viz.viewers import demo
 
-NOTES = ['How to read this', '',
-         'Estimation error: the estimator gets the',
-         'perfect skin points. What is left is skin',
-         'drifting against bone, which a rigid fit',
-         'cannot see. It grows away from the',
-         'calibration pose (knee straight).', '',
-         'Tracking error: the same estimator on the',
-         "camera's points, compared with its own",
-         'result on perfect points.']
+NOTES = [
+    'How to read this',
+    '',
+    'Estimation error: the estimator gets the',
+    'perfect skin points. What is left is skin',
+    'drifting against bone, which a rigid fit',
+    'cannot see. It grows away from the',
+    'calibration pose (knee straight).',
+    '',
+    'Tracking error: the same estimator on the',
+    "camera's points, compared with its own",
+    'result on perfect points.',
+]
 
 
-def phase_spans(motion):
-    spans = []
-    for k, (name, *_rest) in enumerate(scenario.PHASES):
-        idx = np.flatnonzero(motion.phase == k)
-        if len(idx):
-            spans.append((name, motion.t[idx[0]], motion.t[idx[-1]] + 1 / 30))
-    return spans
+def motion_phases(motion_name: str, n_frames: int, fps: int) -> tuple[np.ndarray, list]:
+    """Phase index per frame and (name, start s, end s) per phase of a preset motion; one phase if the motion
+    is not a preset with phases or its frame count differs."""
+    preset = 'exam' if motion_name == 'exam_fixed_hip' else motion_name  # the exam with the hip still
+    ranges = preset_phase_frames(preset, fps) or []
+    if not ranges or ranges[-1][2] != n_frames:
+        ranges = [(motion_name, 0, n_frames)]
+    phase = np.zeros(n_frames, dtype=int)
+    for k, (_name, start, end) in enumerate(ranges):
+        phase[start:end] = k
+    return phase, [(name, start / fps, end / fps) for name, start, end in ranges]
+
+
+def layout_demo(folder: Path, seed: int) -> None:
+    """The demo on a layout trial: noisy true tattoo centres, oracle run, figures and the demo viewer."""
+    layout = trial_io.load(folder)
+    noisy, outliers = add_camera_noise(layout.markers, seed, depth_axis=2)  # camera frame: depth is z
+    note = 'markers: true tattoo centres plus camera noise and rare depth outliers (sim/scenario.NOISE)'
+    trial = dataclasses.replace(layout, name=f'demo_{layout.name}', markers=noisy, notes=layout.notes + [note])
+    saved = trial_io.save(trial, paths.TRIALS / trial.name)
+    result, out = run_trial(trial, saved, pipeline.RunConfig(clean_points='all'), run_name='oracle')
+    figures = write_report(out)
+    npz = io.load_npz(layout.extras['npz'])
+    motion, fps, n = str(npz['motion_name']), int(round(trial.fps)), len(trial.truth.knee_deg)
+    phase, spans = motion_phases(motion, n, fps)
+    segments = [trial.segment_map[i][0] for i in sorted(trial.segment_map)]
+    page = {
+        'room': False,  # no table: with the hip still, the flexed shank would pass through it
+        'lede': (
+            f'{trial.source}, motion "{motion}": tattoos on the thigh and shank, at the sites a rendered trial '
+            'would use, with simulated camera noise on their true centres. The estimator turns them into the pose '
+            'of the tibia relative to the femur, every frame.'
+        ),
+        'footer': [
+            f'Scene: {trial.source}, placed where the simulated leg lies (one rigid transform: the pose-0 femur '
+            f"frame on the scene's), without the table. {segments.count('FEMUR')} thigh and {segments.count('TIBIA')} shank tattoos, the "
+            'camera of sim/tattoo_layout.py. Bones and skin are drawn as simple shapes with the model\'s bone '
+            'lengths; the meshes are on the skel page (knee_viz report of the layout run).',
+            f'Markers: the true tattoo centres plus camera noise and rare depth outliers from sim/scenario.NOISE '
+            f'({len(outliers)} outliers, seed {seed}). No rendering, no tracker, no occlusion. Skin drift: '
+            + '; '.join(note for note in layout.notes if note != LAYOUT_NOTE)
+            + '. Calibration is the oracle (TRACKING-ONLY).',
+            'Generated by calibrated_kabsch/scripts/run_demo.py --layout (viz/knee_viz/viewers/demo.py).',
+        ],
+    }
+    scene = demo.scene_from_layout(folder, scenario.R_W_ANAT0, scenario.HIP_W, fps, phase, spans, page)
+    demo.write_viewer(demo.build_payload(out, scene, None), out)
+    print(result.label)
+    print(f'Wrote {out}/: ' + ', '.join(path.name for path in figures) + ', viewer.html, web/')
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--seed', type=int, default=0)
     ap.add_argument('--real', default='timer_rigid', help='trial name of the rigid-scene run for the viewer')
+    ap.add_argument('--layout', type=Path, help='layout trial folder (make_skel6dof_trials.py) for the scene')
     a = ap.parse_args()
+    if a.layout is not None:
+        layout_demo(a.layout, a.seed)
+        return
     sim = scenario.simulate(seed=a.seed)
     trial = scenario.to_trial(sim)
     folder = trial_io.save(trial, paths.TRIALS / trial.name)
     # 'all': the demo's estimation run uses every true skin point, also the ones the camera cannot see
-    result, out = run_trial(trial, folder, pipeline.RunConfig(clean_points='all'), run_name='oracle', report=False)
+    result, out = run_trial(trial, folder, pipeline.RunConfig(clean_points='all'), run_name='oracle')
 
-    t, spans = sim.motion.t, phase_spans(sim.motion)
+    t, spans = sim.motion.t, scenario.phase_spans(sim.motion)
     med, mx = result.marker_err_mm
     est = result.estimates
-    plots.plot_error_budget(t, 'time (s)', result.errors, med, mx, est['n_markers_femur'], est['n_markers_tibia'],
-                            out / 'errors.png', 'Where the knee-pose error comes from: skin drift vs camera tracking',
-                            result.label, context=('The simulated exam: knee flexion (true)',
-                                                   sim.motion.dof['flexion_deg'], 'deg'), spans=spans, notes=NOTES)
+    plots.plot_error_budget(
+        t,
+        'time (s)',
+        result.errors,
+        med,
+        mx,
+        est['n_markers_femur'],
+        est['n_markers_tibia'],
+        out / 'errors.png',
+        'Where the knee-pose error comes from: skin drift vs camera tracking',
+        result.label,
+        context=('The simulated exam: knee flexion (true)', sim.motion.dof['flexion_deg'], 'deg'),
+        spans=spans,
+        notes=NOTES,
+    )
     plots.plot_dof(est, pd.DataFrame(sim.motion.dof), out / 'dof.png', label=result.label, x=t, xlabel='time (s)')
-    real = demo_viewer.load_real(paths.run_dir(a.real, 'oracle'))
-    data = demo_viewer.viewer_data(sim, result.results, est, result.errors, med, spans, real, result.label,
-                                   scenario.FEMUR_LEN, scenario.TIBIA_LEN)
-    demo_viewer.write_viewer(data, out)
+    real = demo.load_real(paths.run_dir(a.real, 'oracle'))
+    scene = demo.scene_from_simulation(sim, spans, scenario.FEMUR_LEN, scenario.TIBIA_LEN)
+    demo.write_viewer(demo.build_payload(out, scene, real), out)
     print(f'Marker tracking error: median {np.nanmedian(med):.2f} mm per tattoo')
-    print(f'Wrote {out}/: errors.png, dof.png, viewer.html, web/' + ('' if real else ' (no real-camera section: run make_rigid_trial.py first)'))
+    print(
+        f'Wrote {out}/: errors.png, dof.png, viewer.html, web/'
+        + ('' if real else ' (no real-camera section: run make_rigid_trial.py first)')
+    )
 
 
 if __name__ == '__main__':
