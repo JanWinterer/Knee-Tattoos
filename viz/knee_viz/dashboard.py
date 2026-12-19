@@ -34,7 +34,7 @@ class DashboardInputs:
     e0: Path  # runner folder with old and strict datasets and the oracle_angle floor (e0_strict)
     coverage: Path | None  # runner folder with predictive-sd coverage rows (e0_strict_coverage); None: panel says so
     sta_off: Path | None  # runner folder with the strict dataset and its STA-off twin (e0_strict_sta_off); None: same
-    story: Path  # docs/plan/STORY.md
+    story: Path | None  # docs/plan/STORY.md; None: the summary panel says the findings are not shown (stand-in demo)
     dataset: str = 'skel_pop32_strict_c00'
     title: str = 'Knee tattoos: what does the skin tell us about the bone?'
     note: str = ''  # extra line under the labels (the stand-in demo says what it is)
@@ -144,13 +144,21 @@ li{margin-bottom:6px;line-height:1.4} p{line-height:1.4}
 
 def dashboard_html(inputs: DashboardInputs) -> str:
     """The page text (module docstring)."""
-    limit, points = story_points(inputs.story)
     viewer = page.inline_page(learning.TEMPLATE, learning.VARIABLE, learning.learning_payload(inputs.learning))
+    if inputs.story is None:
+        summary = (
+            '<p class="note">Not shown: the findings of STORY.md are results on the SKEL bodies (make demo-skel); '
+            'this run does not reproduce them. Research prototype, not clinically valid.</p>'
+        )
+    else:
+        limit, points = story_points(inputs.story)
+        summary = (
+            f'<p>{limit}</p><ol>{"".join(f"<li>{p}</li>" for p in points)}</ol>'
+            '<p class="note">From STORY.md. Every number on this page comes from fold models on their own test bodies '
+            '(4-fold split by body). Research prototype, not clinically valid.</p>'
+        )
     panels = [
-        '<section id="summary"><h2>Summary</h2>'
-        f'<p>{limit}</p><ol>{"".join(f"<li>{p}</li>" for p in points)}</ol>'
-        '<p class="note">From STORY.md. Every number on this page comes from fold models on their own test bodies '
-        '(4-fold split by body). Research prototype, not clinically valid.</p></section>',
+        f'<section id="summary"><h2>Summary</h2>{summary}</section>',
         '<section id="viewer"><h2>Learning viewer: truth, Kabsch, holds only, prior + holds</h2>'
         f'<iframe title="learning viewer" srcdoc="{html.escape(viewer, quote=True)}"></iframe></section>',
     ]

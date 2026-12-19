@@ -68,9 +68,16 @@ data-sta-off:
 exp-smoke: data-smoke
 	$(PY) -m calibrated_kabsch compare --config configs/experiments/smoke.json
 
+# Stand-in fallback for machines without the SKEL licence: a tiny end-to-end run (generate 16 stand-in bodies,
+# learning files and the viewer, the runner with Kabsch, holds only, row A and the floor, then the dashboard).
+# Every page label says STAND-IN DEMO; panels this run has no data for say "Not shown".
+DEMO_NOTE := STAND-IN DEMO: stand-in bodies (not SKEL), the CI and no-licence fallback; tiny run (16 bodies, exam motion, K 0 to 2). Not the main result: make demo-skel.
 demo:
-	$(PY) -m calibrated_kabsch compare --config configs/experiments/demo.json
-	$(PY) -m knee_viz dashboard --latest demo --open
+	$(PY) -m calibrated_kabsch generate --config configs/datasets/standin_demo.json --overwrite
+	$(PY) -m calibrated_kabsch learning --dataset output/calibrated_kabsch/datasets/standin_demo --holds 0 1 2
+	$(PY) -m calibrated_kabsch.experiments run configs/experiments/demo.json
+	$(PY) -m knee_viz dashboard --dataset standin_demo --e0 demo --coverage none --sta-off none --story none \
+		--note "$(DEMO_NOTE)" --out outputs/viz/demo_standin.html $(OPEN)
 
 # Main demo (needs the saved strict SKEL results of M13b and M14 on this machine): the dashboard from saved files
 # only, no recompute. OPEN= builds the page without opening the browser (timing, CI).

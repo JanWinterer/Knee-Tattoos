@@ -172,3 +172,12 @@ def test_a_run_without_old_strict_pairs_coverage_or_sta_off_still_builds(inputs,
     for panel in dashboard.PANELS:
         assert f'<section id="{panel}">' in text
     assert '<div class="note">stand-in</div>' in text
+
+
+def test_without_story_the_summary_says_not_shown(inputs, toy_viewer, tmp_path):
+    """The stand-in demo shows no STORY.md numbers: they are SKEL results this run does not reproduce."""
+    e0 = write_runner(tmp_path, 'demo', [DATASET])
+    lean = dashboard.DashboardInputs(inputs.learning, e0, None, None, None, dataset=DATASET, note='stand-in')
+    text = dashboard.dashboard_html(lean)
+    assert '<section id="summary"><h2>Summary</h2><p class="note">Not shown: the findings of STORY.md' in text
+    assert '<ol>' not in text

@@ -142,7 +142,7 @@ def dashboard(a: argparse.Namespace) -> Path:
             e0=runner_folder(a.e0),
             coverage=runner_folder(a.coverage) if a.coverage != 'none' else None,
             sta_off=runner_folder(a.sta_off) if a.sta_off != 'none' else None,
-            story=Path(a.story),
+            story=Path(a.story) if a.story != 'none' else None,
             dataset=a.dataset,
             note=a.note,
         )
@@ -201,7 +201,9 @@ def main(argv=None) -> None:
         '--sta-off', default='e0_strict_sta_off', help='runner folder or name, or none (default %(default)s)'
     )
     d.add_argument(
-        '--story', default=str(paths.REPO / 'docs' / 'plan' / 'STORY.md'), help='findings (default %(default)s)'
+        '--story',
+        default=str(paths.REPO / 'docs' / 'plan' / 'STORY.md'),
+        help='findings, or none (default %(default)s)',
     )
     d.add_argument(
         '--out', default=str(paths.REPO / 'outputs' / 'viz' / 'dashboard.html'), help='page (default %(default)s)'
