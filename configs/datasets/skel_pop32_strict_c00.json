@@ -1,0 +1,94 @@
+{
+  "name": "skel_pop32_strict_c00",
+  "label": "synthetic: SKEL bodies, SKEL skinning, six calibration holds; ASSUMED artefact amplitudes, not measured; ASSUMED population consistency 0 (each body its own slide direction); strict tattoo placement (council report 02, A2.7), surface points, two cameras",
+  "generator": "skel",
+  "n_bodies": 32,
+  "population_seed": 0,
+  "betas_std": 1.0,
+  "side": "right",
+  "motions": [
+    "exam",
+    "screw_home",
+    "random"
+  ],
+  "motion_seed": 0,
+  "mixes": [
+    [
+      "linear_rigid",
+      "nonuniform",
+      "press",
+      "depth_noise_d456",
+      "dropout"
+    ],
+    [
+      "nonlinear_flexion",
+      "nonuniform",
+      "press",
+      "depth_noise_d456",
+      "dropout"
+    ],
+    [
+      "hip_driven",
+      "nonuniform",
+      "press",
+      "depth_noise_d456",
+      "dropout"
+    ],
+    [
+      "hysteresis",
+      "nonuniform",
+      "press",
+      "depth_noise_d456",
+      "dropout"
+    ]
+  ],
+  "recording_seed": 0,
+  "n_tattoos_per_segment": 8,
+  "split": {
+    "test_fraction": 0.25,
+    "seed": 0
+  },
+  "hold_flexions_deg": [
+    0,
+    15,
+    30,
+    60,
+    90,
+    110
+  ],
+  "population_consistency": 0.0,
+  "placement": {
+    "femur": {
+      "sector_deg": [
+        45,
+        90
+      ],
+      "toward": "lateral",
+      "distance": [
+        80,
+        150
+      ],
+      "distance_unit": "mm"
+    },
+    "tibia": {
+      "sector_deg": [
+        22.5,
+        67.5
+      ],
+      "toward": "medial",
+      "distance": [
+        0.3333333333333333,
+        0.6666666666666666
+      ],
+      "distance_unit": "tibia_length"
+    },
+    "max_tilt_deg": 45,
+    "max_view_deg": 60,
+    "cameras": "lateral_thigh_anteromedial_shank",
+    "camera_distance_m": 0.6,
+    "sites": "surface",
+    "subdivision": 8,
+    "min_spacing_mm": 15,
+    "min_tattoos": 6
+  }
+}

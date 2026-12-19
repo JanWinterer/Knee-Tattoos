@@ -25,7 +25,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M11 Holds, fine-tuning, estimator integration | DONE (compressed: CorrectionCalibration, estimate CLI) | see `git log --grep '^M11'`, tags `m11-done`, `phase-3-done` | 2026-12-19 |
 | M12 Methods, experiments, runner | DONE | see `git log --grep '^M12'`, tag `m12-done` | 2026-12-19 |
 | M13 Metrics and policy | DONE | see `git log --grep '^M13'`, tag `m13-done` | 2026-12-19 |
-| M13b Strict placement and coverage fix (before M14) | IN PROGRESS (surface points, user, 2026-12-19) | see `git log --grep '^M13b'` | 2026-12-19 |
+| M13b Strict placement and coverage fix (before M14) | STOPPED at step 2 (stop rule b: tibia fits 0 to 3 points at 15 mm on all 32 bodies, from screw_home; user decides) | see `git log --grep '^M13b'` | 2026-12-19 |
 | M14 Comparison figures and dashboard | TODO | | |
 | M15 Demo and release | TODO | | |
 
@@ -94,6 +94,28 @@ c. Caveat in MASTER_PLAN E10: points inside one triangle move by linear interpol
 - How the words become numbers (mine): candidate points are the centroids of an 8 x 8 subdivision of every skin triangle whose three vertices belong to the segment's bone (each stands for 1/64 of its triangle's area, which gives the admissible area); a point's normal is the normalised barycentric mix of the vertex normals. "Points that fit at 15 mm": greedy farthest-point sampling over the admissible points at pose 0 from the most distal one, stopped when the next point would be closer than 15 mm to a chosen one (a maximal 15 mm set). The tattoos are its first 8.
 
 Plan (replaces steps 1 and 2 above): 1. `placement` dataset setting (sectors, distances, cameras, surface points, spacing), absent = today, committed config hashes unchanged (test). 2. Strict layout in generation (all motions exported before the layout; depth noise along each tattoo's own camera), per-body report and three PNG per segment. Steps 3 to 6 as above; step 5 as decision b above.
+
+Step 1, placement setting (done, `ac62f0f`): `sim/placement.py` (`SegmentRule`: sector_deg, toward, distance, distance_unit 'mm' or 'tibia_length'; `Placement`: both rules, max_tilt_deg, max_view_deg, cameras 'lateral_thigh_anteromedial_shank', camera_distance_m, sites 'surface', subdivision, min_spacing_mm, min_tattoos), dataset key `placement`, out of `to_dict` when absent, `PLACEMENT_LABEL` added to the shard label when set. Test `tests/sim/test_placement.py`: the config hashes of all 13 dataset configs committed before M13b are pinned and unchanged; placement round-trips, enters the hash and label; bad values refused.
+
+Step 2, strict layout (code done, `018b802`; data stopped by rule b):
+- Code: `sim/strict_layout.py` (candidates, rules, cameras, farthest-point sampling with spacing, `StrictLayoutError`, `layout_record`), `shards.strict_body_layout`, `BodyLayout` gains `triangles`, `weights`, `T_world_cams` (absent for old layouts) and `points()`; shard extras gain `tattoo_triangles`, `tattoo_weights`, `T_world_cams` for strict layouts only; `MarkerContext.T_markers_cam_of` and `depth_noise_d456.ray_noise` (each tattoo's noise along its own camera's ray, same draws); `generate.body_shards` exports every motion before a strict layout and writes `layout/<body_id>.npz`. Default path unchanged: smoke generated from a worktree at `ac62f0f` (module path checked) and from the working tree, `git_commit='x'`: 0 of 26 files differ (`cmp`). Tests `tests/sim/test_strict_layout.py` (7, stand-in body with a wider test-only placement: every placed point within band, sector and spacing and facing its camera in every frame; stop rule; shard markers are the interpolated points in the femur camera frame; depth noise along the own camera's ray). `make check-fast` exit 0 (1364 passed, 41.8 s; marker_tracking 154; viz 125), log `outputs/logs/m13b_check_fast.log`.
+- Config `configs/datasets/skel_pop32_strict_c00.json` (c00 plus the placement of decision a, numbers as recorded). Not generated.
+- Count: `OMP_NUM_THREADS=1 .venv/bin/python outputs/logs/strict_layout_count.py configs/datasets/skel_pop32_strict_c00.json outputs/strict_layout` at `018b802` (code as committed), every motion (holds, exam, screw_home, random) exported with SKEL per body; per-body CSV `outputs/strict_layout/report.csv`, printout `outputs/logs/strict_layout_count.log` (not committed). Min / median / max over the 32 bodies:
+
+  | segment | admissible area (cm2) | points that fit at 15 mm | tattoos placed | patch extent (mm) | bodies failing |
+  |---|---|---|---|---|---|
+  | FEMUR | 22.4 / 30.2 / 40.0 | 9 / 12 / 17 | 8 on every body | 73 to 87 (heights 80.0 to 150.0 mm) | 0 of 32 |
+  | TIBIA | 0.0 / 2.2 / 5.7 | 0 / 2 / 3 (9 bodies no admissible point) | none | none | 32 of 32 |
+
+- Which motion removes the tibia: `OMP_NUM_THREADS=1 .venv/bin/python outputs/logs/strict_facing_by_motion.py configs/datasets/skel_pop32_strict_c00.json outputs/logs/strict_facing_by_motion.csv` (same code; log `outputs/logs/strict_facing_by_motion.log`). Admissible area with the camera check on one motion alone, min / median / max cm2:
+
+  | segment | band and sector only | holds | exam | screw_home | random | all motions |
+  |---|---|---|---|---|---|---|
+  | FEMUR | 35.0 / 46.0 / 60.0 | 22.4 / 30.2 / 40.0 | 25.2 / 34.3 / 44.1 | 35.0 / 46.0 / 60.0 | 29.7 / 39.5 / 49.6 | 22.4 / 30.2 / 40.0 |
+  | TIBIA | 49.0 / 69.2 / 84.2 | 49.0 / 69.2 / 84.2 | 49.0 / 69.2 / 84.2 | 0.0 / 2.2 / 5.8 | 9.6 / 44.2 / 63.7 | 0.0 / 2.2 / 5.7 |
+
+- Reading: `screw_home` flexes the knee to 90 deg with the hip at 0, so the shank swings back towards horizontal and its anteromedial face turns down, away from a fixed horizontal anteromedial camera (worst frame at knee 90 deg on the median body). Holds and exam flex the hip with the knee and keep the whole tibia region; `random` also removes part of it. The femur passes on every body with 9 to 17 points.
+- Stopped as rule b says; no rule relaxed, no strict dataset generated, no PNG drawn (step 2's figure waits for a layout that passes). Options for the user: (1) leave screw_home out of the camera check, or out of the strict datasets' motions (the old-against-strict table would then compare on exam and random only); (2) make screw_home flex the hip with the knee, as exam does (changes the motion for the strict datasets only); (3) a different camera setup for the shank (e.g. tilted down, or one per motion); (4) fewer tibia tattoos. Any of these is the user's call.
 
 ### M13 Metrics and policy (2026-12-19)
 
