@@ -21,6 +21,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          # pip's download and wheel cache, keyed on the files that name the dependencies.
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            marker_tracking/requirements.txt
+            calibrated_kabsch/pyproject.toml
+            viz/pyproject.toml
+            .github/workflows/ci.yml
       # Same versions as the local baseline (requirements.txt pins, minus torch and SKEL).
       # marker_tracking is not installable (no [project] table); its tests run from its folder.
       - run: >-
