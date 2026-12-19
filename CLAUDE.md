@@ -19,6 +19,7 @@ Research prototype: knee kinematics (tibia relative to femur, 6 DOF) from skin t
 5. If a milestone stays blocked after two honest attempts, mark the milestone BLOCKED in `PROGRESS.md` with the reason, and continue with the next milestone without a dependency on the blocked one.
 6. One milestone per context. After pushing, stop and say which milestone comes next.
 7. Phase end (after M1, M3, M7, M11, M14, M15): run `/code-review` and `/simplify`, record both in `PROGRESS.md`, then push an annotated tag `phase-<n>-done` on the last milestone commit of the phase. No PR.
+   A phase end may defer /simplify if the user records the reason in PROGRESS.md.
 
 ## Commands
 
