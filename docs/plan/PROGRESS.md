@@ -47,6 +47,18 @@ Newest entry on top. Per milestone: plan, what changed (files), commands run wit
 
 Phase tags: `phase-0-done` on `8b89a8d` (M1). `phase-1-done` on the commit that adds the Phase 1 review entry below (the last commit, as the user asked). `phase-2-done` on the commit that adds the Phase 2 review entry below, the same way.
 
+### Plan update at the phase 3 close (2026-12-19)
+
+User (2026-12-19): record only, no code. Three parts: (1) this plan update, (2) the phase 3 close (`/code-review` at medium on `phase-2-done..m11-done`, must-fix only, tag `phase-3-done`; `/simplify` moves to January week 1), (3) M12 rebuilt for E7 and E10.
+
+Recorded:
+- Project goal for the grade: "what does the skin tell us about the bone, and what beats it?", with the four findings so far (MASTER_PLAN section 9, `docs/plan/STORY.md`).
+- E10 (skin deformation: inputs, four arms, negative, shuffle and positive controls, measures, generator caveat) and E11 (real-leg pilot, 1 to 3 volunteers, D456, pointer touches at six angles) in MASTER_PLAN section 9.
+- M13 additions: error per knee-angle band (seven bands, -5 to 105 deg) and the angle-space oracle floor (CALIB_ORACLE), in MASTER_PLAN 9 and MILESTONES M13.
+- January in four weeks (replaces the old week table) and the cut list with one reason each (M18 bone-fixed targets, M21, hip proxy only if week 1 ends early, multi-patch estimator, skin-shape fitting, OSSO), in MASTER_PLAN 9 and MILESTONES January.
+- M12 steps and acceptance rewritten (MILESTONES M12).
+- `docs/plan/STORY.md`: one page. Its numbers come from `output/calibrated_kabsch/consistency_dof/table.csv` (M8c command in `M8C_RESULT.md`), read with pandas: flexion RMSE at c00, Kabsch 2.45 to 3.46 deg, holds only K = 1 0.73 to 1.10 deg (hysteresis 2.98 to 2.06), oracle floor 0.62 to 1.98 deg.
+
 ### M11 Holds and estimator integration (2026-12-19)
 
 User decisions (2026-12-19, at the M11 start):

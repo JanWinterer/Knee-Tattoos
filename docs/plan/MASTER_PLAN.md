@@ -452,14 +452,27 @@ Rule of thumb for quota: after M1, note how much of the 5-hour window and the we
 
 ### January
 
+January in four weeks (user decision 2026-12-19, at the phase 3 close; replaces the earlier week table, which had M16 to M21 in full).
+
 | Week | Work |
 |---|---|
-| 4 to 8 Jan | M16, M17. Build or finish the phantom with divots. Week-1 divot repeatability test (council gate: 0.5 mm OptiTrack, 1.0 mm D456 pointer averaged over a 30-frame hold). |
-| 11 to 15 Jan | M18, M19. Physical recordings: holds plus motion. First real comparison table. |
-| 18 to 22 Jan | M20, M21. Results freeze. Paper figures. |
-| 25 to 31 Jan | Paper writing, presentation, demo rehearsal. |
+| 4 to 8 Jan | E10 (skin deformation) and E7 (generator hold-out), both on the M12 runner. `/simplify` of phase 3 (moved here from the phase 3 close). |
+| 11 to 15 Jan | E11 recordings. M16, M17 and M19 cut to what E11 needs: touches contract and divot holds (M16), D456 tattoo and pointer streams to a Trial with holds from touches (M17), divot repeatability check before the first volunteer (M19). |
+| 18 to 22 Jan | E9 if CAMS-Knee has arrived, starting with the shared-slide analysis (per bone, split each marker's slide into the part shared by all markers on that bone and the rest). Otherwise more E11 volunteers. Then results freeze and paper figures (M20). |
+| 25 to 31 Jan | Report and presentation. |
 
-M9 and M18 merged (user decision 2026-12-18, after M8c): M18 now includes the hip proxy features from M9. Test: row A with the hip proxy must pass the clear-win rule (5.5) on hip_driven at K >= 1.
+Cut list (user decision 2026-12-19). Recorded as future work, not built in January:
+
+| Item | Reason |
+|---|---|
+| M18 bone-fixed printed targets | A second marker system on the bone needs its own hardware and ethics path; E11 answers the grade question with tattoos and pointer touches alone. |
+| M21 X-ray hold source | No X-ray access in January; the hold source interface from M11 already leaves the slot. |
+| Hip proxy (M9 merged into M18) | Only if week 1 ends early: E10 tests the observable skin signal first, the hip is one more input on the same runner. |
+| Multi-patch estimator | Splits the cluster into patches per bone; the limit found so far is the slide shared by all skin on a bone, which more patches on the same skin cannot see. |
+| Skin-shape fitting | Fits the skin surface instead of points; a large build whose gain over the deformation features of E10 is unknown until E10 has run. |
+| OSSO body model | Another bone-from-body-shape model would change the generator, not the question; E7 covers generator dependence with the two generators there are. |
+
+M9 and M18 merged (user decision 2026-12-18, after M8c): M18 now includes the hip proxy features from M9. Test: row A with the hip proxy must pass the clear-win rule (5.5) on hip_driven at K >= 1. Cut to "only if week 1 ends early" (user, 2026-12-19, cut list above).
 
 January experiments (user decision 2026-12-18). These are recorded only and have not been run.
 
@@ -468,6 +481,45 @@ January experiments (user decision 2026-12-18). These are recorded only and have
 | E7 | Does the prior hold up when the generator changes? | Generator hold-out: leave one artefact family out; fit on the stand-in and test on SKEL, then the other way round; shift the STA amplitudes between fit and test. | planned |
 | E8 | Does the prior hold up when the tattoo layout changes? | Fit on the default layout. Test on fewer tattoos, a shifted band and an anterior band. First step: make the band limits and the camera position dataset settings. | planned |
 | E9 | Does it work on real knees? | CAMS-Knee: use a subset of the skin markers as tattoos and the fluoroscopy as truth. Public fallback: Knee Grand Challenge on SimTK. External data never goes inside the repo. E9 reads its data path from a config setting. | BLOCKED: data access requested |
+| E10 | Does skin deformation carry bone information? | See "E10" below. | planned (user, 2026-12-19) |
+| E11 | Does holds only beat row A on a real leg? | See "E11" below. | planned (user, 2026-12-19) |
+
+E9 addition (user, 2026-12-19): start with the shared-slide analysis. Per bone, split each marker's slide (marker position in the bone frame minus its calibration position) into the part shared by all markers on that bone (the rigid motion of the whole cluster) and the rest.
+
+### Project goal for the grade (user, 2026-12-19)
+
+Answer one question: **what does the skin tell us about the bone, and what beats it?**
+
+Findings so far (all SYNTHETIC, ASSUMED amplitudes, TRACKING-ONLY; source `docs/plan/M8C_RESULT.md` and `PROGRESS.md` M8c):
+- One hold at 90 deg removes most of the simulated error.
+- The population prior replaces up to three quarters of one hold at K = 0 and adds nothing measurable from K = 1 on.
+- The error left between holds does not depend on knee angle alone (the oracle floor, a per-body best curve over flexion, stays above zero).
+- The limit is the slide shared by all observed skin on a bone: a rigid slide of the whole cluster is invisible to the Kabsch fit.
+
+The written story is `docs/plan/STORY.md`.
+
+### E10: does skin deformation carry bone information? (user, 2026-12-19)
+
+- Inputs per frame and bone, from the tattoos only, never truth: stretch along and around the leg and shear (affine fit of the observed cluster against the calibration shape, then polar decomposition of the linear part), out-of-plane bending, Kabsch residual RMS, sign of the flexion velocity.
+- Arms, same holds, splits and bodies: holds only; row A with knee angle only; row A plus deformation; row A plus deformation plus direction of motion. The arms are feature sets on the M12 runner.
+- Controls:
+  - Negative: a new dataset with purely rigid slide (fade band off). Deformation must give zero gain.
+  - Shuffle: the deformation inputs shuffled between frames of the same body. The gain must vanish.
+  - Positive: the hysteresis family. Direction of motion must help.
+- Measures: error per DOF and K, by knee-angle band (M13 bands), clear-win rule (5.5) against row A with knee angle only.
+- Caveat: in simulation the generator decides the link between deformation and slide. A gain in E10 shows the method can use the link where it exists, not that real skin has it.
+
+### E11: real-leg pilot (user, 2026-12-19)
+
+- 1 to 3 volunteers, Intel RealSense D456, tattoos or stickers, pointer touches on the bones at six knee angles.
+- Some angles serve as holds, the rest as hidden truth, rotated through every assignment.
+- Compare holds only against row A, per DOF.
+- Needs from January: M16 (touches, divot holds), M17 (D456 adapter), M19 (divot repeatability), each cut to what E11 needs.
+
+### M13 additions (user, 2026-12-19)
+
+- Error per knee-angle band for every method next to the pooled numbers. Bands in deg: -5 to 15, 15 to 30, 30 to 45, 45 to 60, 60 to 75, 75 to 90, 90 to 105.
+- An angle-space oracle floor: per body, the best curve over flexion fitted to the flexion and varus errors themselves. Labelled CALIB_ORACLE, a reference, never a result.
 
 ---
 

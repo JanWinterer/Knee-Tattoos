@@ -182,8 +182,18 @@ User decision (2026-12-17): the leave-bodies-out split is stratified by artefact
 
 User decision (2026-12-18, M8c): `skel_pop32` (and its consistency variants) is the default dataset of every results config; the stand-in datasets are for tests, CI and quick checks.
 
+Rewritten by the user (2026-12-19, at the phase 3 close): the runner is built for E7 and E10. It replaces the steps and acceptance above.
+1. Method registry `ck/experiments/methods/` (one file per method, one dict): `kabsch`, `holds_only`, `row_A`, `row_B`, `oracle_floor`, reusing the M8c code paths, no new maths. A slot for feature sets: knee angle only now; deformation and direction of motion in E10.
+2. Experiment config, JSON under `configs/experiments/`: datasets, split type (`body_kfold`, `leave_family_out`, `cross_body_model`, `amplitude_shift`), K list, methods, feature set, seed. The config hash goes into every output.
+3. Runner: `python -m calibrated_kabsch.experiments run configs/experiments/<name>.json` writes `outputs/experiments/<name>/<config_hash>/` with `table.csv`, `table.md` (median, p95, RMSE for flexion and varus, council flags) and `run.json`.
+4. Port M8c as `configs/experiments/e0_consistency.json`; the runner reproduces the M8c table for `skel_pop32_c00` exactly.
+5. Write and dry-run check, do not run: the E7 configs (leave one family out on `skel_pop32_c09` and `skel_pop32_c05`; stand-in to SKEL and back at c09; amplitude shift x1.5 on a new SKEL dataset) and the dataset config of the E10 rigid-slide control.
+6. Tag `m12-done`.
+Acceptance: step 4 reproduces the M8c `skel_pop32_c00` rows exactly; every E7 config and the E10 dataset config pass the dry-run check; `make check`, `make regression`, goldens unchanged.
+
 ### M13 Metrics and policy
 Steps: `ck/evaluation/policy.py` (council per-DOF policy), `uncertainty.py` (coverage), matched-flexion change errors, `summary.csv`.
+Added by the user (2026-12-19): error per knee-angle band (-5 to 15, 15 to 30, 30 to 45, 45 to 60, 60 to 75, 75 to 90, 90 to 105 deg) for every method next to the pooled numbers; an angle-space oracle floor (per body, the best curve over flexion fitted to the flexion and varus errors, CALIB_ORACLE).
 Acceptance: unit tests per metric on hand-made inputs.
 
 ### M14 Comparison figures and dashboard
@@ -205,22 +215,29 @@ User decision (2026-12-18, M8c): `make demo-skel` uses `skel_pop32` and is the m
 
 ## January
 
+Changed by the user (2026-12-19, at the phase 3 close). January has four weeks (MASTER_PLAN section 9): week 1 E10 and E7; week 2 E11 recordings with M16, M17 and M19 cut to what E11 needs; week 3 E9 if CAMS-Knee has arrived, else more E11 volunteers, then the results freeze and M20; week 4 report and presentation. Cut to future work (reasons in MASTER_PLAN section 9): M18 bone-fixed targets, M21 X-ray stub, the hip proxy (only if week 1 ends early), a multi-patch estimator, skin-shape fitting, the OSSO body model.
+
 ### M16 Landmark calibration
+Cut to what E11 needs (user, 2026-12-19): the touches contract and divot holds.
 Touch file contract (`touches.csv`: time, divot id, tip position, pointer id), divot holds, bone frame from three divot regions, touch-noise model. `frame_source='landmarks'`, label END-TO-END. Follow council blueprint section on calibration holds.
 
 ### M17 D456 recording adapter
+Cut to what E11 needs (user, 2026-12-19): tattoo and pointer streams to a Trial, holds from touches.
 `marker_tracking` output to Trial and shards, time join between pointer and tattoo streams, holds from touches.
 
 ### M18 Alternative methods
+CUT (user, 2026-12-19): bone-fixed targets go to future work; the hip proxy only if January week 1 ends early.
 Hip-centre factor and bone-fixed printed targets as methods in the registry.
 Merged with M9 (user, 2026-12-18, after M8c): the M9 steps (observable features, hip proxy, basis) belong to M18 now. Test: row A with the hip proxy must pass the clear-win rule (MASTER_PLAN 5.5) on hip_driven at K >= 1.
 January experiments E7 (generator hold-out), E8 (layout shift) and E9 (real data, blocked on data access) are recorded in MASTER_PLAN section 9.
 
 ### M19 Physical test tooling
+Cut to what E11 needs (user, 2026-12-19): the divot repeatability check before the first volunteer.
 Scripts and reports for council week-1 tests W1-a to W1-f, divot repeatability first.
 
 ### M20 Paper figures and freeze
 `knee_viz paper` command builds every paper figure from frozen result folders.
 
 ### M21 X-ray hold source
+CUT (user, 2026-12-19): future work, no X-ray access in January.
 Interface and file contract only: bead positions per image, bone pose from CT-to-X-ray registration as an input file.
