@@ -25,7 +25,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M11 Holds, fine-tuning, estimator integration | DONE (compressed: CorrectionCalibration, estimate CLI) | see `git log --grep '^M11'`, tags `m11-done`, `phase-3-done` | 2026-12-19 |
 | M12 Methods, experiments, runner | DONE | see `git log --grep '^M12'`, tag `m12-done` | 2026-12-19 |
 | M13 Metrics and policy | DONE | see `git log --grep '^M13'`, tag `m13-done` | 2026-12-19 |
-| M13b Strict placement and coverage fix (before M14) | STOPPED at step 2 (stop rule b: tibia fits 0 to 3 points at 15 mm on all 32 bodies, from screw_home; user decides) | see `git log --grep '^M13b'` | 2026-12-19 |
+| M13b Strict placement and coverage fix (before M14) | IN PROGRESS (step 2 resumed with screw_home_supine, user, 2026-12-19) | see `git log --grep '^M13b'` | 2026-12-19 |
 | M14 Comparison figures and dashboard | TODO | | |
 | M15 Demo and release | TODO | | |
 
@@ -116,6 +116,13 @@ Step 2, strict layout (code done, `018b802`; data stopped by rule b):
 
 - Reading: `screw_home` flexes the knee to 90 deg with the hip at 0, so the shank swings back towards horizontal and its anteromedial face turns down, away from a fixed horizontal anteromedial camera (worst frame at knee 90 deg on the median body). Holds and exam flex the hip with the knee and keep the whole tibia region; `random` also removes part of it. The femur passes on every body with 9 to 17 points.
 - Stopped as rule b says; no rule relaxed, no strict dataset generated, no PNG drawn (step 2's figure waits for a layout that passes). Options for the user: (1) leave screw_home out of the camera check, or out of the strict datasets' motions (the old-against-strict table would then compare on exam and random only); (2) make screw_home flex the hip with the knee, as exam does (changes the motion for the strict datasets only); (3) a different camera setup for the shank (e.g. tilted down, or one per motion); (4) fewer tibia tattoos. Any of these is the user's call.
+
+User decision (2026-12-19), recorded before any new number (also MASTER_PLAN 9):
+a. `screw_home` with the hip at 0 and the knee at 90 deg is unrealistic for supine knee replacement: the foot stays on the table (flexion pad at 90 deg, bar at 20 deg, Harris and Oni 2024), so the hip flexes with the knee. New motion preset `screw_home_supine`: the same knee path as `screw_home`, hip flexion coupled to knee flexion as in `exam` (0.5 deg per deg). The `_strict` datasets use it in place of `screw_home`; the old preset and the old datasets stay unchanged (test). Site rules unchanged, stop rule unchanged.
+b. Old-against-strict comparisons use `exam` and `random` only (both unchanged). `screw_home_supine` is reported on its own.
+c. Demo fallback: if steps 4 and 5 are not done by Monday evening (2026-12-21), the demo uses the old datasets plus a slide on strict placement in progress.
+
+Plan (continues step 2): 1. `screw_home_supine` preset; recount admissible area and points at 15 mm per body and segment, camera check on holds, exam, screw_home_supine and random; stop if any body fails. 2. One PNG per segment for 3 bodies (admissible region and placed tattoos on the SKEL mesh) under `docs/plan/figures/`. 3. `_strict` datasets (c00, c05, c09, both E10 controls, sta_off) in the background; skinning check on the shared-slide control. 4. E0 on the three `_strict` datasets, one table old against strict (exam and random only). 5. Coverage fix. 6. Only if the M8c conclusions hold: MAIN_DATASET, STORY.md, learning viewer.
 
 ### M13 Metrics and policy (2026-12-19)
 
