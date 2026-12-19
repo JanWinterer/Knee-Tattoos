@@ -5,6 +5,7 @@ split_errors divides the error by cause:
     tracking    estimate from the tracked positions, minus the estimate from the true positions (the camera)
     total       estimate from the tracked positions, minus truth
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -51,8 +52,9 @@ def split_errors(T_clean: np.ndarray, T_tracked: np.ndarray, T_true: np.ndarray,
         trk[k] = errs['total'][k] - errs['estimation'][k]  # (tracked - truth) - (clean - truth) = tracked - clean
     # frames where both estimates exist
     ok = np.isfinite(T_tracked).all(axis=(1, 2)) & np.isfinite(T_clean).all(axis=(1, 2))
-    trk['geodesic_deg'] = [rot_error_deg(a[:3, :3], b[:3, :3]) if o else np.nan
-                           for a, b, o in zip(T_tracked, T_clean, ok)]
+    trk['geodesic_deg'] = [
+        rot_error_deg(a[:3, :3], b[:3, :3]) if o else np.nan for a, b, o in zip(T_tracked, T_clean, ok, strict=True)
+    ]
     trk['trans_mm'] = np.where(ok, np.linalg.norm(T_tracked[:, :3, 3] - T_clean[:, :3, 3], axis=1) * 1000, np.nan)
     errs['tracking'] = trk
     return {k: errs[k] for k in SOURCE_NAMES}
@@ -62,8 +64,11 @@ def marker_errors(tracked: dict, true_points: dict, frames: list[int]) -> tuple[
     """Per frame: median and max 3D distance between tracked and true tattoo positions (mm)."""
     med, mx = [], []
     for f in frames:
-        d = [np.linalg.norm(x - true_points[f][mid]) * 1000 for mid, x in tracked.get(f, {}).items()
-             if mid in true_points.get(f, {})]
+        d = [
+            np.linalg.norm(x - true_points[f][mid]) * 1000
+            for mid, x in tracked.get(f, {}).items()
+            if mid in true_points.get(f, {})
+        ]
         med.append(np.median(d) if d else np.nan)
         mx.append(np.max(d) if d else np.nan)
     return np.array(med), np.array(mx)

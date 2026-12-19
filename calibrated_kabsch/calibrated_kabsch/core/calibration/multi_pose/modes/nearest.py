@@ -4,6 +4,7 @@ Exact at the calibration poses; between them the frame jumps where the closest p
 between two poses for the flexion distance). When the knee pose wobbles around such a point, the frame can
 flip back and forth between frames. Ties go to the pose that comes first in the table.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -16,6 +17,7 @@ from calibrated_kabsch.core.calibration.multi_pose.poses import CalibrationPoses
 @dataclass(frozen=True)
 class NearestMode:
     """distance: any distance from ../distances/."""
+
     distance: object
     name: str = 'nearest'
 

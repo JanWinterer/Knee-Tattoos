@@ -23,6 +23,7 @@ Which steps a fit includes is decided in one place: RobustConfig.steps() in ../c
 write a new file here with one of the two interfaces, add its switch and settings to RobustConfig, and add
 one line to RobustConfig.steps(). The loop in ../fit.py does not change.
 """
+
 from calibrated_kabsch.core.robust.steps.distance_pregate import DistancePregate
 from calibrated_kabsch.core.robust.steps.huber import HuberWeights
 from calibrated_kabsch.core.robust.steps.residual_gate import ResidualGate

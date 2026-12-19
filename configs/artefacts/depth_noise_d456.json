@@ -1,0 +1,13 @@
+{
+  "family": "depth_noise_d456",
+  "kind": "markers",
+  "label": "ASSUMED amplitudes, not measured",
+  "params": {
+    "sigma_mm_at_reference": 1.0,
+    "reference_depth_m": 0.65
+  },
+  "notes": {
+    "sigma_mm_at_reference": "ASSUMED: about one pixel of the layout camera at 0.65 m (0.96 mm), not measured on a D456",
+    "reference_depth_m": "ASSUMED: the anchor depth; the layout camera is 0.642 m from the knee"
+  }
+}

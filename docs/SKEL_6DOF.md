@@ -59,8 +59,16 @@ python scripts/check_export.py output/skel6dof/skel6dof_exam_male_right_seed0.np
 python calibrated_kabsch/scripts/make_skel6dof_trials.py --npz output/skel6dof/skel6dof_exam_male_right_seed0.npz
 ```
 
-`run_knee_bend.py` needs Blender: set `BLENDER` (it looks in `/Applications`, not `~/Applications`).
-`--motion` takes a preset name or a CSV; `--seed k` overrides the STA seed (and seeds the random preset).
+`run_knee_bend.py` builds the Blender scene when it finds Blender: set `BLENDER` (it looks in `/Applications`,
+not `~/Applications`). Without Blender, or with `--no-blender`, it skips that step with a message; the npz is
+still written and checked. `--motion` takes a preset name or a CSV; `--seed k` overrides the STA seed (and
+seeds the random preset).
+
+Without Blender, the pages still show SKEL (M3b): `make_skel6dof_trials.py` on the `exam_fixed_hip` npz writes
+the skel viewer for the layout run (`knee_viz report` of that run does the same), without camera images.
+`run_demo.py --layout output/skel6dof/trials/layout_skel6dof_exam_fixed_hip_male_right_seed0` puts the same
+layout trial, with simulated camera noise, into the demo viewer. `make_robust_viewer.py` and
+`make_multi_pose_viewer.py` read the SKEL files by default.
 
 For the rendered (Blender + marker_tracking) trial, use the exam with the hip held still (deviation 8):
 

@@ -10,6 +10,7 @@ Interface:  name: str
 The scores of every mode are computed and kept with the calibration whichever selector is used, so another
 selector can be tried afterwards without calibrating again (MultiPoseCalibration.with_config).
 """
+
 from calibrated_kabsch.core.calibration.multi_pose.selectors.design_rule import DesignRuleSelector
 from calibrated_kabsch.core.calibration.multi_pose.selectors.fixed import FixedSelector
 from calibrated_kabsch.core.calibration.multi_pose.selectors.lowest_loo_error import LowestLooErrorSelector

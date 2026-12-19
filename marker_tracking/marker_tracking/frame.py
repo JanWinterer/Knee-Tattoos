@@ -18,6 +18,7 @@ world.json:
     {"T_world_cam": [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]],
      "source": "identity"}
 """
+
 import json
 
 import numpy as np

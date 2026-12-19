@@ -5,6 +5,7 @@ nothing moves between them, the true knee pose is the identity, and whatever the
 tracking error from the camera. The calibration positions are each marker's median position after aligning
 all frames to the frame with the most markers.
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -42,7 +43,7 @@ def pick_groups(ref: dict[int, np.ndarray]) -> tuple[list[int], list[int]]:
     # position of each marker along the main axis (first principal direction)
     proj = (P - P.mean(0)) @ np.linalg.svd(P - P.mean(0))[2][0]
     order = np.argsort(proj)
-    return [ids[k] for k in order[:len(ids) // 2]], [ids[k] for k in order[len(ids) // 2:]]
+    return [ids[k] for k in order[: len(ids) // 2]], [ids[k] for k in order[len(ids) // 2 :]]
 
 
 def rigid_scene_trial(markers_csv: str | Path, name: str, fps: float = 30.0) -> Trial:
@@ -57,9 +58,17 @@ def rigid_scene_trial(markers_csv: str | Path, name: str, fps: float = 30.0) -> 
     # both bones get the same frame, halfway between the groups, so the true T_FT is the identity
     B[f0] = make_T(np.eye(3), (c1 + c2) / 2)
     truth = Truth(T_FT=np.tile(np.eye(4), (n, 1, 1)), B_F=B, B_T=B.copy())
-    return Trial(name=name, markers=markers, segment_map=smap, side='right', fps=fps,
-                 source=f'REAL camera, rigid scene: {len(g1)}+{len(g2)} markers on one table',
-                 notes=['not a knee: every value is tracking error (truth = 0)'],
-                 calib_frames=[f0], calib_snapshot=ref, truth=truth, times=io.read_times(markers_csv),
-                 extras={'kind': 'rigid_scene', 'markers_csv': str(Path(markers_csv).resolve()),
-                         'groups': [g1, g2]})
+    return Trial(
+        name=name,
+        markers=markers,
+        segment_map=smap,
+        side='right',
+        fps=fps,
+        source=f'REAL camera, rigid scene: {len(g1)}+{len(g2)} markers on one table',
+        notes=['not a knee: every value is tracking error (truth = 0)'],
+        calib_frames=[f0],
+        calib_snapshot=ref,
+        truth=truth,
+        times=io.read_times(markers_csv),
+        extras={'kind': 'rigid_scene', 'markers_csv': str(Path(markers_csv).resolve()), 'groups': [g1, g2]},
+    )

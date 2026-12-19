@@ -6,6 +6,7 @@ tracked by marker_tracking, and real recordings. The estimator only receives mar
 A saved trial folder holds trial.json, markers_camera.csv, segment_map.csv, truth.npz (if there is ground
 truth) and calib_snapshot.csv (if the calibration positions were given directly).
 """
+
 from __future__ import annotations
 
 import json
@@ -74,10 +75,19 @@ def save(trial: Trial, folder: str | Path) -> Path:
     """Write the trial folder (see module docstring). Returns the folder."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    meta = {'format_version': FORMAT_VERSION, 'name': trial.name, 'side': trial.side, 'fps': trial.fps,
-            'source': trial.source, 'notes': trial.notes, 'calib_frames': [int(f) for f in trial.calib_frames],
-            'has_truth': trial.truth is not None, 'landmarks': trial.landmarks, 'extras': trial.extras,
-            'calib_poses': [[int(f) for f in frames] for frames in trial.calib_poses] if trial.calib_poses else None}
+    meta = {
+        'format_version': FORMAT_VERSION,
+        'name': trial.name,
+        'side': trial.side,
+        'fps': trial.fps,
+        'source': trial.source,
+        'notes': trial.notes,
+        'calib_frames': [int(f) for f in trial.calib_frames],
+        'has_truth': trial.truth is not None,
+        'landmarks': trial.landmarks,
+        'extras': trial.extras,
+        'calib_poses': [[int(f) for f in frames] for frames in trial.calib_poses] if trial.calib_poses else None,
+    }
     (folder / 'trial.json').write_text(json.dumps(meta, indent=1) + '\n')
     io.write_markers(folder / 'markers_camera.csv', trial.markers, trial.fps, times=trial.times, decimals=9)
     io.write_segment_map(folder / 'segment_map.csv', trial.segment_map)
@@ -90,9 +100,9 @@ def save(trial: Trial, folder: str | Path) -> Path:
             arrays['point_ids'], arrays['points'] = _points_to_array(t.points, trial.frames)
         np.savez_compressed(folder / 'truth.npz', **arrays)
     if trial.calib_snapshot is not None:
-        pd.DataFrame([(m, *p) for m, p in sorted(trial.calib_snapshot.items())],
-                     columns=['marker_id', 'x_m', 'y_m', 'z_m']).to_csv(folder / 'calib_snapshot.csv', index=False,
-                                                                       float_format='%.9f')
+        pd.DataFrame(
+            [(m, *p) for m, p in sorted(trial.calib_snapshot.items())], columns=['marker_id', 'x_m', 'y_m', 'z_m']
+        ).to_csv(folder / 'calib_snapshot.csv', index=False, float_format='%.9f')
     return folder
 
 
@@ -108,15 +118,34 @@ def load(folder: str | Path) -> Trial:
             points = None
             if 'points' in z:
                 ids, arr = z['point_ids'], z['points']
-                points = {f: {int(m): arr[f, k] for k, m in enumerate(ids) if np.all(np.isfinite(arr[f, k]))}
-                          for f in range(len(arr))}
-            truth = Truth(T_FT=z['T_FT'], B_F=z['B_F'], B_T=z['B_T'], points=points,
-                          knee_deg=z['knee_deg'] if 'knee_deg' in z else None)
+                points = {
+                    f: {int(m): arr[f, k] for k, m in enumerate(ids) if np.all(np.isfinite(arr[f, k]))}
+                    for f in range(len(arr))
+                }
+            truth = Truth(
+                T_FT=z['T_FT'],
+                B_F=z['B_F'],
+                B_T=z['B_T'],
+                points=points,
+                knee_deg=z.get('knee_deg'),
+            )
     snap = None
     if (folder / 'calib_snapshot.csv').exists():
         df = pd.read_csv(folder / 'calib_snapshot.csv')
         snap = {int(m): np.array([x, y, z]) for m, x, y, z in df[['marker_id', 'x_m', 'y_m', 'z_m']].to_numpy()}
-    return Trial(name=meta['name'], markers=markers, segment_map=io.read_segment_map(folder / 'segment_map.csv'),
-                 side=meta['side'], fps=meta['fps'], source=meta['source'], notes=meta['notes'],
-                 calib_frames=meta['calib_frames'], calib_snapshot=snap, truth=truth, landmarks=meta.get('landmarks'),
-                 times=times, extras=meta.get('extras', {}), calib_poses=meta.get('calib_poses'))
+    return Trial(
+        name=meta['name'],
+        markers=markers,
+        segment_map=io.read_segment_map(folder / 'segment_map.csv'),
+        side=meta['side'],
+        fps=meta['fps'],
+        source=meta['source'],
+        notes=meta['notes'],
+        calib_frames=meta['calib_frames'],
+        calib_snapshot=snap,
+        truth=truth,
+        landmarks=meta.get('landmarks'),
+        times=times,
+        extras=meta.get('extras', {}),
+        calib_poses=meta.get('calib_poses'),
+    )

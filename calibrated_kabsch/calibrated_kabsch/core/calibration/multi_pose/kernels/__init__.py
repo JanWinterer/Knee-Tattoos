@@ -9,6 +9,7 @@ Interface:  name: str
 The bandwidth is in the units of the distance the kernel is used with (deg for flexion, mm for point
 displacement, ...).
 """
+
 from calibrated_kabsch.core.calibration.multi_pose.kernels.gaussian import GaussianKernel
 from calibrated_kabsch.core.calibration.multi_pose.kernels.inverse_distance import InverseDistanceKernel
 

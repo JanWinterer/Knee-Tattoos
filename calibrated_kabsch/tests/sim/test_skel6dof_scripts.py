@@ -2,6 +2,7 @@
 
 Also the file-name helpers in data/skel.py for skel6dof files. No SKEL or Blender needed.
 """
+
 import subprocess
 import sys
 
@@ -19,15 +20,25 @@ def run_script(*arguments) -> subprocess.CompletedProcess:
     return subprocess.run([sys.executable, *map(str, arguments)], cwd=REPO, capture_output=True, text=True)
 
 
-@pytest.fixture
-def exam_6dof_file(tmp_path):
-    """Output of the full script chain on the stand-in, exam preset, default STA config."""
+@pytest.fixture(scope='module')
+def exam_6dof_file(tmp_path_factory):
+    """Output of the full script chain on the stand-in, exam preset, default STA config (read only)."""
+    tmp_path = tmp_path_factory.mktemp('exam_6dof')
     export = tmp_path / 'skel_export_exam_standin_right.npz'
     result = run_script('calibrated_kabsch/scripts/make_standin_npz.py', '--motion', 'exam', '--out', export)
     assert result.returncode == 0, result.stderr
     out = tmp_path / 'skel6dof_exam_standin_right_seed0.npz'
-    result = run_script('scripts/make_skel6dof.py', '--npz', export, '--motion', 'exam',
-                        '--sta', 'configs/sta_default.json', '--out', out)
+    result = run_script(
+        'scripts/make_skel6dof.py',
+        '--npz',
+        export,
+        '--motion',
+        'exam',
+        '--sta',
+        'configs/sta_default.json',
+        '--out',
+        out,
+    )
     assert result.returncode == 0, result.stderr
     assert 'truth check' in result.stdout
     return out

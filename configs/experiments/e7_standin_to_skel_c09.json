@@ -1,0 +1,29 @@
+{
+  "name": "e7_standin_to_skel_c09",
+  "description": "E7 body-model hold-out: row A and row B trained on every stand-in body, tested on every SKEL body, consistency 0.9. Synthetic, ASSUMED amplitudes and consistency, TRACKING-ONLY; written and dry-run checked in M12, not run.",
+  "datasets": [
+    "standin_pop64_c09",
+    "skel_pop32_c09"
+  ],
+  "split": {
+    "type": "cross_body_model",
+    "n_folds": 4
+  },
+  "ks": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "methods": [
+    "kabsch",
+    "holds_only",
+    "row_A",
+    "row_B",
+    "oracle_floor"
+  ],
+  "feature_set": "knee_angle",
+  "seed": 0
+}

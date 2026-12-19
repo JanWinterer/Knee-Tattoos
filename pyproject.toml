@@ -1,0 +1,21 @@
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["output", "models", ".venv"]
+# First-party roots, so import sorting groups calibrated_kabsch, knee_viz and marker_tracking correctly.
+src = [".", "calibrated_kabsch", "marker_tracking", "viz"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM"]
+ignore = ["E501"]   # the formatter handles code lines, long comments and strings stay readable
+
+[tool.ruff.lint.flake8-bugbear]
+# Frozen dataclasses: safe as argument defaults (B008). MultiPoseConfig is imported from both paths.
+extend-immutable-calls = [
+    "calibrated_kabsch.pipeline.RunConfig",
+    "calibrated_kabsch.core.calibration.multi_pose.MultiPoseConfig",
+    "calibrated_kabsch.core.calibration.multi_pose.config.MultiPoseConfig",
+]
+
+[tool.ruff.format]
+quote-style = "preserve"

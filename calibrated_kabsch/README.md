@@ -60,14 +60,17 @@ python -m calibrated_kabsch run --trial <exam> --calibration multi_pose_oracle -
 
 ```
 .venv/bin/pip install -e calibrated_kabsch --no-build-isolation --no-deps
+.venv/bin/pip install -e viz --no-build-isolation --no-deps       # knee_viz: the figures
 .venv/bin/python -m pytest calibrated_kabsch/tests
+.venv/bin/python -m pytest viz/tests
 ```
 
 Tests that need a SKEL export skip when there is none.
 
 ## Running it
 
-Each script makes a trial (a set of tattoo positions to test on) and runs the estimator on it once:
+Each script makes a trial (a set of tattoo positions to test on), runs the estimator on it once and draws
+the figures with `knee_viz`:
 
 ```
 .venv/bin/python calibrated_kabsch/scripts/make_synth_trial.py --noise-mm 1.7     # rigid synthetic motion, all 6 DOF
@@ -85,12 +88,16 @@ Each script makes a trial (a set of tattoo positions to test on) and runs the es
 - `make_rigid_trial`: a real recording of markers on one rigid object. Nothing moves, so everything it
   reports is camera noise.
 - `run_demo`: a simulated knee exam with made-up skin drift and a camera model, plus a 3D viewer.
+  `--layout <layout trial folder>` puts a layout trial of `make_skel6dof_trials` (SKEL or stand-in) into
+  the same viewer, with simulated camera noise on the true tattoo centres.
 
-To run the estimator again on a saved trial, for example with other settings:
+To run the estimator again on a saved trial, for example with other settings. `run` writes the numbers
+only; `knee_viz report` draws the figures from the run folder (`make run TRIAL=<name>` does both):
 
 ```
 .venv/bin/python -m calibrated_kabsch list
 .venv/bin/python -m calibrated_kabsch run --trial skel_male_right --name my_test
+.venv/bin/python -m knee_viz report skel_male_right/my_test
 ```
 
 On SKEL data most of the error comes from SKEL's skinning: the skin slides over bones that stay still.
@@ -105,7 +112,8 @@ skin artefact field whose amplitudes are ASSUMED, not measured. Results are a te
 not a validation against real tissue. Details, limits and deviations: `docs/SKEL_6DOF.md`.
 
 ```
-python run_knee_bend.py male right --motion exam --sta configs/sta_default.json     # SKEL + Blender
+python run_knee_bend.py male right --motion exam --sta configs/sta_default.json     # SKEL (+ Blender scene if found)
+python run_knee_bend.py male right --motion exam --sta configs/sta_default.json --no-blender   # no Blender step
 python scripts/check_export.py output/skel6dof/skel6dof_exam_male_right_seed0.npz
 
 # without SKEL, on the stand-in:
@@ -150,11 +158,18 @@ calibrated_kabsch/
       calibration/           P0 and B0, one file per calibration method
         multi_pose/            B0 per calibration pose: modes, distances, kernels, selectors
       estimate.py            one frame: fit both segments, then the knee pose
-    data/                  turning each data source into a Trial; file formats
+      correction/            the learned post-Kabsch correction: se3.py (twists <-> transforms), basis.py
+                             (B-spline in flexion), model.py (CorrectionModel), posterior.py (fine-tune on holds)
+    data/                  turning each data source into a Trial; file formats (trial and run
+                           folders, dataset shards: dataset.py)
     sim/                   synthetic data with known truth (incl. the 6-DOF generator: motion_table,
-                           motion_presets, skel6dof, sta_field)
-    evaluation/            errors against the truth
-    report/                figures and the 3D viewers
+                           motion_presets, skel6dof, sta_field; body populations: population,
+                           anthropometrics; artefacts/: the artefact families, one file each;
+                           datasets: dataset_config, shards, generate)
+    learning/              training side of the correction (sees truth): targets.py, features.py,
+                           fit_population.py, preview.py (the M8b learning slice)
+    evaluation/            errors against the truth; diagnostics.py: per-tattoo diagnostics of a run (the
+                           viewers' decomposition, saved as diagnostics.npz)
     pipeline.py            one run: calibrate, estimate, score, write the run folder
     cli.py                 python -m calibrated_kabsch
   scripts/                 make a trial and run it
@@ -173,11 +188,15 @@ together: `data/trial.py`, then `pipeline.py`.
 | data | core |
 | sim | core, data |
 | evaluation | core, data |
-| report | core, data, evaluation |
+| learning | core, data, paths (training targets: it sees truth, `core/correction/` never does) |
 | pipeline | core, data, evaluation |
-| cli | everything except sim |
+| cli | core, data, evaluation, learning, pipeline, sim (the artefacts, generate and preview commands) |
+| knee_viz (`viz/`, separate package) | core, data, evaluation, paths |
 
-`paths.py` (output locations) may be used by data, sim, report, pipeline and cli. Scripts may import
+Nothing in `calibrated_kabsch` imports `knee_viz`: the figures and the 3D viewers (`viz/knee_viz/viewers/`)
+read saved run folders (`data/run_folder.py`). `viz/tests/test_architecture.py` checks the `knee_viz` side.
+
+`paths.py` (output locations) may be used by data, sim, pipeline, cli and knee_viz. Scripts may import
 anything.
 
 ## Trials and runs
@@ -192,9 +211,96 @@ Outputs are git-ignored:
 output/calibrated_kabsch/
   trials/<trial>/          the trial: trial.json, markers_camera.csv, segment_map.csv, truth.npz
                            (rendered trials also keep their render/ and tracked/ folders)
-  runs/<trial>/<run>/      one run: run.json (settings, date, git commit), calib.json,
-                           estimates.csv, errors_*.csv, summary.csv, figures
+  runs/<trial>/<run>/      one run: run.json (format number, settings, date, git commit), calib.json,
+                           estimates.csv, errors_*.csv, summary.csv, and what the figures draw:
+                           truth.csv, marker_errors.csv, bone_frames.npz, and diagnostics.npz for
+                           the viewers (data/run_folder.py). Figures (python -m knee_viz report) go
+                           into the same folder, for rendered trials also the 3D viewer.
 ```
+
+A dataset is a folder with `dataset.json` (name, generator version, config and its hash), `manifest.csv`
+(one row per shard: file, body, generator, gender, motion, artefact family, seed, frame count, split tags)
+and `shards/<body>__<motion>__<family>__seed<k>.npz`. A shard is one trial plus the record of how it was
+made: the body (generator, gender, SKEL betas or stand-in shape, anthropometrics), the artefact families
+with their ASSUMED settings, the motion table, and the label. `data/dataset.py` converts both ways
+(`shard_from_trial`, `trial_from_shard`) without changing a number, and `check_manifest` checks a folder,
+including that every body has exactly one holds shard (motion `calibration_holds`) and that every shard of
+a body carries the same body record. `dataset.json` and `manifest.csv` hold no time, so a dataset generated
+twice has the same bytes.
+
+Bodies come from `sim/population.py`: `sample_bodies(n, 'standin' | 'skel', seed)` gives each body its own
+seed, which draws its shape (stand-in lengths and radii in ASSUMED ranges, or SKEL betas: standard normal
+clipped at ±2.5, genders alternating) and its tissue (the artefact coefficients, below). `sim/anthropometrics.py` measures the
+eight anthropometrics of `dataset.ANTHROPOMETRICS` on the rest pose of an export: height, thigh and shank
+length, thigh and calf girth, knee width, and the tissue thickness under the tattoo patches. A stand-in body
+is measured at once; a SKEL body after its export (`population.measured`).
+
+Artefact families (`sim/artefacts/`, M6; MASTER_PLAN section 6), every amplitude ASSUMED, one JSON config
+each in `configs/artefacts/` whose every note says ASSUMED:
+
+| Kind | Families | Seed |
+|---|---|---|
+| skin: displacement of the skin vertices, bones untouched, exactly 0 at pose 0 | `linear_rigid` (the sta_field rigid slide, bit for bit), `nonlinear_flexion` (saturating in flexion), `hip_driven` (hip angles only), `hysteresis` (viscoelastic lag: direction and history, dies away in holds), `nonuniform` (smooth non-rigid field), `press` (the sta_field dent) | the body seed's tissue stream |
+| markers: recording noise on tattoo centres | `dropout` (bursts), `depth_noise_d456` (along the camera ray, sd 1 mm at 0.65 m times (depth / 0.65 m)²) | the shard seed |
+| holds: error of the measured hold bone frames | `frame_error_d0` (one rotation per segment), `hold_touch_noise` (frames refitted from noisy divot touches) | the shard seed |
+
+So every shard of a body (its holds shard included) sees the same tissue, and each shard its own noise
+(`registry.make_artefact`). Each family draws from its own child stream, so switching one on or off
+changes no other. A skin family's `tissue_link` (default off, for an ablation only) scales its amplitude by
+the body's tissue thickness over the average SKEL male's, and its label then says "ASSUMED tissue link".
+
+```
+.venv/bin/python -m knee_viz artefacts configs/artefacts      # one PNG per family, 3 stand-in bodies
+.venv/bin/python -m calibrated_kabsch artefacts configs/artefacts   # only the figure data (curves.csv)
+```
+
+Both write to `output/calibrated_kabsch/artefacts/`. The knee_viz command runs the calibrated_kabsch one
+in its own process and draws the saved files.
+
+Datasets (M7) come from a dataset config in `configs/datasets/` (keys in `sim/dataset_config.py`):
+
+```
+make data-smoke     # = python -m calibrated_kabsch generate --config configs/datasets/smoke.json --overwrite
+.venv/bin/python -m calibrated_kabsch generate --config configs/datasets/standin_pop64.json
+.venv/bin/python -m calibrated_kabsch generate --config configs/datasets/skel_pop32.json   # SKEL models, local only
+```
+
+| Config | Bodies | Motions (plus one holds shard per body) | Artefact mixes, one per body in turn |
+|---|---|---|---|
+| `smoke.json` | 8 stand-in | exam, screw_home | linear_rigid, nonlinear_flexion or hysteresis; each + depth_noise_d456 + dropout |
+| `standin_pop64.json` | 64 stand-in | exam, screw_home, random | linear_rigid, nonlinear_flexion, hip_driven or hysteresis; each + nonuniform + press + depth_noise_d456 + dropout |
+| `skel_pop32.json` | 32 SKEL | as standin_pop64 | as standin_pop64 |
+
+Per body (`sim/generate.py`, one task of a process pool): the holds shard and one shard per motion, all
+with the same artefact mix, so the body has one tissue, and the same tattoos (`sim/shards.py`: 8 per segment
+in the tattoo patch region, chosen at the rest pose, markers and truth in the layout camera frame). Skin
+families take the body seed, recording families the shard seed. The markers are the true tattoo centres
+plus the recording families: no rendering, no tracker, no occlusion. Dropout never removes the calibration
+frames (the 0 deg hold, or frame 0). The manifest's split tags are `body:train` or `body:test` (the config's
+seeded body split) and `family:<name>` for each family of the mix, for leave-bodies-out and
+leave-family-out splits. Output: `output/calibrated_kabsch/datasets/<name>/`, plus `generate.json` (time,
+wall time, workers, git state), the one file that differs between two runs. Holds families
+(`frame_error_d0`, `hold_touch_noise`) are refused until M11 makes measured hold frames.
+
+The learning slice (M8b, `learning/preview.py`) is a first end-to-end version of the learned correction,
+applied offline (the estimator is unchanged); M9 to M11 harden it:
+
+```
+.venv/bin/python -m knee_viz preview --body <test body of skel_pop32>            # SKEL, the main dataset
+.venv/bin/python -m knee_viz preview output/calibrated_kabsch/datasets/standin_pop64 --body standin_004
+.venv/bin/python -m calibrated_kabsch preview [--dataset <dataset folder>] --body <id>   # only the numbers
+```
+
+SKEL bodies (`skel_pop32`, `paths.MAIN_DATASET`) are the default for every result and preview (M8c); the
+stand-in datasets are for tests, CI and quick checks, and their label calls them the CI and no-licence fallback.
+
+It fits the correction (twist from the Kabsch bone pose to the true one, a cubic B-spline in first-pass
+flexion per segment and component) on the manifest's `body:train` bodies: ridge per body, population mean,
+Ledoit-Wolf covariance, residual noise. For each test body it fine-tunes on K of its holds (Gaussian
+posterior; K = 1, 3, 5 asked, capped at the 4 holds a body has), also from a flat prior (holds only), and
+applies `K @ se3_exp(prediction)` to the body's motion shards. Output in
+`output/calibrated_kabsch/preview/<dataset>/<body>/`: CSVs and `preview.json` (SI units), `correction.png`
+and `flexion_error.png`. Synthetic, ASSUMED amplitudes; oracle calibration and simulator holds: TRACKING-ONLY.
 
 When a trial has the true tattoo positions, the error is split in two by running the estimator on
 those too:
@@ -233,4 +339,5 @@ those too:
 - A multi-pose mode, distance, kernel or selector: one file in its folder under
   `core/calibration/multi_pose/` and one registry entry in its `config.py`.
 - A new data source (e.g. a phantom): a module in `data/` that returns a `Trial`, plus a script.
-- A new figure: `report/`.
+- A new figure: `viz/knee_viz/`. It reads the run folder (`data/run_folder.py`); if it needs a number
+  the run folder lacks, `pipeline.write` writes it.

@@ -1,1 +1,1 @@
-"""Errors against ground truth. The figures are in report/."""
+"""Errors against ground truth. The figures are in viz/knee_viz."""

@@ -10,6 +10,7 @@ the whole cluster over the bone is invisible to it.
 
 The factor is an untuned starting value.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -20,6 +21,7 @@ import numpy as np
 @dataclass(frozen=True)
 class ResidualGate:
     """factor: a tattoo is dropped when its residual is above factor * robust scale."""
+
     factor: float = 3.0
     name: str = 'residual_gate'
 

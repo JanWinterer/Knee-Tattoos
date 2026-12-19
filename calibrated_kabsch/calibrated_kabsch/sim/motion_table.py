@@ -14,6 +14,7 @@ row 0, instead of silently ignoring a non-zero value there.
 
 In an npz the table is stored without the frame column as motion_table (P, 10) plus motion_columns (10,).
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -32,8 +33,12 @@ REQUIRED_COLUMNS = ('frame',) + KNEE_COLUMNS + HIP_COLUMNS
 
 # SKEL pose parameter that each table column drives; {s} is 'r' or 'l'. Readers look these names up in
 # pose_param_names and never assume a column index.
-SKEL_POSE_PARAMS = {'flexion_deg': 'knee_angle_{s}', 'hip_flex_deg': 'hip_flexion_{s}',
-                    'hip_add_deg': 'hip_adduction_{s}', 'hip_rot_deg': 'hip_rotation_{s}'}
+SKEL_POSE_PARAMS = {
+    'flexion_deg': 'knee_angle_{s}',
+    'hip_flex_deg': 'hip_flexion_{s}',
+    'hip_add_deg': 'hip_adduction_{s}',
+    'hip_rot_deg': 'hip_rotation_{s}',
+}
 
 
 def skel_pose_param(column: str, side: str) -> str:
@@ -64,8 +69,10 @@ def validate_motion_table(table: pd.DataFrame) -> pd.DataFrame:
     """
     missing = [name for name in REQUIRED_COLUMNS if name not in table.columns]
     if missing:
-        raise ValueError(f'The motion table is missing the columns {missing}. '
-                         f'Every table needs {list(REQUIRED_COLUMNS)} (hand_press is optional).')
+        raise ValueError(
+            f'The motion table is missing the columns {missing}. '
+            f'Every table needs {list(REQUIRED_COLUMNS)} (hand_press is optional).'
+        )
     if len(table) == 0:
         raise ValueError('The motion table has no rows. Give at least the reference row (frame 0).')
 
@@ -77,13 +84,15 @@ def validate_motion_table(table: pd.DataFrame) -> pd.DataFrame:
     values = clean.to_numpy(dtype=float)
     if not np.isfinite(values).all():
         bad_columns = [name for name in FILE_COLUMNS if not np.isfinite(clean[name].to_numpy(dtype=float)).all()]
-        raise ValueError(f'The motion table has missing or non-finite values in {bad_columns}. '
-                         'Fill every cell with a number.')
+        raise ValueError(
+            f'The motion table has missing or non-finite values in {bad_columns}. Fill every cell with a number.'
+        )
 
     frame_steps = np.diff(clean['frame'].to_numpy(dtype=float))
     if (frame_steps <= 0).any():
-        raise ValueError('The frame column must increase strictly from row to row. Sort the table and '
-                         'remove duplicate frames.')
+        raise ValueError(
+            'The frame column must increase strictly from row to row. Sort the table and remove duplicate frames.'
+        )
 
     press_values = clean[PRESS_COLUMN].to_numpy(dtype=float)
     if not np.isin(press_values, (0.0, 1.0)).all():
@@ -92,8 +101,10 @@ def validate_motion_table(table: pd.DataFrame) -> pd.DataFrame:
     reference_row = clean.iloc[0]
     nonzero_at_reference = [name for name in KNEE_COLUMNS + (PRESS_COLUMN,) if reference_row[name] != 0.0]
     if nonzero_at_reference:
-        raise ValueError(f'Row 0 is the reference pose, but {nonzero_at_reference} are not 0 there. The truth '
-                         'defines the knee pose at row 0 as zero, so start the motion from a zero row.')
+        raise ValueError(
+            f'Row 0 is the reference pose, but {nonzero_at_reference} are not 0 there. The truth '
+            'defines the knee pose at row 0 as zero, so start the motion from a zero row.'
+        )
 
     clean = clean.astype(float)
     clean['frame'] = clean['frame'].astype(int)

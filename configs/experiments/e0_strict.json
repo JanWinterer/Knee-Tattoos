@@ -1,0 +1,10 @@
+{
+  "name": "e0_strict",
+  "description": "M13b step 4: E0 (M8c split, SKEL) on the old layout and on the strict placement (council report 02, A2.7; surface points, two cameras; screw_home_supine in place of screw_home): skel_pop32_c00, c05, c09 and their _strict twins, 4-fold split by body, seed 0; K 0 to 5; Kabsch, holds only, row A and the angle-space floor (CALIB_ORACLE). Old against strict is compared on exam and random only (unchanged in both). Synthetic, ASSUMED amplitudes and consistency, TRACKING-ONLY.",
+  "datasets": ["skel_pop32_c00", "skel_pop32_c05", "skel_pop32_c09", "skel_pop32_strict_c00", "skel_pop32_strict_c05", "skel_pop32_strict_c09"],
+  "split": {"type": "body_kfold", "n_folds": 4},
+  "ks": [0, 1, 2, 3, 4, 5],
+  "methods": ["kabsch", "holds_only", "row_A", "oracle_angle"],
+  "feature_set": "knee_angle",
+  "seed": 0
+}

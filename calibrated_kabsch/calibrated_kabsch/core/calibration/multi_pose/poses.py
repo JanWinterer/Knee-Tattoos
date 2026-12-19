@@ -17,6 +17,7 @@ the estimator computes its first pass on a new frame, with the average B0 of the
 so that "how close is this frame to pose k" compares an estimate with an estimate of the same kind, both
 carrying the same bias of the average B0.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -40,6 +41,7 @@ class CalibrationPoses:
     pose_index: (K,) index of each pose in the full table (a subset keeps the original numbers).
     labels: (K,) names of the poses, for reports.
     """
+
     side: str
     motions: dict
     reference_frames: dict
@@ -59,9 +61,13 @@ class CalibrationPoses:
         """The table with only the poses at positions keep (0-based positions in this table). The knee poses
         are computed again with the average B0 of the subset, as the estimator would."""
         keep = np.asarray(keep, dtype=int)
-        return poses_from_reference_frames({seg: self.motions[seg][keep] for seg in SEGMENTS},
-                                           {seg: self.reference_frames[seg][keep] for seg in SEGMENTS},
-                                           self.side, tuple(self.labels[i] for i in keep), self.pose_index[keep])
+        return poses_from_reference_frames(
+            {seg: self.motions[seg][keep] for seg in SEGMENTS},
+            {seg: self.reference_frames[seg][keep] for seg in SEGMENTS},
+            self.side,
+            tuple(self.labels[i] for i in keep),
+            self.pose_index[keep],
+        )
 
     def knee_pose_with_average(self, motions: dict) -> np.ndarray:
         """(4, 4) knee pose the estimator's first pass gives for segment motions {segment: (4, 4) M}, using
@@ -71,22 +77,28 @@ class CalibrationPoses:
         return inv_T(femur) @ tibia
 
 
-def poses_from_reference_frames(motions: dict, reference_frames: dict, side: str, labels: tuple,
-                                pose_index: np.ndarray | None = None) -> CalibrationPoses:
+def poses_from_reference_frames(
+    motions: dict, reference_frames: dict, side: str, labels: tuple, pose_index: np.ndarray | None = None
+) -> CalibrationPoses:
     """The table from M_k and B0_k per segment ((K, 4, 4) each); computes the knee poses and flexions."""
     n_poses = len(motions['FEMUR'])
     average = {seg: mean_pose(reference_frames[seg]) for seg in SEGMENTS}
     knee_poses = inv_T(motions['FEMUR'] @ average['FEMUR']) @ (motions['TIBIA'] @ average['TIBIA'])
     flexion_deg = np.asarray(knee_angles.decompose(knee_poses, side)['flexion_deg'], dtype=float)
-    return CalibrationPoses(side=side, motions={seg: np.asarray(motions[seg], float) for seg in SEGMENTS},
-                            reference_frames={seg: np.asarray(reference_frames[seg], float) for seg in SEGMENTS},
-                            knee_poses=knee_poses, flexion_deg=flexion_deg,
-                            pose_index=np.arange(n_poses) if pose_index is None else np.asarray(pose_index, int),
-                            labels=tuple(labels))
+    return CalibrationPoses(
+        side=side,
+        motions={seg: np.asarray(motions[seg], float) for seg in SEGMENTS},
+        reference_frames={seg: np.asarray(reference_frames[seg], float) for seg in SEGMENTS},
+        knee_poses=knee_poses,
+        flexion_deg=flexion_deg,
+        pose_index=np.arange(n_poses) if pose_index is None else np.asarray(pose_index, int),
+        labels=tuple(labels),
+    )
 
 
 def build_poses(motions: dict, bone_frames: dict, side: str, labels: tuple) -> CalibrationPoses:
     """The table from M_k and B_k per segment ((K, 4, 4) each): B0_k = inv(M_k) @ B_k."""
-    reference_frames = {seg: inv_T(np.asarray(motions[seg], float)) @ np.asarray(bone_frames[seg], float)
-                        for seg in SEGMENTS}
+    reference_frames = {
+        seg: inv_T(np.asarray(motions[seg], float)) @ np.asarray(bone_frames[seg], float) for seg in SEGMENTS
+    }
     return poses_from_reference_frames(motions, reference_frames, side, labels)

@@ -7,6 +7,7 @@ pose the same weight (the 'avg' mode).
 The exponent is shifted by the smallest distance before exp(), which changes nothing after normalising but
 keeps the weights from all underflowing to 0 when every pose is far away compared with the bandwidth.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -17,6 +18,7 @@ import numpy as np
 @dataclass(frozen=True)
 class GaussianKernel:
     """bandwidth: > 0, in the units of the distance used."""
+
     bandwidth: float
     name: str = 'gaussian'
 

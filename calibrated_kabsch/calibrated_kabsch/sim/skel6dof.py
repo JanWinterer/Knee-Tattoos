@@ -32,6 +32,7 @@ Two numerical points (docs/SKEL_6DOF.md):
 - SKEL's knee hinge axis is not exactly the Grood-Suntay flexion axis, so world_delta is not the identity
   even for pure flexion on real SKEL: it corrects SKEL's small coupled varus and rotation to zero.
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -42,8 +43,14 @@ import pandas as pd
 from calibrated_kabsch.core import knee_angles
 from calibrated_kabsch.core.rigid_transforms import inv_T, make_T
 from calibrated_kabsch.data.skel import SKEL6DOF_LABEL, SKEL_TO_ANAT, bone_indices
-from calibrated_kabsch.sim.motion_table import (HIP_COLUMNS, KNEE_COLUMNS, MOTION_COLUMNS, motion_table_array,
-                                                 skel_pose_param, validate_motion_table)
+from calibrated_kabsch.sim.motion_table import (
+    HIP_COLUMNS,
+    KNEE_COLUMNS,
+    MOTION_COLUMNS,
+    motion_table_array,
+    skel_pose_param,
+    validate_motion_table,
+)
 
 GENERATOR_VERSION = 'skel6dof 1.0'
 OUTPUT_LABEL = SKEL6DOF_LABEL  # defined in data/skel.py so that trial labels can use it too
@@ -135,8 +142,12 @@ def commanded_knee_poses(table: pd.DataFrame, side: str) -> np.ndarray:
     return np.stack([knee_angles.compose(*row, side=side) for row in knee_values])
 
 
-def tibia_bone_targets(T_world_femur: np.ndarray, T_femur_tibia: np.ndarray, T_world_knee0: np.ndarray,
-                       T_world_tibia_bone_pose0: np.ndarray) -> np.ndarray:
+def tibia_bone_targets(
+    T_world_femur: np.ndarray,
+    T_femur_tibia: np.ndarray,
+    T_world_knee0: np.ndarray,
+    T_world_tibia_bone_pose0: np.ndarray,
+) -> np.ndarray:
     """SKEL tibia bone transform that gives the commanded knee pose, per frame.
 
     Args:
@@ -172,8 +183,9 @@ def transform_points(transforms: np.ndarray, points: np.ndarray) -> np.ndarray:
     return rotated + translations[:, None, :]
 
 
-def blend_delta_into_skin(world_delta: np.ndarray, skin_verts: np.ndarray,
-                          skin_vertex_tibia_weight: np.ndarray) -> np.ndarray:
+def blend_delta_into_skin(
+    world_delta: np.ndarray, skin_verts: np.ndarray, skin_vertex_tibia_weight: np.ndarray
+) -> np.ndarray:
     """Move the skin by the tibia correction, weighted by how much each vertex follows the tibia chain.
 
     Args:
@@ -204,29 +216,38 @@ def check_input_matches_table(npz: dict, table: pd.DataFrame, side: str) -> None
         ValueError with a sentence saying what to fix.
     """
     if 'skin_w_tibia_chain' not in npz:
-        raise ValueError('The npz has no skin_w_tibia_chain. Export it again with scripts/knee_bend_export.py '
-                         '--motion (SKEL) or calibrated_kabsch/scripts/make_standin_npz.py --motion (stand-in).')
+        raise ValueError(
+            'The npz has no skin_w_tibia_chain. Export it again with scripts/knee_bend_export.py '
+            '--motion (SKEL) or calibrated_kabsch/scripts/make_standin_npz.py --motion (stand-in).'
+        )
     n_frames = len(npz['knee_deg'])
     if n_frames != len(table):
-        raise ValueError(f'The npz has {n_frames} poses but the motion table has {len(table)} rows. Export the '
-                         'npz with the same motion table.')
+        raise ValueError(
+            f'The npz has {n_frames} poses but the motion table has {len(table)} rows. Export the '
+            'npz with the same motion table.'
+        )
     commanded_flexion = table['flexion_deg'].to_numpy(dtype=float).astype(np.float32)
     if not np.array_equal(commanded_flexion, np.asarray(npz['knee_deg']).astype(np.float32)):
-        raise ValueError("The npz's knee_deg differs from the table's flexion_deg. Export the npz with the same "
-                         'motion table, otherwise the flexion would be applied twice.')
+        raise ValueError(
+            "The npz's knee_deg differs from the table's flexion_deg. Export the npz with the same "
+            'motion table, otherwise the flexion would be applied twice.'
+        )
     pose_names = [str(name) for name in npz['pose_param_names']]
     for column in HIP_COLUMNS:
         param_name = skel_pose_param(column, side)
         commanded_rad = np.radians(table[column].to_numpy(dtype=float)).astype(np.float32)
         if param_name not in pose_names:
             if commanded_rad.any():
-                raise ValueError(f'The table moves {column} but the npz has no pose parameter {param_name}. '
-                                 'Export the npz again with this motion table.')
+                raise ValueError(
+                    f'The table moves {column} but the npz has no pose parameter {param_name}. '
+                    'Export the npz again with this motion table.'
+                )
             continue
         exported_rad = np.asarray(npz['poses'])[:, pose_names.index(param_name)].astype(np.float32)
         if not np.array_equal(commanded_rad, exported_rad):
-            raise ValueError(f"The npz's {param_name} differs from the table's {column}. Export the npz with "
-                             'the same motion table.')
+            raise ValueError(
+                f"The npz's {param_name} differs from the table's {column}. Export the npz with the same motion table."
+            )
 
 
 def tibia_chain_deltas(npz: dict, table: pd.DataFrame, side: str) -> tuple[np.ndarray, np.ndarray]:
@@ -247,8 +268,9 @@ def tibia_chain_deltas(npz: dict, table: pd.DataFrame, side: str) -> tuple[np.nd
     T_world_femur = femur_frames(bone_transforms, T_world_knee0, side)
     T_femur_tibia_target = commanded_knee_poses(table, side)
     T_world_tibia_bone = bone_transforms[:, tibia_index]
-    T_world_tibia_bone_target = tibia_bone_targets(T_world_femur, T_femur_tibia_target, T_world_knee0,
-                                                   T_world_tibia_bone[0])
+    T_world_tibia_bone_target = tibia_bone_targets(
+        T_world_femur, T_femur_tibia_target, T_world_knee0, T_world_tibia_bone[0]
+    )
     # the world-space move that takes SKEL's tibia bone to the target, frame by frame
     world_delta = T_world_tibia_bone_target @ inv_T(T_world_tibia_bone)
     return bone_transforms, world_delta
@@ -285,31 +307,41 @@ def augment_to_6dof(npz: dict, table: pd.DataFrame, side: str) -> dict:
     in_chain = np.isin(np.asarray(npz['bone_label']), chain_bones)
     bone_verts[:, in_chain] = transform_points(world_delta, bone_verts[:, in_chain])
 
-    skin_verts = blend_delta_into_skin(world_delta, np.asarray(npz['skin_verts'], dtype=float),
-                                       npz['skin_w_tibia_chain'])
+    skin_verts = blend_delta_into_skin(
+        world_delta, np.asarray(npz['skin_verts'], dtype=float), npz['skin_w_tibia_chain']
+    )
 
     out = dict(npz)
-    out.update(bone_transforms=bone_transforms, joints=joints, bone_verts=bone_verts, skin_verts=skin_verts,
-               skin_verts_no_sta=skin_verts.copy(),
-               knee_deg=table['flexion_deg'].to_numpy(dtype=float),
-               dof_true=table[list(KNEE_COLUMNS)].to_numpy(dtype=float), dof_columns=np.array(KNEE_COLUMNS),
-               motion_table=motion_table_array(table), motion_columns=np.array(MOTION_COLUMNS),
-               tibia_world_delta=world_delta,
-               generator_version=GENERATOR_VERSION, label=OUTPUT_LABEL)
+    out.update(
+        bone_transforms=bone_transforms,
+        joints=joints,
+        bone_verts=bone_verts,
+        skin_verts=skin_verts,
+        skin_verts_no_sta=skin_verts.copy(),
+        knee_deg=table['flexion_deg'].to_numpy(dtype=float),
+        dof_true=table[list(KNEE_COLUMNS)].to_numpy(dtype=float),
+        dof_columns=np.array(KNEE_COLUMNS),
+        motion_table=motion_table_array(table),
+        motion_columns=np.array(MOTION_COLUMNS),
+        tibia_world_delta=world_delta,
+        generator_version=GENERATOR_VERSION,
+        label=OUTPUT_LABEL,
+    )
     return out
 
 
-def save_npz(data: dict, path: str | Path) -> Path:
+def save_npz(data: dict, path: str | Path, compressed: bool = True) -> Path:
     """Write a 6-DOF npz. Plain Python values (strings, numbers) are stored as 0-d arrays, as SKEL does.
 
     Args:
         data: key -> array, string or number.
         path: output file; its folder is created if needed.
+        compressed: zip-compress the file (False is faster to write and read, e.g. for a temporary file).
 
     Returns:
         The path written.
     """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(path, **{key: np.asarray(value) for key, value in data.items()})
+    (np.savez_compressed if compressed else np.savez)(path, **{key: np.asarray(value) for key, value in data.items()})
     return path

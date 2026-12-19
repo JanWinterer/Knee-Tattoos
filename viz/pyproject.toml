@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "knee_viz"
+version = "0.1.0"
+description = "Figures and viewers for calibrated_kabsch run folders. Reads saved files only."
+requires-python = ">=3.12"
+# One-way dependency: knee_viz imports calibrated_kabsch (core, data, evaluation, paths), never the reverse.
+dependencies = ["calibrated_kabsch", "numpy", "pandas", "matplotlib"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[tool.setuptools.packages.find]
+include = ["knee_viz*"]
+
+# the page templates and the vendored JavaScript with its licenses (knee_viz/static/vendor/README.md)
+[tool.setuptools.package-data]
+knee_viz = ["templates/*.html", "static/vendor/README.md", "static/vendor/*/*"]
+
+[tool.pytest.ini_options]
+markers = ["slow: long-running tests, excluded from make check-fast"]
+testpaths = ["tests"]

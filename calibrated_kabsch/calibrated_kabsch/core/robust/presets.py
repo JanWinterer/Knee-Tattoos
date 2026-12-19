@@ -1,6 +1,7 @@
 """Named robust fit settings, for convenience. Each preset is just a RobustConfig; every number not named
 here keeps its (untuned) default. Users may ignore the presets and set the fields directly.
 """
+
 from __future__ import annotations
 
 from calibrated_kabsch.core.robust.config import RobustConfig

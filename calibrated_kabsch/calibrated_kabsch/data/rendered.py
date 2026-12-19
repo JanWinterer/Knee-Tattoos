@@ -4,6 +4,7 @@ The folder holds spec.json, aruco/ and scene.npz (tattoo layout, camera and true
 sim/tattoo_layout.py), scene.blend, render/ (Blender colour and depth frames) and tracked/ (marker_tracking
 output). The Trial is in the camera frame, like the tracked points.
 """
+
 from __future__ import annotations
 
 import json
@@ -31,16 +32,28 @@ def build_trial(folder: str | Path) -> Trial:
     sc = np.load(folder / SCENE_FILE)
     spec = json.loads((folder / SPEC_FILE).read_text())
     T_C_W = inv_T(sc['T_world_cam'])  # world to camera
-    centres = apply_T(T_C_W, sc['centres'])                           # (P,K,3)
+    centres = apply_T(T_C_W, sc['centres'])  # (P,K,3)
     ids = [int(i) for i in sc['ids']]
     B_F, B_T = T_C_W @ sc['B_F'], T_C_W @ sc['B_T']  # true bone frames in camera coordinates
     side, npz = str(sc['side']), str(sc['npz'])
-    truth = Truth(T_FT=inv_T(B_F) @ B_T, B_F=B_F, B_T=B_T,
-                  points={p: {m: centres[p, k] for k, m in enumerate(ids)} for p in range(len(centres))},
-                  knee_deg=np.asarray(sc['knee_deg'], dtype=float))
-    t = Trial(name=folder.name, markers=io.read_markers(folder / TRACKED_DIR / 'markers_camera.csv'),
-              segment_map=io.read_segment_map(folder / 'segment_map.csv'), side=side, fps=float(spec['fps']),
-              source=source_name(npz, side), notes=[RENDER_NOTE, skin_note(npz)], calib_frames=[0], truth=truth,
-              extras={'kind': 'rendered', 'npz': npz})
+    truth = Truth(
+        T_FT=inv_T(B_F) @ B_T,
+        B_F=B_F,
+        B_T=B_T,
+        points={p: {m: centres[p, k] for k, m in enumerate(ids)} for p in range(len(centres))},
+        knee_deg=np.asarray(sc['knee_deg'], dtype=float),
+    )
+    t = Trial(
+        name=folder.name,
+        markers=io.read_markers(folder / TRACKED_DIR / 'markers_camera.csv'),
+        segment_map=io.read_segment_map(folder / 'segment_map.csv'),
+        side=side,
+        fps=float(spec['fps']),
+        source=source_name(npz, side),
+        notes=[RENDER_NOTE, skin_note(npz)],
+        calib_frames=[0],
+        truth=truth,
+        extras={'kind': 'rendered', 'npz': npz},
+    )
     trial.save(t, folder)
     return t

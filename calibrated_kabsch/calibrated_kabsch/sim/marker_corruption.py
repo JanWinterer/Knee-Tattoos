@@ -6,6 +6,7 @@ whether the estimator found them. The camera noise numbers come from sim/scenari
 real recording); which axis is the depth axis is assumed. Gross outlier fraction and distance are test
 settings chosen by the caller, not measurements.
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -15,8 +16,9 @@ from calibrated_kabsch.sim.scenario import NOISE
 Markers = dict[int, dict[int, np.ndarray]]
 
 
-def add_camera_noise(markers: Markers, seed: int, depth_axis: int = 2,
-                     noise: dict = NOISE) -> tuple[Markers, set[tuple[int, int]]]:
+def add_camera_noise(
+    markers: Markers, seed: int, depth_axis: int = 2, noise: dict = NOISE
+) -> tuple[Markers, set[tuple[int, int]]]:
     """Gaussian noise on every marker in every frame, plus rare outliers along the depth axis.
 
     Args:
@@ -43,8 +45,9 @@ def add_camera_noise(markers: Markers, seed: int, depth_axis: int = 2,
     return noisy, outliers
 
 
-def add_gross_outliers(markers: Markers, segment_map: dict, fraction: float, distance_mm: float, seed: int,
-                       skip_frames: list[int]) -> tuple[Markers, set[tuple[int, int]]]:
+def add_gross_outliers(
+    markers: Markers, segment_map: dict, fraction: float, distance_mm: float, seed: int, skip_frames: list[int]
+) -> tuple[Markers, set[tuple[int, int]]]:
     """In a fraction of the frames, move one or two tattoos per segment by distance_mm in a random direction.
 
     Args:

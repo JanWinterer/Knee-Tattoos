@@ -1,4 +1,5 @@
 """Tests for rigid_transforms: Kabsch recovers a known pose, inverses, mirrored input, mean_pose, interpolate_pose."""
+
 import numpy as np
 import pytest
 from scipy.spatial.transform import Rotation
@@ -64,8 +65,9 @@ def test_mean_pose_weights(rng):
     T, U = random_T(rng), random_T(rng)
     assert np.allclose(rt.mean_pose(np.stack([T, U]), np.array([1.0, 0.0])), T, atol=1e-12)
     halfway = rt.mean_pose(np.stack([T, U]))
-    assert np.isclose(rt.rot_error_deg(halfway[:3, :3], T[:3, :3]), rt.rot_error_deg(halfway[:3, :3], U[:3, :3]),
-                      atol=1e-6)
+    assert np.isclose(
+        rt.rot_error_deg(halfway[:3, :3], T[:3, :3]), rt.rot_error_deg(halfway[:3, :3], U[:3, :3]), atol=1e-6
+    )
 
 
 def test_interpolate_pose_endpoints_and_midpoint(rng):

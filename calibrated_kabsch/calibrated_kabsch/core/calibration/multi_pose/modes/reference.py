@@ -3,6 +3,7 @@
 With the reference pose of the calibration (the one P0 comes from) this is the single-pose calibration A,
 computed inside the multi-pose machinery, so A and the other modes can be compared on the same data.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -15,6 +16,7 @@ from calibrated_kabsch.core.calibration.multi_pose.poses import CalibrationPoses
 @dataclass(frozen=True)
 class ReferenceMode:
     """pose_index: index of the pose in the full calibration table."""
+
     pose_index: int = 0
     name: str = 'reference'
 

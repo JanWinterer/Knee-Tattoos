@@ -14,11 +14,12 @@ Back-projection (OpenCV camera, depth = z along the optical axis):
     (x_n, y_n) = undistorted normalised image coordinates of (u, v)
     x = x_n * z,   y = y_n * z
 """
+
 import cv2
 import numpy as np
 
-RADIUS_PX = 3      # 7 x 7 pixel window
-MIN_DEPTH_PX = 5   # fewer depth pixels in the window -> no 3D position
+RADIUS_PX = 3  # 7 x 7 pixel window
+MIN_DEPTH_PX = 5  # fewer depth pixels in the window -> no 3D position
 
 
 def sample_depth(depth_m, u, v, radius_px=RADIUS_PX):
@@ -54,8 +55,15 @@ def back_project(u, v, z, camera):
 def lift(depth_m, u, v, camera, radius_px=RADIUS_PX, min_depth_px=MIN_DEPTH_PX):
     """One detected marker centre -> result dict for table.make_camera_rows."""
     z, n_depth_px = sample_depth(depth_m, u, v, radius_px)
-    result = {'u_px': float(u), 'v_px': float(v), 'n_depth_px': n_depth_px, 'valid': False,
-              'x_cam_m': 0.0, 'y_cam_m': 0.0, 'z_cam_m': 0.0}
+    result = {
+        'u_px': float(u),
+        'v_px': float(v),
+        'n_depth_px': n_depth_px,
+        'valid': False,
+        'x_cam_m': 0.0,
+        'y_cam_m': 0.0,
+        'z_cam_m': 0.0,
+    }
     if n_depth_px >= min_depth_px and z > 0:
         result['x_cam_m'], result['y_cam_m'], result['z_cam_m'] = back_project(u, v, z, camera)
         result['valid'] = True

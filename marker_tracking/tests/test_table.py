@@ -7,18 +7,33 @@ import pytest
 
 from marker_tracking import frame
 from marker_tracking.camera_to_world import convert
-from marker_tracking.table import (CAMERA_COLUMNS, EXTRA_KEY_COLUMNS, WORLD_COLUMNS, make_camera_rows,
-                                   make_extra_rows, make_world_rows, read_csv, write_camera_csv,
-                                   write_extra_csv, write_world_csv)
+from marker_tracking.table import (
+    CAMERA_COLUMNS,
+    EXTRA_KEY_COLUMNS,
+    WORLD_COLUMNS,
+    make_camera_rows,
+    make_extra_rows,
+    make_world_rows,
+    read_csv,
+    write_camera_csv,
+    write_extra_csv,
+    write_world_csv,
+)
 
 EXAMPLES = os.path.join(os.path.dirname(__file__), '..', 'examples')
 CAMERA_EXAMPLE = os.path.join(EXAMPLES, 'markers_camera_example.csv')
 WORLD_EXAMPLE = os.path.join(EXAMPLES, 'markers_world_example.csv')
 
-FOUND = {'u_px': 612.4, 'v_px': 355.1, 'x_cam_m': 0.3, 'y_cam_m': 0.0, 'z_cam_m': 0.4,
-         'n_depth_px': 25, 'valid': True}
-NO_DEPTH = {'u_px': 700.0, 'v_px': 401.3, 'x_cam_m': 9.0, 'y_cam_m': 9.0, 'z_cam_m': 9.0,
-            'n_depth_px': 2, 'valid': False}
+FOUND = {'u_px': 612.4, 'v_px': 355.1, 'x_cam_m': 0.3, 'y_cam_m': 0.0, 'z_cam_m': 0.4, 'n_depth_px': 25, 'valid': True}
+NO_DEPTH = {
+    'u_px': 700.0,
+    'v_px': 401.3,
+    'x_cam_m': 9.0,
+    'y_cam_m': 9.0,
+    'z_cam_m': 9.0,
+    'n_depth_px': 2,
+    'valid': False,
+}
 SHIFT = frame.make_transform(t=[1.0, 2.0, 3.0])
 
 
@@ -28,6 +43,7 @@ def read(path):
 
 
 # ---- camera table ----
+
 
 def test_one_row_per_frame_and_marker_sorted():
     rows = make_camera_rows(3, 30, [2, 0, 1], {})
@@ -65,10 +81,34 @@ def test_written_camera_csv_header_and_format(tmp_path):
     write_camera_csv(make_camera_rows(1, 30, [0, 1], {(0, 0): FOUND}), path)
     lines = read(path)
     assert lines[0] == CAMERA_COLUMNS
-    assert lines[1] == ['0', '0.000000', '0', '1', '1', '612.400', '355.100',
-                        '0.300000', '0.000000', '0.400000', '0.500000', '25']
-    assert lines[2] == ['0', '0.000000', '1', '0', '0', '0.000', '0.000',
-                        '0.000000', '0.000000', '0.000000', '0.000000', '0']
+    assert lines[1] == [
+        '0',
+        '0.000000',
+        '0',
+        '1',
+        '1',
+        '612.400',
+        '355.100',
+        '0.300000',
+        '0.000000',
+        '0.400000',
+        '0.500000',
+        '25',
+    ]
+    assert lines[2] == [
+        '0',
+        '0.000000',
+        '1',
+        '0',
+        '0',
+        '0.000',
+        '0.000',
+        '0.000000',
+        '0.000000',
+        '0.000000',
+        '0.000000',
+        '0',
+    ]
 
 
 def test_rerun_gives_identical_file(tmp_path):
@@ -79,6 +119,7 @@ def test_rerun_gives_identical_file(tmp_path):
 
 
 # ---- world table ----
+
 
 def test_world_rows_transform_valid_and_zero_the_rest():
     camera_rows = make_camera_rows(1, 30, [0, 1, 2], {(0, 0): FOUND, (0, 1): NO_DEPTH})
@@ -123,11 +164,12 @@ def test_written_world_csv_and_sidecar(tmp_path):
     assert lines[2] == ['0', '0.000000', '1', '0.000000', '0.000000', '0.000000', '1', '0']
 
     T, source = frame.load(tmp_path / 'markers_world.json')
-    assert T == pytest.approx(SHIFT)
+    assert pytest.approx(SHIFT) == T
     assert source == 'plate'
 
 
 # ---- reading back and converting ----
+
 
 def test_read_csv_round_trip(tmp_path):
     rows = make_camera_rows(3, 30, [0, 1], {(1, 0): FOUND, (2, 1): NO_DEPTH})
@@ -158,6 +200,7 @@ def test_convert_without_world_json_is_identity(tmp_path):
 
 # ---- committed examples ----
 
+
 def test_committed_camera_example_follows_contract():
     lines = read(CAMERA_EXAMPLE)
     assert lines[0] == CAMERA_COLUMNS
@@ -175,13 +218,14 @@ def test_committed_world_example_matches_camera_example():
     world = read_csv(WORLD_EXAMPLE)
     assert read(WORLD_EXAMPLE)[0] == WORLD_COLUMNS
     assert len(world) == len(camera)
-    for c, w in zip(camera, world):
+    for c, w in zip(camera, world, strict=True):
         assert w['occluded'] == 1 - c['detected']
         assert w['valid'] == c['valid']
         assert (w['x_m'], w['y_m'], w['z_m']) == (c['x_cam_m'], c['y_cam_m'], c['z_cam_m'])  # identity
 
 
 # ---- extras table ----
+
 
 def test_extra_rows_sorted_with_time():
     rows = make_extra_rows(10, {(1, 5): {'score': 0.5}, (0, 7): {'score': 0.25}, (1, 2): {}})

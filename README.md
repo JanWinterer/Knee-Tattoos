@@ -32,13 +32,13 @@ First, in-silico experiment: the [SKEL](https://github.com/MarilynKeller/SKEL) b
 2. **Generate skin and bones.** For each pose SKEL returns the skin mesh, the bone meshes, the joint centres and each bone's position and orientation (average body shape). *(`scripts/knee_bend_export.py`, model loaded by `scripts/skel_setup.py`)*
 3. **Keep one leg.** Only the skin and bones of the chosen leg are kept. The same vertices are kept in every pose, in the same order. *(`scripts/knee_bend_export.py`)*
 4. **Save the ground truth.** Everything is saved in a `.npz` file and checked automatically. *(`scripts/knee_bend_export.py`, checked by `scripts/check_export.py`)*
-5. **Build the Blender scene.** Blender reads the `.npz`, creates the `Skin` and `Bones` objects, and stores each pose as a shape key: frame n = pose n. *(`scripts/blender_import_knee.py`)*
+5. **Build the Blender scene.** Blender reads the `.npz`, creates the `Skin` and `Bones` objects, and stores each pose as a shape key: frame n = pose n. *(`viz/blender/blender_import_knee.py`)*
 
 `run_knee_bend.py` runs all of these in order.
 
 ### Setup
 
-Needs Python 3.12, git and [Blender](https://www.blender.org/download/)
+Needs Python 3.12, git and [Blender](https://www.blender.org/download/) (Blender only for the scene step; see below)
 
 ```bash
 python3.12 -m venv .venv            # Windows: py -3.12 -m venv .venv
@@ -61,7 +61,19 @@ Each case runs three steps and stops at the first error:
 
 1. `scripts/knee_bend_export.py`: SKEL poses → `output/knee_bend/knee_bend_anim_<gender>_<side>.npz`
 2. `scripts/check_export.py`: validates the `.npz` (shapes, NaNs, topology, angles, rigid bones)
-3. `scripts/blender_import_knee.py`: `.npz` → `output/knee_bend/knee_bend_<gender>_<side>.blend`
+3. `viz/blender/blender_import_knee.py`: `.npz` → `output/knee_bend/knee_bend_<gender>_<side>.blend`
+
+Without Blender (not found, or `--no-blender`), step 3 is skipped with a message; the `.npz` is still written and checked:
+
+```bash
+python run_knee_bend.py male right --no-blender
+```
+
+Other bodies than SKEL's average one (body population, `calibrated_kabsch/sim/population.py`): `--betas-seed K` draws the 10 SKEL betas from body seed K (standard normal, clipped at ±2.5; `--betas-std` scales them before the clip), `--betas b0,b1,...` gives them directly (each within ±2.5, with `--body-id`). The body's name (`--body-id`, default `b<K>`) goes into every file name before the gender, so the average body's files stay as they are:
+
+```bash
+python run_knee_bend.py female right --betas-seed 7 --no-blender   # -> output/knee_bend/knee_bend_anim_b7_female_right.npz
+```
 
 `output/` is git-ignored; everything in it can be regenerated.
 
@@ -88,6 +100,8 @@ open output/knee_bend/knee_bend_male_right.blend                                
 | `joints` | (46, 24, 3) | all SKEL joint centres [m], names in `joint_names` |
 | `bone_transforms` | (46, 24, 4, 4) | rigid bone-to-world transform of every SKEL bone (femur 1/6, tibia 2/7 for right/left) |
 | `gender`, `side`, `betas`, `trans` | | model configuration (`betas` = 0: average body) |
+| `height_m` | () | standing height of the whole body at the zero pose [m] (exports from M5 on) |
+| `body_id` | () | the body's name, only for a named body (`--body-id` or `--betas-seed`; exports from M6 on); the skel viewer shows it |
 
 Units: metres. Coordinates: SKEL's y up, x towards the subject's left, z forward. The Blender scene uses z up: Blender (x, y, z) = SKEL (x, −z, y).
 

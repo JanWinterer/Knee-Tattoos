@@ -14,6 +14,7 @@ Output: output/skel6dof/skel6dof_<motion>_<gender>_<side>_seed<k>.npz, with the 
 export plus dof_true, dof_columns, skin_verts_no_sta, motion_table, motion_columns, sta_config, sta_seed,
 sta_displacement, tibia_world_delta, generator_version and label. Check it with scripts/check_export.py.
 """
+
 import argparse
 import dataclasses
 from pathlib import Path
@@ -36,10 +37,14 @@ def read_arguments() -> argparse.Namespace:
     parser.add_argument('--npz', required=True, help='export posed with the motion (flexion and hip angles)')
     parser.add_argument('--motion', required=True, help=f'motion preset ({", ".join(sorted(PRESETS))}) or CSV')
     parser.add_argument('--sta', help='STA config JSON (e.g. configs/sta_default.json); default: STA off')
-    parser.add_argument('--seed', type=int,
-                        help='STA seed (overrides the one in the config) and seed of the random preset; '
-                             'default: the config seed, or 0')
-    parser.add_argument('--out', help='output npz (default output/skel6dof/skel6dof_<motion>_<gender>_<side>_seed<k>.npz)')
+    parser.add_argument(
+        '--seed',
+        type=int,
+        help='STA seed (overrides the one in the config) and seed of the random preset; default: the config seed, or 0',
+    )
+    parser.add_argument(
+        '--out', help='output npz (default output/skel6dof/skel6dof_<motion>_<gender>_<side>_seed<k>.npz)'
+    )
     return parser.parse_args()
 
 
@@ -59,8 +64,10 @@ def largest_truth_error(npz_path: Path, side: str) -> tuple[float, float]:
     """
     written = io.load_npz(npz_path)
     knee_values = knee_angles.decompose(true_T_FT(written, side), side)
-    errors = [np.abs(knee_values[str(name)] - written['dof_true'][:, k]).max()
-              for k, name in enumerate(written['dof_columns'])]
+    errors = [
+        np.abs(knee_values[str(name)] - written['dof_true'][:, k]).max()
+        for k, name in enumerate(written['dof_columns'])
+    ]
     return max(errors[:3]), max(errors[3:])
 
 
@@ -74,9 +81,12 @@ def main() -> None:
     out_data = augment_to_6dof(npz, table, side)
     out_data = sta_field.apply_sta(out_data, table, config, side)
     is_preset = args.motion in PRESETS
-    out_data.update(motion_name=motion_name, source_npz=str(Path(args.npz).resolve()),
-                    motion_note=PRESET_NOTE if is_preset else f'motion table from {Path(args.motion).resolve()}',
-                    sta_note=sta_field.ASSUMED_NOTE)
+    out_data.update(
+        motion_name=motion_name,
+        source_npz=str(Path(args.npz).resolve()),
+        motion_note=PRESET_NOTE if is_preset else f'motion table from {Path(args.motion).resolve()}',
+        sta_note=sta_field.ASSUMED_NOTE,
+    )
 
     default_out = REPO_ROOT / 'output' / 'skel6dof' / f'skel6dof_{motion_name}_{gender}_{side}_seed{config.seed}.npz'
     out_path = save_npz(out_data, args.out or default_out)
@@ -86,7 +96,9 @@ def main() -> None:
     angle_error, shift_error = largest_truth_error(out_path, side)
     print(f'{gender} {side}, motion {motion_name}: {len(table)} frames')
     print(f'tibia correction: largest rotation {correction_deg.max():.3f} deg')
-    print(f'STA ({"off" if config.is_off else "on, ASSUMED amplitudes"}): largest skin displacement {sta_mm.max():.2f} mm')
+    print(
+        f'STA ({"off" if config.is_off else "on, ASSUMED amplitudes"}): largest skin displacement {sta_mm.max():.2f} mm'
+    )
     print(f'truth check: decompose(true_T_FT) - dof_true, largest {angle_error:.1e} deg, {shift_error:.1e} mm')
     print(f'Saved {out_path}')
 
