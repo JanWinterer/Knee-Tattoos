@@ -18,15 +18,14 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from calibrated_kabsch.core.calibration import Calibration, calibrate_oracle, median_snapshot
 from calibrated_kabsch.core.correction.se3 import se3_log
 from calibrated_kabsch.core.estimate import EstimatorConfig, estimate_frame
 from calibrated_kabsch.core.rigid_transforms import inv_T
 from calibrated_kabsch.core.segments import SEGMENTS
+from calibrated_kabsch.data.holds import point_set, reference_calibration
 from calibrated_kabsch.data.trial import Trial
 from calibrated_kabsch.learning.features import first_pass_flexion
 
-POINTS = ('tracked', 'true')
 COMPONENTS = ('rx', 'ry', 'rz', 'tx', 'ty', 'tz')  # y: rotation vector (rad), translation part (m)
 
 
@@ -51,29 +50,6 @@ class Targets:
     def flexion_deg(self) -> np.ndarray:
         """(P,) plain Kabsch flexion, the first-pass flexion a correction can be evaluated at."""
         return first_pass_flexion(self.K, self.side)
-
-
-def point_set(trial: Trial, points: str) -> dict:
-    """{frame: {id: (3,)}}: trial.markers ('tracked') or every true tattoo centre ('true')."""
-    if points == 'tracked':
-        return trial.markers
-    if points == 'true':
-        if trial.truth is None or trial.truth.points is None:
-            raise ValueError(f'trial {trial.name!r} has no true tattoo positions')
-        return {frame: dict(trial.truth.points.get(frame, {})) for frame in trial.frames}
-    raise ValueError(f'points {points!r}, expected one of {POINTS}')
-
-
-def reference_calibration(trial: Trial, points: str = 'tracked') -> Calibration:
-    """Oracle calibration on trial's reference hold (its calib_frames): P0 the median over those frames, B0 the
-    true bone frames at the first one. A recorded snapshot (trial.calib_snapshot) is used for tracked points."""
-    if trial.truth is None:
-        raise ValueError(f'targets need truth; trial {trial.name!r} has none')
-    f0 = trial.calib_frames[0]
-    snapshot = trial.calib_snapshot if points == 'tracked' else None
-    if snapshot is None:
-        snapshot = median_snapshot(point_set(trial, points), trial.calib_frames)
-    return calibrate_oracle(snapshot, trial.segment_map, trial.truth.B_F[f0], trial.truth.B_T[f0], trial.side, f0)
 
 
 def trial_targets(

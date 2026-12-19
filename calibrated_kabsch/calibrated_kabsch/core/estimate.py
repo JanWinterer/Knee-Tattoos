@@ -50,7 +50,7 @@ class PoseResult:
     robust_info: dict[str, RobustFitInfo | None] = field(default_factory=dict)  # per segment; None if not run
     M: dict[str, np.ndarray] = field(default_factory=dict)  # tattoo motion since calibration
     T_FT_first_pass: np.ndarray | None = None  # pose-dependent calibrations: the first-pass knee pose
-    calibration_info: dict = field(default_factory=dict)  # pose-dependent calibrations: calib.describe()
+    calibration_info: dict = field(default_factory=dict)  # pose-dependent calibrations: calib.describe_frame()
 
 
 def estimate_frame(
@@ -101,7 +101,7 @@ def second_pass(result: PoseResult, calib: Calibration) -> None:
         _, B0 = calib.reference(seg, knee_pose=result.T_FT_first_pass)
         result.B[seg] = result.M[seg] @ B0
     result.T_FT = inv_T(result.B['FEMUR']) @ result.B['TIBIA']
-    result.calibration_info = calib.describe(result.T_FT_first_pass)
+    result.calibration_info = calib.describe_frame(result)
 
 
 def results_table(frames: list[int], results: list[PoseResult], side: str) -> pd.DataFrame:
@@ -123,7 +123,8 @@ def results_table(frames: list[int], results: list[PoseResult], side: str) -> pd
     if any(r.T_FT_first_pass is not None for r in results):  # pose-dependent calibration: where each frame was
         first = np.stack([r.T_FT_first_pass if r.T_FT_first_pass is not None else NAN_T for r in results])
         df['flexion_first_pass_deg'] = knee_angles.decompose(first, side)['flexion_deg']
-        for key in ('nearest_calibration_pose', 'flexion_to_nearest_pose_deg', 'outside_calibrated_flexion'):
+        keys = list(dict.fromkeys(key for r in results for key in r.calibration_info))  # first-seen order
+        for key in keys:
             df[key] = [r.calibration_info.get(key, np.nan) for r in results]
     for i in range(4):
         for j in range(4):

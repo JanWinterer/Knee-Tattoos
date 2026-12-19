@@ -8,6 +8,8 @@
     piecewise.py   PiecewiseLinearCorrection: holds only, straight lines between the holds
     residual.py    ResidualPrior, ResidualCorrection: the line through the holds plus a learned residual
     store.py       FittedCorrection, save and load (model.npz and model.json, M10)
+    holds.py       Hold (a calibration hold with measured bone poses), order_holds (M11)
+    calibration.py CorrectionCalibration: the correction in the estimator's second pass, flags, sd (M11)
 
 Part of core: it never sees ground truth. Training targets and the population fit come from
 calibrated_kabsch.learning.

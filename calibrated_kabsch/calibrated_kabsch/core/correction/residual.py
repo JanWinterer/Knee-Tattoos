@@ -156,15 +156,24 @@ class ResidualPrior:
             noise = {seg: n * np.outer(root_s, root_s) for seg, n in m.noise.items()}
         return CorrectionModel(m.basis, mean, cov, noise, m.label, m.band)
 
-    def posterior(self, flexion_deg, y: dict[str, np.ndarray], label: str | None = None) -> ResidualCorrection:
+    def posterior(
+        self,
+        flexion_deg,
+        y: dict[str, np.ndarray],
+        label: str | None = None,
+        meas_cov: dict[str, np.ndarray] | None = None,
+    ) -> ResidualCorrection:
         """L through the holds (the reference hold first, then the K extra holds) plus the K-th residual posterior,
-        K = len(holds) - 1. tau = 0 (every DOF): holds only; tau_d = 0: component d is holds only's."""
+        K = len(holds) - 1. tau = 0 (every DOF): holds only; tau_d = 0: component d is holds only's.
+        meas_cov: segment -> (6, 6) measurement covariance of a hold for the residual (None: exact holds)."""
         x = np.atleast_1d(np.asarray(flexion_deg, dtype=float))
         label = label if label is not None else f'{self.label}; reference hold and {len(x) - 1} extra holds'
         line = PiecewiseLinearCorrection.from_holds(x, y, label=f'{label}: line')
         if is_zero(self.strength(len(x) - 1)[0]):
             return ResidualCorrection(line, None, label)
-        residual = fine_tune(self.model(len(x) - 1), x, holds_residual(line, x, y), label=f'{label}: residual')
+        residual = fine_tune(
+            self.model(len(x) - 1), x, holds_residual(line, x, y), meas_cov=meas_cov, label=f'{label}: residual'
+        )
         return ResidualCorrection(line, residual, label)
 
     def hold_log_likelihood(self, flexion_deg, y: dict[str, np.ndarray], ks=None) -> float:
