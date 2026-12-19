@@ -24,7 +24,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M10 Correction model and population fit | DONE (compressed: save and load of row A) | see `git log --grep '^M10'` | 2026-12-19 |
 | M11 Holds, fine-tuning, estimator integration | DONE (compressed: CorrectionCalibration, estimate CLI) | see `git log --grep '^M11'`, tags `m11-done`, `phase-3-done` | 2026-12-19 |
 | M12 Methods, experiments, runner | DONE | see `git log --grep '^M12'`, tag `m12-done` | 2026-12-19 |
-| M13 Metrics and policy | IN PROGRESS | | 2026-12-19 |
+| M13 Metrics and policy | DONE | see `git log --grep '^M13'`, tag `m13-done` | 2026-12-19 |
 | M14 Comparison figures and dashboard | TODO | | |
 | M15 Demo and release | TODO | | |
 
@@ -55,6 +55,23 @@ Plan:
 3. `learning/angle_oracle.py` and method `oracle_angle` (CALIB_ORACLE): per body, a ridge spline over first-pass flexion fitted to Kabsch's own flexion, varus and IE errors on its test motions, subtracted in-sample.
 4. Runner: `summary.csv` (per method and K: errors per knee-angle band by true flexion, matched-flexion change errors for varus and IE, coverage where an sd exists) and the same in `table.md`.
 5. `configs/experiments/e0_m13.json` (skel_pop32_c00 and c09) run in the background; five-line reading here.
+
+What changed (`ff01b92`):
+- `evaluation/policy.py`, `uncertainty.py`, `change.py` (2 deg match on the first-pass flexion, pairs within one body and motion), `angle_bands.py`; `core/correction/calibration.dof_sd` (batched; `posterior_sd` untouched, so estimator outputs keep their bits).
+- `learning/angle_oracle.py`, method `oracle_angle` (CALIB_ORACLE, in-sample, a reference, never a result).
+- `experiments/methods/base.py`: rows gain `ie_deg`, `true_flexion_deg`, `sd_flexion_deg`, `sd_varus_deg` (sd for row A and row B only). `experiments/summary.py`; runner writes `summary.csv` and appends the M13 sections to `table.md`. `table.csv` unchanged.
+- Tests: hand-made metric tests (`tests/evaluation/test_m13_metrics.py`, `tests/experiments/test_summary.py`), `dof_sd` equals `posterior_sd` per frame, angle oracle satisfies the ridge normal equations, registry rows keep the M8c bits, runner's band "all" equals table.csv's RMSE. `make check-fast` exit 0 (1327 passed, 39.7 s; marker_tracking 154; viz 125).
+
+Run: `OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 .venv/bin/python -m calibrated_kabsch.experiments run configs/experiments/e0_m13.json` at `ff01b92` (clean), 316 s wall, exit 0, log `outputs/logs/m13_e0_m13.log`, output `outputs/experiments/e0_m13/090b4e42988a746012985f63d577afc842f94b89/`. Numbers below read from its `summary.csv` with pandas (`outputs/logs/m13_reading.log`); ranges are over the four skin families. Synthetic, ASSUMED amplitudes, TRACKING-ONLY; the oracle rows are CALIB_ORACLE.
+
+Reading (5 lines):
+1. Coverage: the row A bands are far too narrow. At K = 0 the 68 / 95 % bands cover 0.34 to 0.67 / 0.62 to 0.79 (flexion) and 0.36 to 0.44 / 0.60 to 0.66 (varus) at c00; from K = 1 on the median sd drops to 0.01 to 0.39 deg against errors of 0.6 to 2.5 deg, and coverage falls to 0.01 to 0.56 (68 %) and 0.02 to 0.74 (95 %), both datasets. The sd holds only the between-body curve uncertainty, no frame-level noise or hysteresis: not honest as a per-frame band (MASTER_PLAN risk "inflate noise by a held-out factor").
+2. Change errors at matched flexion are the same for every method and K: varus median 0.25 to 0.33, p95 0.91 to 2.09 deg; IE median 0.51 to 0.61, p95 1.70 to 2.21 deg (both datasets). Any correction that is a function of flexion cancels in a matched pair, so what is left is what flexion does not explain (hysteresis, hip, noise); no method helps there.
+3. By knee-angle band (true flexion): Kabsch's error grows with flexion (c00 flexion RMSE 1.66 at -5..15 up to 6.75 deg at 90..105; varus up to 13.07 deg). With one hold the deep bands drop to 0.89 deg (flexion, 90..105) and 1.80 deg (varus), and the largest errors move to 30..75 deg (flexion 2.9 to 3.7, varus 3.5 to 4.1 deg at c00), where the angle-space floor is also high (3.0 to 3.5, 3.4 to 4.0). That is the error a flexion curve cannot reach. These bands hold the fewest frames (1350, 1082, 960 of 17984 per method and dataset).
+4. Holds only against the angle-space floor (pooled RMSE, K = 5 minus oracle_angle): flexion +0.04 to +0.06 deg at c00 and -0.01 to +0.14 deg at c09; varus +0.10 to +0.34 deg at c00 and +0.20 to +0.35 deg at c09. Holds only nearly reaches the flexion floor from K = 1 or 2, and sits a few tenths of a degree above it in varus.
+5. The angle floor and the pose floor (oracle_floor) agree within 0.06 deg; neither is a strict lower bound for holds only (c09 hysteresis flexion: holds only 1.36, oracle_angle 1.37), since holds only corrects the bone poses, not the angles. Row A adds nothing over holds only from K = 1 on (as in M8c).
+
+Open issues: coverage needs a noise term before E4 (January); the change match uses the first-pass flexion, a true-flexion match not tried; two tests still `from conftest import ROW_A_KS` (M12 note).
 
 ### Skinning check on skel_pop32_e10_shared_slide (2026-12-19, report only)
 
