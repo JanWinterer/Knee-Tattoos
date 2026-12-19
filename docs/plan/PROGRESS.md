@@ -27,7 +27,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M13 Metrics and policy | DONE | see `git log --grep '^M13'`, tag `m13-done` | 2026-12-19 |
 | M13b Strict placement and coverage fix (before M14) | DONE (strict datasets, M8c conclusions hold, predictive sd 95 % band in target, 68 % too wide on c00 from heavy tails, K = 0 gain at c00 is shared SKEL skinning; MAIN_DATASET = skel_pop32_strict_c00) | see `git log --grep '^M13b'`, tag `m13b-done` | 2026-12-19 |
 | M14 Comparison figures and dashboard (cut for the demo) | DONE (dashboard from saved results; landmark decision recorded, tibia fix and E12 after the demo) | see `git log --grep '^M14'`, tag `m14-done` | 2026-12-19 |
-| M15 Demo and release | TODO | | |
+| M15 Demo and release | TODO (hand-off note in the log) | | |
 
 Status values: TODO, IN PROGRESS, DONE, BLOCKED (with reason).
 
@@ -47,6 +47,11 @@ Recorded on the Mac (Python 3.12.16, `.venv/bin/python --version`) at `a32a3b8`,
 Newest entry on top. Per milestone: plan, what changed (files), commands run with results, open issues, next step.
 
 Phase tags: `phase-0-done` on `8b89a8d` (M1). `phase-1-done` on the commit that adds the Phase 1 review entry below (the last commit, as the user asked). `phase-2-done` on the commit that adds the Phase 2 review entry below, the same way.
+
+### M15 Demo and release (hand-off, not started)
+
+Hand-off after the M14 close (context past half, stopped as the user asked). Plan per the user (2026-12-19): 1. `make demo-skel` builds the dashboard from the saved strict SKEL results and opens it, no recompute, under 1 min (`python -m knee_viz dashboard --open` already takes 2.5 s with the defaults). 2. `make demo`: stand-in fallback, tiny end-to-end run (generate, fit, estimate, dashboard) under 3 min, labelled stand-in (`--note`, and `--coverage none --sta-off none` or tiny runs of both). 3. README "Demo" section. 4. `docs/plan/DEMO_SCRIPT.md` rewrite, 5 minutes, after STORY.md. 5. `make check`, `make regression`, tag `v0.2-xmas`, push, print both demo commands.
+Found at the hand-off: the Makefile targets `demo` and `demo-skel` call `python -m calibrated_kabsch compare` and `knee_viz dashboard --latest`, neither exists (subcommands: run, list, artefacts, generate, preview, consistency, learning, estimate; the runner is `python -m calibrated_kabsch.experiments run <config>`), and `configs/experiments/demo.json` does not exist. Both targets need rewriting.
 
 ### M14 Comparison figures and dashboard, cut for the demo (2026-12-19)
 
