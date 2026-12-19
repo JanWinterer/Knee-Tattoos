@@ -114,3 +114,32 @@ def test_refuses_files_of_another_config(built, tmp_path):
         learning.learning_payload(copy)
     with pytest.raises(ValueError, match='run python -m calibrated_kabsch learning first'):
         learning.learning_payload(tmp_path / 'nothing')
+
+
+def test_six_dof_errors_and_joint_centre_error_on_hand_made_poses():
+    """M14 step 3: a known tibia shift gives that DOF error only; a known femur shift moves the joint centre by it,
+    in the true femur's axes; NaN frames stay NaN."""
+    from scipy.spatial.transform import Rotation
+
+    from calibrated_kabsch.core import knee_angles
+    from calibrated_kabsch.core.rigid_transforms import make_T
+
+    R = Rotation.from_euler('zx', [[10, 5], [50, -20], [90, 30]], degrees=True).as_matrix()
+    F = np.stack([make_T(r, [0.1, 0.2, 0.3]) for r in R])  # femur, camera frame
+    T = F @ np.stack([knee_angles.compose(flexion_deg=f, varus_deg=2.0, side='right') for f in (5.0, 40.0, 80.0)])
+    true = {'FEMUR': F, 'TIBIA': T}
+    shift = make_T(np.eye(3), [0.002, 0.0, 0.0])  # 2 mm along the femur's X axis, the JCS axis e1: lateral shift
+    est = {'FEMUR': F, 'TIBIA': F @ shift @ inv_T(F) @ T}
+    est['TIBIA'][2] = np.nan
+    e = learning.dof_errors(true, est, 'right')
+    assert set(e) == set(learning.DOFS)
+    np.testing.assert_allclose(e['ml'][:2], 2.0, atol=1e-9)
+    for dof in ('flexion', 'varus', 'ie', 'ap', 'pd'):
+        np.testing.assert_allclose(e[dof][:2], 0.0, atol=1e-9)
+    assert all(np.isnan(v[2]) for v in e.values())
+
+    moved = F @ make_T(np.eye(3), [0.001, -0.003, 0.004])
+    moved[1] = np.nan
+    jc = learning.joint_centre_error(F, moved)
+    np.testing.assert_allclose(jc[[0, 2]], [[1.0, -3.0, 4.0]] * 2, atol=1e-9)
+    assert np.isnan(jc[1]).all()

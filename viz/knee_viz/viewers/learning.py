@@ -11,6 +11,14 @@ besides the reference hold), a time slider with play; flexion and varus error ov
 the frames near a hold used at this K marked. Error magnifier: each estimate's bone pose E = inv(B_true) @ B_est is
 drawn as B_true @ se3_exp(m * se3_log(E)), m = 1 or 10, labelled on screen. The errors in the panels are never
 magnified.
+
+M14 (user decision b, 2026-12-19): all six DOF errors and the knee joint centre error, each with its council badge
+(evaluation.policy; the joint centre is a translation, so WITHHOLD). Diagnostic display, not a result. The six DOF
+errors are knee_angles.decompose of the estimated minus the true knee pose inv(F) @ T, as the learning run computes
+flexion and varus (checked against its saved errors). The knee joint centre is the origin of the femur anatomical
+frame (the SKEL knee joint at pose 0, carried by the femur); its error is where the estimated femur puts it minus
+where the true femur does, in the true femur's axes (X right, Y anterior, Z proximal), mm: the translation of
+inv(B_true_femur) @ B_est_femur.
 """
 
 from __future__ import annotations
@@ -20,8 +28,10 @@ from pathlib import Path
 
 import numpy as np
 
+from calibrated_kabsch.core import knee_angles
 from calibrated_kabsch.core.correction.se3 import se3_exp, se3_log
 from calibrated_kabsch.core.rigid_transforms import inv_T
+from calibrated_kabsch.evaluation.policy import WITHHOLD, policy_of
 from knee_viz.viewers import page
 from knee_viz.viewers.payload import b64, flat12, rounded
 
@@ -36,6 +46,10 @@ METHODS = {
 }
 BANNER = 'SYNTHETIC · ASSUMED amplitudes · TRACKING-ONLY (oracle calibration, simulator holds) · not for clinical use'
 SEGMENTS = ('FEMUR', 'TIBIA')
+DOFS = {'flexion': 'flexion_deg', 'varus': 'varus_deg', 'ie': 'ie_deg', 'ml': 'ml_mm', 'ap': 'ap_mm', 'pd': 'pd_mm'}
+JOINT_CENTRE_POLICY = WITHHOLD  # a translation, like ml, ap, pd
+SAVED_CHECK_DEG = 1e-6  # recomputed flexion and varus errors against the learning run's saved ones
+DIAGNOSTIC = 'Diagnostic display, not a result'
 
 
 def magnified(B_true: np.ndarray, B_est: np.ndarray, factor: float) -> np.ndarray:
@@ -47,6 +61,22 @@ def magnified(B_true: np.ndarray, B_est: np.ndarray, factor: float) -> np.ndarra
     if ok.any():
         xi = se3_log(inv_T(B_true[ok]) @ B_est[ok])
         out[ok] = B_true[ok] @ se3_exp(factor * xi)
+    return out
+
+
+def dof_errors(true: dict, est: dict, side: str) -> dict[str, np.ndarray]:
+    """Estimated minus true value of each DOF (deg, mm) per frame, from (P, 4, 4) bone poses; NaN stays NaN."""
+    e = knee_angles.decompose(inv_T(est['FEMUR']) @ est['TIBIA'], side)
+    t = knee_angles.decompose(inv_T(true['FEMUR']) @ true['TIBIA'], side)
+    return {name: e[col] - t[col] for name, col in DOFS.items()}
+
+
+def joint_centre_error(B_true_femur: np.ndarray, B_est_femur: np.ndarray) -> np.ndarray:
+    """(P, 3) mm: the knee joint centre (femur frame origin) placed by the estimated femur minus by the true one,
+    in the true femur's axes; NaN frames stay NaN."""
+    out = np.full((len(B_est_femur), 3), np.nan)
+    ok = np.all(np.isfinite(B_est_femur), axis=(1, 2))
+    out[ok] = (inv_T(B_true_femur[ok]) @ B_est_femur[ok])[:, :3, 3] * 1000.0
     return out
 
 
@@ -81,15 +111,23 @@ def body_payload(folder: Path, body: str, choice: dict, ks: list[int], config_ha
     missing = [n for n in names if f'{key}{n}__FEMUR' not in pred]
     if missing:
         raise ValueError(f'{body}: no predictions for {missing}')
+    true_cam = {seg: pred[f'{key}true__{seg}'] for seg in SEGMENTS}
     poses, errors = {}, {}
     for n in names:
+        est_cam = {seg: pred[f'{key}{n}__{seg}'] for seg in SEGMENTS}
         poses[n] = {
-            f'x{m}': {seg: flat12(magnified(true[seg], T_wc @ pred[f'{key}{n}__{seg}'], m)) for seg in SEGMENTS}
-            for m in MAGNIFY
+            f'x{m}': {seg: flat12(magnified(true[seg], T_wc @ est_cam[seg], m)) for seg in SEGMENTS} for m in MAGNIFY
         }
+        six = dof_errors(true_cam, est_cam, pred_json['side'])
+        for dof in ('flexion', 'varus'):
+            saved = pred[f'{key}{n}__{dof}_err_deg']
+            if not np.allclose(six[dof], saved, rtol=0, atol=SAVED_CHECK_DEG, equal_nan=True):
+                raise ValueError(f'{body} {n}: recomputed {dof} error differs from the saved one')
+        jc = joint_centre_error(true_cam['FEMUR'], est_cam['FEMUR'])
         errors[n] = {
-            'flexion': rounded(pred[f'{key}{n}__flexion_err_deg'], 3),
-            'varus': rounded(pred[f'{key}{n}__varus_err_deg'], 3),
+            **{dof: rounded(v, 3) for dof, v in six.items()},
+            'jc': {'x': rounded(jc[:, 0], 3), 'y': rounded(jc[:, 1], 3), 'z': rounded(jc[:, 2], 3)},
+            'jc_dist': rounded(np.linalg.norm(jc, axis=1), 3),
             'flagged': [int(f) for f in np.flatnonzero(pred[f'{key}{n}__flags'])],
         }
     markers = pred[key + 'markers']  # (P, N, 3) camera frame, NaN where missing
@@ -163,6 +201,9 @@ def learning_payload(folder: str | Path) -> dict:
         'methods': METHODS,
         'magnify': list(MAGNIFY),
         'hold_near_deg': HOLD_NEAR_DEG,
+        'policy': {dof: policy_of(dof) for dof in DOFS},
+        'joint_centre_policy': JOINT_CENTRE_POLICY,
+        'diagnostic': DIAGNOSTIC,
         'bodies': bodies,
     }
 

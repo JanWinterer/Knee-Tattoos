@@ -42,6 +42,11 @@ th:first-child,td:first-child{text-align:left}
 .transport{display:flex;align-items:center;gap:12px;margin-top:12px}
 #seek{flex:1}
 .charts{display:grid;grid-template-columns:1fr;gap:12px;margin-top:16px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.diag{background:var(--warnbg);color:var(--warn);border-radius:8px;padding:6px 12px;font-size:13.5px}
+.badge{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.04em;border-radius:5px;padding:1px 7px;margin-left:8px;vertical-align:2px;border:1px solid currentColor;cursor:help}
+.b-REPORT{color:light-dark(#0b7a4b,#5fd39b)}.b-QUALIFY{color:light-dark(#8a5a00,#f0c060)}.b-CHANGE_ONLY{color:light-dark(#2a5bb0,#8cb4ff)}.b-WITHHOLD{color:light-dark(#a3242a,#ff8f8f)}
+.card h3 .unit{color:var(--ink2);font-weight:400}
 .card{background:var(--panel);border-radius:10px;padding:10px 12px}
 .card h3{font-weight:500;font-size:15px;margin:0 0 4px}
 .fig{position:relative;height:170px}
@@ -49,7 +54,7 @@ th:first-child,td:first-child{text-align:left}
 svg text{font:12px Geist,system-ui,sans-serif;fill:var(--ink2)}
 footer{color:var(--ink2);font-size:12.5px}
 footer p{max-width:110ch;margin:0 0 6px}
-@media(max-width:900px){.stage{grid-template-columns:1fr}.scene{min-height:420px}}
+@media(max-width:900px){.stage{grid-template-columns:1fr}.scene{min-height:420px}.grid2{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -71,7 +76,7 @@ footer p{max-width:110ch;margin:0 0 6px}
     <aside class="side">
       <div><b id="clock">frame 0</b> <span class="small" id="flex"></span></div>
       <div class="legend" id="legend"></div>
-      <table aria-label="Errors at this frame"><thead><tr><th>Method</th><th>Flexion err</th><th>Varus err</th></tr></thead><tbody id="rows"></tbody></table>
+      <table aria-label="Errors at this frame, estimate minus truth"><thead id="rowsHead"></thead><tbody id="rows"></tbody></table>
       <div class="small" id="bodyInfo"></div>
       <div class="small" id="holdInfo"></div>
     </aside>
@@ -83,8 +88,8 @@ footer p{max-width:110ch;margin:0 0 6px}
   </div>
   <div class="charts">
     <div class="card"><h3>True flexion (deg), the holds used at this K dashed</h3><div class="fig"><svg id="cF"></svg></div></div>
-    <div class="card"><h3>Flexion error (deg), estimate minus truth; ticks below: frames within <span id="nearDeg"></span> deg of a hold used</h3><div class="fig"><svg id="cE"></svg></div></div>
-    <div class="card"><h3>Varus error (deg), estimate minus truth</h3><div class="fig"><svg id="cV"></svg></div></div>
+    <div class="diag" id="diag"></div>
+    <div class="grid2" id="panels"></div>
   </div>
 </div></section>
 <footer class="band"><div class="wrap" id="foot"></div></footer>
@@ -101,13 +106,30 @@ const css = n => { probe.style.color = `var(${n})`; return getComputedStyle(prob
 const COL = {truth: '--truth', kabsch: '--kabsch', holds_only: '--holds', prior_A: '--prior'};
 const SHOW = {truth: true, kabsch: true, holds_only: true, prior_A: true, skin: true, markers: true};
 const NAMES = {truth: 'truth', kabsch: D.methods.kabsch, holds_only: D.methods.holds_only, prior_A: D.methods.prior_A};
+const BADGE = {REPORT: 'absolute errors may be reported', QUALIFY: 'absolute errors with a qualifier, plus change errors at matched flexion', CHANGE_ONLY: 'change errors at matched flexion only', WITHHOLD: 'not reported'};
+const badge = p => `<span class="badge b-${p}" title="Council policy ${p.replace('_', ' ')}: ${BADGE[p]}">${p.replace('_', ' ')}</span>`;
+const METHODS3 = ['kabsch', 'holds_only', 'prior_A'];
+// one panel per DOF and per joint centre component: errors[method] -> series, unit, council policy
+const PANELS = [
+  {id: 'flexion', title: 'Flexion error', unit: 'deg', get: e => e.flexion, policy: D.policy.flexion},
+  {id: 'varus', title: 'Varus error', unit: 'deg', get: e => e.varus, policy: D.policy.varus},
+  {id: 'ie', title: 'Internal rotation error', unit: 'deg', get: e => e.ie, policy: D.policy.ie},
+  {id: 'ml', title: 'Lateral shift error', unit: 'mm', get: e => e.ml, policy: D.policy.ml},
+  {id: 'ap', title: 'Anterior drawer error', unit: 'mm', get: e => e.ap, policy: D.policy.ap},
+  {id: 'pd', title: 'Distraction error', unit: 'mm', get: e => e.pd, policy: D.policy.pd},
+  {id: 'jcx', title: 'Knee joint centre error, x (right)', unit: 'mm', get: e => e.jc.x, policy: D.joint_centre_policy},
+  {id: 'jcy', title: 'Knee joint centre error, y (anterior)', unit: 'mm', get: e => e.jc.y, policy: D.joint_centre_policy},
+  {id: 'jcz', title: 'Knee joint centre error, z (proximal)', unit: 'mm', get: e => e.jc.z, policy: D.joint_centre_policy},
+  {id: 'jcd', title: 'Knee joint centre error, distance', unit: 'mm', get: e => e.jc_dist, policy: D.joint_centre_policy},
+];
+$('panels').innerHTML = PANELS.map(P => `<div class="card"><h3>${P.title} <span class="unit">(${P.unit})</span>${badge(P.policy)}</h3><div class="fig"><svg id="c_${P.id}"></svg></div></div>`).join('');
 let which = 'median', K = D.holds.includes(2) ? 2 : D.holds[0], mag = 1, i = 0, playing = false, last = 0, acc = 0;
 let R, S, C, ctl, G = {};
 
 $('banner').textContent = D.banner;
 const pc = D.population_consistency === null ? '' : `, ASSUMED population consistency ${D.population_consistency}`;
 $('lede').textContent = `Dataset ${D.dataset}${pc}. Every body is held out: its fold's prior never saw it. ${D.label}.`;
-$('nearDeg').textContent = D.hold_near_deg;
+$('diag').innerHTML = `<b>${D.diagnostic}.</b> Every panel: estimate minus truth over the frames of the motion shown, the same body and K as the scene; ticks under the axis mark frames within ${D.hold_near_deg} deg of a hold used. Badges: the council's per-DOF policy (hover for its meaning). Joint centre: the knee centre (femur frame origin) placed by the estimated femur minus by the true one, in the true femur's axes.`;
 $('rankK').textContent = `bodies ranked at K = ${D.rank_holds} (row A against holds only, median |flexion error|)`;
 $('foot').innerHTML = `<p>${D.banner}.</p><p>Body choice: ${D.ranking}, at K = ${D.rank_holds}; rank 1 is the largest improvement. The median body sits at the middle rank, the worst at the last.</p><p>Error magnifier: each estimated bone pose E = inv(B_true) B_est is drawn as B_true exp(m log E); m = 1 shows the estimate as it is. The error panels and the table are never magnified. Config hash ${D.config_hash.slice(0, 12)}.</p>`;
 
@@ -199,8 +221,11 @@ function setFrame(p) {
   }
   $('clock').textContent = `frame ${p} of ${B.n - 1}`;
   const tf = B.true_flexion[p]; $('flex').textContent = tf == null ? '' : `true flexion ${tf.toFixed(1)}°`;
-  const fmt = v => v == null ? '–' : (v >= 0 ? '+' : '') + v.toFixed(2) + '°';
-  $('rows').innerHTML = ['kabsch', 'holds_only', 'prior_A'].map(key => { const e = B.errors[methodName(key)]; return `<tr><td><span class="sw" style="background:var(${COL[key]})"></span> ${key === 'kabsch' ? 'Kabsch' : key === 'holds_only' ? `holds only, K = ${K}` : `prior + holds, K = ${K}`}</td><td>${fmt(e.flexion[p])}</td><td>${fmt(e.varus[p])}</td></tr>`; }).join('');
+  const fmt = (v, deg, signed) => v == null ? '–' : (signed && v >= 0 ? '+' : '') + v.toFixed(deg ? 2 : 1);
+  const short = {kabsch: 'Kabsch', holds_only: 'holds', prior_A: 'prior'}, long = {kabsch: 'Kabsch', holds_only: `holds only, K = ${K}`, prior_A: `prior + holds, K = ${K}`};
+  $('rowsHead').innerHTML = `<tr><th>at this frame</th>${METHODS3.map(k => `<th title="${long[k]}"><span class="sw" style="background:var(${COL[k]})"></span> ${short[k]}</th>`).join('')}</tr>`;
+  const ROWS = [...PANELS.slice(0, 6).map(P => [P, P.title.replace(' error', ''), true]), [PANELS[9], 'joint centre |d|', false]];
+  $('rows').innerHTML = ROWS.map(([P, label, signed]) => `<tr><td>${label} <span class="small">${P.unit === 'deg' ? '°' : 'mm'}</span></td>${METHODS3.map(k => `<td>${fmt(P.get(B.errors[methodName(k)])[p], P.unit === 'deg', signed)}</td>`).join('')}</tr>`).join('');
   for (const id in charts) { const c = charts[id]; c.cursor.setAttribute('x1', c.X(p)); c.cursor.setAttribute('x2', c.X(p)); }
 }
 
@@ -233,9 +258,7 @@ function drawCharts() {
   const used = B.holds.slice(0, K + 1).map(h => h.true_flexion_deg);
   const near = B.near_holds[String(K)] || [];
   chart('cF', [{v: B.true_flexion, col: '--truth', w: 2.2}], {hlines: used});
-  const series = dof => ['kabsch', 'holds_only', 'prior_A'].filter(k => SHOW[k]).map(k => ({v: B.errors[methodName(k)][dof], col: COL[k]}));
-  chart('cE', series('flexion'), {zero: true, ticks: near});
-  chart('cV', series('varus'), {zero: true, ticks: near});
+  for (const P of PANELS) chart(`c_${P.id}`, METHODS3.filter(k => SHOW[k]).map(k => ({v: P.get(B.errors[methodName(k)]), col: COL[k]})), {zero: true, ticks: near});
   setFrame(i);
 }
 
@@ -262,8 +285,8 @@ $('seek').oninput = e => setFrame(Number(e.target.value));
 window.addEventListener('resize', () => drawCharts());
 // optional start state from the address: #body=worst&k=1&mag=10&frame=60
 const H = new URLSearchParams(location.hash.slice(1));
-if (D.holds.includes(Number(H.get('k')))) K = Number(H.get('k'));
-if (D.magnify.includes(Number(H.get('mag')))) mag = Number(H.get('mag'));
+if (H.has('k') && D.holds.includes(Number(H.get('k')))) K = Number(H.get('k'));  // Number(null) is 0, a valid K
+if (H.has('mag') && D.magnify.includes(Number(H.get('mag')))) mag = Number(H.get('mag'));
 if (H.has('frame')) i = Math.max(0, Number(H.get('frame')) || 0);
 initScene(); resize(); setBody(H.get('body') === 'worst' ? 'worst' : 'median');
 // #selftest: switch median, worst, median and record the scene's mesh count and the renderer's live geometries
@@ -271,7 +294,8 @@ initScene(); resize(); setBody(H.get('body') === 'worst' ? 'worst' : 'median');
 if (H.has('selftest')) {
   const out = [];
   for (const w of ['median', 'worst', 'median']) { setBody(w); R.render(S, C); out.push({body: w, meshes: meshCount(), geometries: R.info.memory.geometries}); }
-  const pre = document.createElement('pre'); pre.id = 'selftest'; pre.textContent = JSON.stringify(out); document.body.appendChild(pre);
+  const panels = PANELS.map(P => ({id: P.id, badge: document.querySelector(`#c_${P.id}`).closest('.card').querySelector('.badge').textContent, lines: document.querySelectorAll(`#c_${P.id} path`).length}));
+  const pre = document.createElement('pre'); pre.id = 'selftest'; pre.textContent = JSON.stringify({switches: out, panels, table_rows: $('rows').children.length, k: K}); document.body.appendChild(pre);
 } else requestAnimationFrame(loop);  // no render loop in the self test, so headless Chrome's virtual time can run out
 </script>
 </body>

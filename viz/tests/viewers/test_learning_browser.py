@@ -8,13 +8,15 @@ tattoos. Skips without Chrome.
 from __future__ import annotations
 
 import numpy as np
+import pytest
 from browser import dump_dom, element_json
 
+from calibrated_kabsch.evaluation.policy import policy_of
 from knee_viz.viewers import learning, page
 from knee_viz.viewers.payload import b64, flat12, rounded
 
 N = 5  # frames
-KS = [0, 1]
+KS = [0, 1, 2]
 TETRA = (
     np.array([[0, 0, 0], [0.02, 0, 0], [0, 0.02, 0], [0, 0, 0.02]]),
     np.array([[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]]),
@@ -56,7 +58,15 @@ def toy_body(body_id: str, n_markers: int, rank: int) -> dict:
         'bones': {seg: {'pos': b64(TETRA[0], np.float32), 'faces': b64(TETRA[1], np.uint32)} for seg in truth},
         'truth': {seg: flat12(T) for seg, T in truth.items()},
         'poses': {n: {f'x{m}': {seg: flat12(T) for seg, T in truth.items()} for m in learning.MAGNIFY} for n in names},
-        'errors': {n: {'flexion': err, 'varus': err, 'flagged': []} for n in names},
+        'errors': {
+            n: {
+                **{dof: err for dof in learning.DOFS},
+                'jc': {'x': err, 'y': err, 'z': err},
+                'jc_dist': err,
+                'flagged': [],
+            }
+            for n in names
+        },
         'mesh_check_max_abs_m': 0.0,
     }
 
@@ -74,15 +84,42 @@ def toy_payload() -> dict:
         'methods': learning.METHODS,
         'magnify': list(learning.MAGNIFY),
         'hold_near_deg': learning.HOLD_NEAR_DEG,
+        'policy': {dof: policy_of(dof) for dof in learning.DOFS},
+        'joint_centre_policy': learning.JOINT_CENTRE_POLICY,
+        'diagnostic': learning.DIAGNOSTIC,
         'bodies': {'median': toy_body('toy_median', 4, 1), 'worst': toy_body('toy_worst', 6, 2)},
     }
 
 
-def test_switching_bodies_keeps_the_scene_and_the_gpu_buffers_constant(tmp_path):
-    html = page.write_page(tmp_path / 'learning.html', learning.TEMPLATE, learning.VARIABLE, toy_payload())
-    steps = element_json(dump_dom(html, 'selftest', tmp_path / 'profile'), 'selftest')
+@pytest.fixture(scope='module')
+def selftest(tmp_path_factory) -> dict:
+    root = tmp_path_factory.mktemp('learning_browser')
+    html = page.write_page(root / 'learning.html', learning.TEMPLATE, learning.VARIABLE, toy_payload())
+    return element_json(dump_dom(html, 'selftest', root / 'profile'), 'selftest')
+
+
+def test_switching_bodies_keeps_the_scene_and_the_gpu_buffers_constant(selftest):
+    steps = selftest['switches']
     assert [s['body'] for s in steps] == ['median', 'worst', 'median']
     # one skin, one sphere per tattoo, 4 methods x 2 bones; nothing of the previous body left
     assert [s['meshes'] for s in steps] == [1 + 4 + 8, 1 + 6 + 8, 1 + 4 + 8]
     # skin, marker sphere, femur, tibia: the previous body's buffers were freed
     assert [s['geometries'] for s in steps] == [4, 4, 4]
+
+
+def test_six_dof_and_joint_centre_panels_carry_their_council_badge(selftest):
+    """M14 decision b: flexion REPORT, varus QUALIFY, IE CHANGE ONLY, translations and joint centre WITHHOLD."""
+    badges = {p['id']: p['badge'] for p in selftest['panels']}
+    assert badges == {
+        'flexion': 'REPORT',
+        'varus': 'QUALIFY',
+        'ie': 'CHANGE ONLY',
+        **{k: 'WITHHOLD' for k in ('ml', 'ap', 'pd', 'jcx', 'jcy', 'jcz', 'jcd')},
+    }
+    assert all(p['lines'] == 3 for p in selftest['panels'])  # Kabsch, holds only, prior plus holds
+    assert selftest['table_rows'] == 7  # six DOF and the joint centre distance
+
+
+def test_default_k_is_2_without_k_in_the_address(selftest):
+    """#selftest has no k=: the page starts at K = 2 (before M14, a missing k read as K = 0)."""
+    assert selftest['k'] == 2
