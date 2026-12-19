@@ -127,6 +127,13 @@ def test_refused_without_results_or_oracle(tmp_path):
         read_consistency(old)
 
 
+def test_refused_when_two_datasets_share_a_generator_and_level(tmp_path):
+    record, table = read_consistency(fake_results(tmp_path / 'consistency'))
+    twin = table[table['dataset'] == 'skel_pop32_c00'].assign(dataset='skel_pop32_sta_off')
+    with pytest.raises(ValueError, match='skel at 0: skel_pop32_c00, skel_pop32_sta_off'):
+        draw(record, pd.concat([table, twin]), FAMILIES[0])
+
+
 def test_skel_only_results_draw_one_column(tmp_path):
     record, table = read_consistency(fake_results(tmp_path / 'consistency'))
     fig = draw(record, table[table['generator'] == 'skel'], FAMILIES[0])

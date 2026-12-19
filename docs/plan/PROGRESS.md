@@ -47,6 +47,16 @@ Newest entry on top. Per milestone: plan, what changed (files), commands run wit
 
 Phase tags: `phase-0-done` on `8b89a8d` (M1). `phase-1-done` on the commit that adds the Phase 1 review entry below (the last commit, as the user asked). `phase-2-done` on the commit that adds the Phase 2 review entry below, the same way.
 
+### Phase 3 review (2026-12-19)
+
+`/code-review` at medium on `git diff phase-2-done..m11-done` (user, 2026-12-19: must-fix only; `/simplify` moves to January week 1). Three findings, each marked important by the reviewer, each checked against the code and the M8c table:
+1. `learning/preview.py` `preview_body` caps K for a body with fewer extra holds (`min(k, extra)`), so that body is missing from the higher-K pooled rows. Checked: no row is mislabelled (a capped K folds into a K the body really has), and `verdict_rows` counts the bodies per K (`n_bodies = len(mine)`), so the verdict table shows the smaller count. No recorded result is touched: in `output/calibrated_kabsch/consistency_dof/table.csv` every family, method and dataset has one `n_frames` for every K (pandas check), so no body was capped. Not must-fix. Carried into M12: the runner reports bodies that cannot reach an asked K.
+2. `learning/predictions.py` `body_ranking` raises KeyError when a body has fewer extra holds than `--rank-k`. A loud crash, only with hold dropout, which no dataset has. Not must-fix; same M12 note.
+3. `viz/knee_viz/plots/consistency.py` `draw`: two datasets with the same generator and consistency level (e.g. `skel_pop32_c00` and `skel_pop32_sta_off`) merge into one zigzag line, silently. Must-fix: `draw` now refuses such a table and names the datasets; test `test_refused_when_two_datasets_share_a_generator_and_level`. The figures drawn so far used c00, c05, c09 per generator, so none was affected.
+- After the fix: `make check` exit 0, 99 s wall (ruff clean, 293 files formatted; calibrated_kabsch 1218 passed, 75.45 s; marker_tracking 154; viz 128 passed, goldens unchanged). `make regression` 4 passed.
+- `/simplify`: moved to January week 1 (user, 2026-12-19).
+- Tag `phase-3-done` on the commit that adds this entry.
+
 ### Plan update at the phase 3 close (2026-12-19)
 
 User (2026-12-19): record only, no code. Three parts: (1) this plan update, (2) the phase 3 close (`/code-review` at medium on `phase-2-done..m11-done`, must-fix only, tag `phase-3-done`; `/simplify` moves to January week 1), (3) M12 rebuilt for E7 and E10.

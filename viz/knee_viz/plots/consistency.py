@@ -72,6 +72,11 @@ def draw(record: dict, table: pd.DataFrame, family: str):
     part = table[table['family'] == family]
     if part.empty:
         raise ValueError(f'no rows of the family {family!r}; the table has {sorted(set(table["family"]))}')
+    shared = part.groupby(['generator', 'consistency'])['dataset'].unique()
+    shared = shared[shared.map(len) > 1]
+    if not shared.empty:  # one line per generator and level: two datasets there would merge into one zigzag
+        clash = '; '.join(f'{g} at {c:g}: {", ".join(sorted(d))}' for (g, c), d in shared.items())
+        raise ValueError(f'datasets share a generator and consistency level, so their curves would merge: {clash}')
     generators = [g for g in GENERATORS if g in set(part['generator'])] + sorted(
         set(part['generator']) - set(GENERATORS)
     )
