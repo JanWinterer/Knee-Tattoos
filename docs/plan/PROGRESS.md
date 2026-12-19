@@ -76,6 +76,8 @@ Step 2, holds and CorrectionCalibration (done):
 - Tests: `tests/data/test_holds.py` (slow): on `row_a_tiny` fold 1, `estimate_frame` with `calibrate_correction` gives the `prior_A_<k>` bone poses of `learning/predictions.py` within 1e-12 on every OK frame, K = 0 to 3, every test body, with the same holds in the same order and the same OK frames; the table has the new columns. `tests/core/correction/test_calibration.py` (fast, hand-made knee): hold order; tau = 0 in every DOF is holds only (no residual, the line, sd 0, the measured bone pose at each hold); columns, policy, SUBSET_CHANGE, failed frame; OUT_OF_FLEX_BAND and HIGH_RESIDUAL; delta-method sd within 10 % of 4000 posterior draws; refusals.
 - `make check-fast`: ruff clean; calibrated_kabsch 1196 passed, 16 deselected (35.45 s); marker_tracking 154; viz 124 passed, 3 deselected. `make regression`: 4 passed.
 
+Stopped after step 2 (`1280091`): the context passed half. Next: step 3, CLI `python -m calibrated_kabsch estimate --trial --model --holds --out` (writes the results table with the new columns, corrected bone poses, and a JSON with labels, model config_hash, K, holds used, flags computed and not computed). Then step 4: the tests asked for are mostly in (row A to 1e-12, tau = 0, regression); still to do: goldens unchanged (`make check` runs them) and a CLI test. Then steps 5 and 6.
+
 ### M10 Save and load the fitted correction (2026-12-19)
 
 User (2026-12-19): the M8c close is approved (corrected oracle and varus numbers kept, pytest-xdist stays). Small CI fix first: pip caching in both CI jobs, report the new job times. Then M10 and M11 (compressed path).
