@@ -25,6 +25,8 @@ CONSISTENCY = OUTPUT / 'consistency'
 LEARNING = OUTPUT / 'learning'  # predictions and meshes for the learning viewer (learning/predictions.py)
 MODELS = REPO / 'outputs' / 'models'  # fitted corrections (learning fit, M10); outputs/ is never committed
 CONSISTENCY_JSON = 'consistency.json'  # population consistency results (learning/consistency.py, M8c)
+EXPERIMENT_CONFIGS = REPO / 'configs' / 'experiments'  # experiment configs (M12)
+EXPERIMENTS = REPO / 'outputs' / 'experiments'  # runner outputs, <name>/<config_hash>/ (M12); never committed
 
 
 def run_dir(trial_name: str, run_name: str) -> Path:
