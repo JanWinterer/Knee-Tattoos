@@ -23,7 +23,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M9 Features and basis | MOVED to January, merged with M18 (user, 2026-12-18) | | |
 | M10 Correction model and population fit | DONE (compressed: save and load of row A) | see `git log --grep '^M10'` | 2026-12-19 |
 | M11 Holds, fine-tuning, estimator integration | DONE (compressed: CorrectionCalibration, estimate CLI) | see `git log --grep '^M11'`, tags `m11-done`, `phase-3-done` | 2026-12-19 |
-| M12 Methods, experiments, runner | IN PROGRESS (E10 controls decided, user, 2026-12-19) | | |
+| M12 Methods, experiments, runner | IN PROGRESS (steps 1 to 5 done; step 6, make check and tag, left) | see `git log --grep '^M12'` | 2026-12-19 |
 | M13 Metrics and policy | TODO | | |
 | M14 Comparison figures and dashboard | TODO | | |
 | M15 Demo and release | TODO | | |
@@ -69,6 +69,42 @@ User decision on the E10 control (2026-12-19), recorded here and in MASTER_PLAN 
 - `STORY.md`: one line that the oracle floor is fitted in pose space, so it can sit above holds only in angle error; M13's angle-space floor replaces it.
 - Step 5 now: E7 configs written and dry-run checked (not run); the two E10 control dataset configs written, with the `bone_fixed` source and the shared-slide switch implemented and tested, and both datasets generated at 32 bodies (sizes and times reported).
 - Context rule: commit after each step; past half context, finish the step, commit, push, stop.
+
+Step 1, method registry (done, `c4e3957`):
+- `experiments/methods/`: `base.py` (`Fold`, `EvalBody`, `Method`, `model_rows`: the per-method calls of `preview_body`), one file per method (`kabsch`, `holds_only`, `row_a`, `row_b`, `oracle_floor`), `METHODS` in `methods/__init__.py`. Row A: `consistency.row_a_prior`; row B: the M8c per-family calls of `dataset_errors`; oracle: `consistency.oracle_rows`. A body short of a K leaves that K out (listed by the runner).
+- `experiments/features.py`: `knee_angle` built; `deformation`, `deformation_motion` named and refused ("not built").
+- `test_architecture.py`: layer `experiments` (core, data, evaluation, experiments, learning, paths); `experiments/__main__.py` may print.
+- Test (slow, tiny stand-in dataset, 6 bodies): every registry method's rows equal `preview_body` / `oracle_rows` bit for bit.
+
+Step 2, config and splits (done, `68d7361`): `experiments/config.py` (`ExperimentConfig`, `from_dict`, `load`: unknown keys, split type, n_folds >= 2, sorted unique K, known methods, row_B under leave_family_out, unbuilt feature sets all refused; name = file stem; `config_hash` = `json_hash` of the config with defaults filled in). `experiments/splits.py`: `body_kfold` (`consistency.fold_split`), `leave_family_out`, `cross_body_model`, `amplitude_shift` (same body ids and skin families required). The outer seed is the config's; the inner tuning splits keep the M8c seed 0.
+
+Step 3, runner (done, `775f6a9`): `python -m calibrated_kabsch.experiments run|dry-run <config>`; `outputs/experiments/<name>/<config_hash>/` with `errors.csv`, `table.csv` (`consistency.table_rows` per train dataset, plus `n_bodies`, `feature_set`, `config_hash`), `table.md` (median / p95 / RMSE flexion and varus, OUT_OF_FLEX_BAND count, CALIB_ORACLE, policy flexion REPORT and varus QUALIFY, bodies short of a K), `run.json` (config, hash, labels, datasets, folds with every fit and tuning record, bodies short of a K, git, wall time). Tests (slow, tiny dataset): the runner's table equals `consistency.dataset_errors` -> `table_rows` for the five methods exactly; leave_family_out, cross_body_model and amplitude_shift run; a K beyond the holds lists every body. Note: read the CSVs with `float_precision='round_trip'`; pandas' default parser can be one bit off.
+
+Step 4, E0 = M8c ported (done, `c8c60af`, `c160e81`):
+- `configs/experiments/e0_consistency.json`: skel_pop32_c00, c05, c09; body_kfold, 4 folds, seed 0; K 0 to 5; the five methods; knee_angle.
+- Command: `OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 .venv/bin/python -m calibrated_kabsch.experiments run configs/experiments/e0_consistency.json` at `c8c60af` (clean), 1527 s wall (the fast suite and other tests ran beside it part of the time), log `outputs/logs/m12_e0_consistency.log`, output `outputs/experiments/e0_consistency/f1c012c8848ac59d52c681424d788c2a868f24d3/`. No body short of a K.
+- Result: `tests/experiments/test_e0_consistency.py` passes: for each of the three datasets the 160 rows (4 families x 2 DOFs x (kabsch + 6 holds_only + 6 row_A + 6 row_B + oracle)) equal the M8c rows of `output/calibrated_kabsch/consistency_dof/table.csv` in every statistic, `check_exact`. The test reads the saved outputs and skips without them.
+
+Step 5, E7 and E10 configs (done, `d50aabb`):
+- E10 control 2 switch: `shared_slide` on the four slide families (`base.slide_weights`: weight 1 for its own segment and 0 for the other at every tattoo site, `SkinMotion.sites` from the layout; other vertices keep their skin weights). Dataset key `shared_slide: true` sets it in every slide family; labels say it. Off: out of `params_record`, so records and hashes stay.
+- E10 control 1 source: `sim/skin_source.py`, `skin_source: bone_fixed` (dataset key; out of `to_dict` at `skel`). Each vertex keeps its rest position (holds frame 0) in its bone's anatomical frame: tattoo sites by their layout segment, the rest by the larger SKEL skin weight. The control config sets `shared_slide` too.
+- Byte identity: smoke generated from a worktree at `c160e81` (before the change) and from the working tree, both with `git_commit='x'`: 0 of 26 files differ (`dataset.json`, `manifest.csv`, 24 shards; `cmp`). The saved `output/.../smoke` itself differs from both: it was made at `e9de0a4` with a dirty tree (M7), so it is no baseline.
+- Tests: shared slide off is out of the records and the sites change nothing (bit for bit); on, every site of a segment moves by one rigid motion in the bone frame (Kabsch residual < 1e-9, off > 1e-6, so the test can fail) for all four families; on without sites refused. bone_fixed: sites constant in their bone frame (< 1e-12; the skinned stand-in moves > 1e-4 there); with a shared slide each cluster's pair distances constant (< 1e-12); generated (slow) tiny dataset: true clusters rigid in every shard (< 1e-9). Config keys, labels and refusals; no committed config records either key.
+- E7 configs (dry-run ok, not run): `e7_leave_family_out_c09`, `e7_leave_family_out_c05` (kabsch, holds_only, row_A, oracle; row B undefined), `e7_standin_to_skel_c09`, `e7_skel_to_standin_c09` (cross_body_model, 64 and 32 bodies), `e7_amplitude_shift_x15` (folds of skel_pop32_c00, test bodies from `skel_pop32_amp15`: `configs/artefacts_amp15/`, every skin amplitude x1.5, depth noise and dropout unchanged; dataset not generated: the dry run names its generate command). Test: every committed experiment config passes the dry run.
+- E10 dataset configs: `skel_pop32_e10_bone_fixed` (control 1) and `skel_pop32_e10_shared_slide` (control 2): 32 SKEL bodies, the four slide families each with depth_noise_d456 and dropout, no nonuniform, no press, consistency 0, six holds, exam, screw_home, random. Control 2's label: "A gain here reflects joint information from SKEL skinning, not slide".
+- `make check-fast` exit 0 (calibrated_kabsch 1293 passed, 40.5 s; marker_tracking 154; viz 125); `make regression` 4 passed.
+- E10 datasets generated at `d50aabb` (clean), one after the other, default 2 workers:
+
+  | dataset | command | shards (bodies) | MB (CLI) | on disk (`du -sk`) | wall time |
+  |---|---|---|---|---|---|
+  | skel_pop32_e10_bone_fixed | `.venv/bin/python -m calibrated_kabsch generate --config configs/datasets/skel_pop32_e10_bone_fixed.json` | 128 (32) | 11.3 | 11356 kB | 182.0 s |
+  | skel_pop32_e10_shared_slide | `... generate --config configs/datasets/skel_pop32_e10_shared_slide.json` | 128 (32) | 11.7 | 11664 kB | 175.7 s |
+
+  Logs `outputs/logs/m12_generate_<name>.log`. Synthetic, ASSUMED amplitudes, TRACKING-ONLY when used.
+- Check on the generated data (scratch script over every shard's true tattoo points, largest change of a pair distance within a segment over the frames, mm): bone_fixed FEMUR 5e-13, TIBIA 1.0e-12 (rigid, as designed); shared_slide FEMUR 56.5, TIBIA 36.0; skel_pop32_c00 (for scale) FEMUR 61.6, TIBIA 48.3.
+- Finding for E10 (not investigated): in control 2 the true clusters still change shape by up to 56.5 mm (femur) from SKEL skinning alone, close to the full c00 mix. So control 2 is far from rigid: most of the cluster deformation in the SKEL datasets comes from the skinning, not the artefact families. This supports the label of control 2 (a gain there is joint information from SKEL skinning) and makes control 1 the only rigid negative control. Worth a look in January (which frames: deep flexion or hip angles?).
+
+Stopped after step 5 (context past half, user rule). Next: step 6, `make check` (goldens), tag `m12-done`, status board DONE. Then M13.
 
 ### Phase 3 review (2026-12-19)
 
