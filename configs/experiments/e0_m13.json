@@ -1,0 +1,10 @@
+{
+  "name": "e0_m13",
+  "description": "M13 metrics on E0 (M8c split, SKEL): skel_pop32_c00 and c09, 4-fold split by body, seed 0; K 0 to 5; the five M12 methods plus the angle-space oracle floor (CALIB_ORACLE). Adds summary.csv: errors per knee-angle band, matched-flexion change errors (varus, IE), coverage of the posterior bands (row A, row B). Synthetic, ASSUMED amplitudes and consistency, TRACKING-ONLY.",
+  "datasets": ["skel_pop32_c00", "skel_pop32_c09"],
+  "split": {"type": "body_kfold", "n_folds": 4},
+  "ks": [0, 1, 2, 3, 4, 5],
+  "methods": ["kabsch", "holds_only", "row_A", "row_B", "oracle_floor", "oracle_angle"],
+  "feature_set": "knee_angle",
+  "seed": 0
+}

@@ -24,7 +24,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M10 Correction model and population fit | DONE (compressed: save and load of row A) | see `git log --grep '^M10'` | 2026-12-19 |
 | M11 Holds, fine-tuning, estimator integration | DONE (compressed: CorrectionCalibration, estimate CLI) | see `git log --grep '^M11'`, tags `m11-done`, `phase-3-done` | 2026-12-19 |
 | M12 Methods, experiments, runner | DONE | see `git log --grep '^M12'`, tag `m12-done` | 2026-12-19 |
-| M13 Metrics and policy | TODO | | |
+| M13 Metrics and policy | IN PROGRESS | | 2026-12-19 |
 | M14 Comparison figures and dashboard | TODO | | |
 | M15 Demo and release | TODO | | |
 
@@ -46,6 +46,15 @@ Recorded on the Mac (Python 3.12.16, `.venv/bin/python --version`) at `a32a3b8`,
 Newest entry on top. Per milestone: plan, what changed (files), commands run with results, open issues, next step.
 
 Phase tags: `phase-0-done` on `8b89a8d` (M1). `phase-1-done` on the commit that adds the Phase 1 review entry below (the last commit, as the user asked). `phase-2-done` on the commit that adds the Phase 2 review entry below, the same way.
+
+### M13 Metrics and policy (2026-12-19)
+
+Plan:
+1. `evaluation/`: `policy.py` (council per-DOF policy: which DOF gets absolute and which change errors), `uncertainty.py` (coverage of the 68 and 95 % bands), `change.py` (change errors e_j - e_i over frame pairs of one trial whose first-pass flexions differ by at most 2 deg), `angle_bands.py` (the seven knee-angle bands); unit tests on hand-made inputs. `core/correction/calibration.dof_sd`: the M11 delta-method sd batched over frames (equals `posterior_sd`, test).
+2. Method rows gain `ie_deg`, `true_flexion_deg` and, for row A and row B, `sd_flexion_deg`, `sd_varus_deg` (posterior sd at the first-pass pose). `table.csv` pools flexion and varus as before, so E0 stays equal to M8c.
+3. `learning/angle_oracle.py` and method `oracle_angle` (CALIB_ORACLE): per body, a ridge spline over first-pass flexion fitted to Kabsch's own flexion, varus and IE errors on its test motions, subtracted in-sample.
+4. Runner: `summary.csv` (per method and K: errors per knee-angle band by true flexion, matched-flexion change errors for varus and IE, coverage where an sd exists) and the same in `table.md`.
+5. `configs/experiments/e0_m13.json` (skel_pop32_c00 and c09) run in the background; five-line reading here.
 
 ### Skinning check on skel_pop32_e10_shared_slide (2026-12-19, report only)
 

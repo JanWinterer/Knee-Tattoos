@@ -168,3 +168,16 @@ def test_every_frame_failing_gives_the_plain_columns():
     df = results_table([0, 1], [estimate_frame({}, SEGMENT_MAP, calib) for _ in range(2)], 'right')
     assert 'flexion_first_pass_deg' not in df.columns and 'flags' not in df.columns
     assert df['status'].tolist() == ['TOO_FEW', 'TOO_FEW']
+
+
+def test_dof_sd_equals_posterior_sd_per_frame():
+    """The batched delta method (M13 coverage) gives the per-frame posterior_sd for every frame."""
+    calib = cc.calibrate_correction(BASE, fitted(1.0), HOLDS, SEGMENT_MAP, k=1)
+    poses = np.stack([estimate_frame(markers_at(deg), SEGMENT_MAP, calib).T_FT_first_pass for deg in (5, 45, 100)])
+    flexion = [calib.flexion(T) for T in poses]
+    batched = cc.dof_sd(calib.correction, 'right', poses, flexion)
+    for n, T in enumerate(poses):
+        one = calib.posterior_sd(T)
+        for dof in cc.SD_DOFS:
+            assert batched[dof][n] == pytest.approx(one[dof], rel=1e-9, abs=1e-12)
+    assert batched['flexion_deg'].min() > 0  # tau 1: a real posterior, so the test can fail

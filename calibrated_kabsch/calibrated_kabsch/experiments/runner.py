@@ -28,11 +28,14 @@ import pandas as pd
 
 from calibrated_kabsch.core.correction.calibration import POLICY
 from calibrated_kabsch.data import dataset
+from calibrated_kabsch.evaluation import angle_bands
+from calibrated_kabsch.evaluation.change import MATCH_TOL_DEG
 from calibrated_kabsch.experiments import splits
 from calibrated_kabsch.experiments.config import ExperimentConfig
 from calibrated_kabsch.experiments.features import FEATURE_SETS
 from calibrated_kabsch.experiments.methods import METHODS
 from calibrated_kabsch.experiments.methods.base import Fold, eval_body
+from calibrated_kabsch.experiments.summary import ALL_BANDS, CHANGE_DOFS, summary
 from calibrated_kabsch.learning.consistency import (
     GROUP,
     FoldData,
@@ -47,7 +50,7 @@ from calibrated_kabsch.paths import DATASET_CONFIGS, DATASETS, EXPERIMENTS
 
 logger = logging.getLogger(__name__)
 
-FILES = ('errors.csv', 'table.csv', 'table.md', 'run.json')
+FILES = ('errors.csv', 'table.csv', 'summary.csv', 'table.md', 'run.json')
 ERROR_KEYS = ['dataset', 'train_dataset', 'generator', 'consistency', 'family', 'fold', 'body_id']
 LABELS = ('SYNTHETIC', 'ASSUMED artefact amplitudes', 'TRACKING-ONLY')
 
@@ -205,6 +208,7 @@ def run(config: ExperimentConfig, root: str | Path = EXPERIMENTS, command: str =
     errors = pd.concat(parts, ignore_index=True)
     errors = errors[[*ERROR_KEYS, *(c for c in errors.columns if c not in ERROR_KEYS and c != 'row')]]
     table = results_table(errors, config)
+    summ = summary(errors).assign(feature_set=config.feature_set, config_hash=config.config_hash)
     out = Path(root) / config.name / config.config_hash
     out.mkdir(parents=True, exist_ok=True)
     datasets = [
@@ -236,7 +240,8 @@ def run(config: ExperimentConfig, root: str | Path = EXPERIMENTS, command: str =
     }
     errors.to_csv(out / 'errors.csv', index=False)
     table.to_csv(out / 'table.csv', index=False)
-    (out / 'table.md').write_text(markdown(table, record))
+    summ.to_csv(out / 'summary.csv', index=False)
+    (out / 'table.md').write_text(markdown(table, record) + summary_markdown(summ, record))
     (out / 'run.json').write_text(json.dumps(record, indent=2, default=_plain) + '\n')
     return out
 
@@ -300,3 +305,74 @@ def markdown(table: pd.DataFrame, record: dict) -> str:
     lines += [f'- {s["dataset"]} {s["body_id"]}: {s["extra_holds"]} extra holds, no K {s["ks_missing"]}' for s in short]
     lines += ['- none'] if not short else []
     return '\n'.join([*lines, '']) + '\n'
+
+
+def _ordered(part: pd.DataFrame, order: dict) -> pd.DataFrame:
+    return part.assign(_o=part['method'].map(order)).sort_values(['_o', 'holds'], kind='stable')
+
+
+def summary_markdown(summ: pd.DataFrame, record: dict) -> str:
+    """The M13 sections of table.md: RMSE per knee-angle band, matched-flexion change errors, coverage."""
+    config = record['config']
+    order = {m: i for i, m in enumerate(config['methods'])}
+    bands = angle_bands.band_names()
+    lines = [
+        '# M13 metrics (summary.csv)',
+        '',
+        'Per knee-angle band: RMSE of |error| (deg) by the true flexion, every test body and motion pooled; "all" '
+        f'is the pooled RMSE of the table above. Change: |e_j - e_i| over frame pairs of one body and motion with '
+        f'first-pass flexions within {MATCH_TOL_DEG:g} deg (council policy: varus QUALIFY, IE CHANGE_ONLY), median / '
+        'p95 / RMSE. Coverage: share of frames with |error| inside the 68 and 95 % bands of the posterior sd '
+        '(between-body curve uncertainty only), methods with an sd.',
+        '',
+    ]
+    groups = ['dataset', 'train_dataset', 'family']
+    for (test, train, family), part in summ.groupby(groups, sort=False):
+        lines += [f'## {test} (trained on {train}), {family}', '']
+        b = part[part['kind'] == 'band']
+        for dof in ('flexion_deg', 'varus_deg'):
+            wide = b[b['dof'] == dof].pivot_table(
+                index=['method', 'holds'], columns='band', values='rmse_abs', sort=False
+            )
+            wide = _ordered(wide.reset_index(), order)
+            lines += [
+                f'RMSE per knee-angle band, {dof} (deg):',
+                '',
+                f'| method | K | {ALL_BANDS} | ' + ' | '.join(bands) + ' |',
+                '|---|---|---|' + '---|' * len(bands),
+            ]
+            for r in wide.to_dict('records'):
+                cells = ' | '.join(f'{r.get(n, np.nan):.2f}' for n in [ALL_BANDS, *bands])
+                lines.append(f'| {r["method"]} | {r["holds"]} | {cells} |')
+            lines.append('')
+        c = part[part['kind'] == 'change']
+        if len(c):
+            lines += [
+                'Change errors at matched flexion (deg, median / p95 / RMSE):',
+                '',
+                '| method | K | ' + ' | '.join(CHANGE_DOFS) + ' | pairs |',
+                '|---|---|' + '---|' * len(CHANGE_DOFS) + '---|',
+            ]
+            idx = c.set_index(['method', 'holds', 'dof'])
+            for (m, k), _ in _ordered(c, order).groupby(['method', 'holds'], sort=False):
+                cells = [idx.loc[(m, k, d)] for d in CHANGE_DOFS]
+                text = ' | '.join(f'{x.median_abs:.2f} / {x.p95_abs:.2f} / {x.rmse_abs:.2f}' for x in cells)
+                lines.append(f'| {m} | {k} | {text} | {int(cells[0].n)} |')
+            lines.append('')
+        v = part[part['kind'] == 'coverage']
+        if len(v):
+            lines += [
+                'Coverage of the posterior bands (share of frames; nominal 0.68 / 0.95; median sd in deg):',
+                '',
+                '| method | K | flexion 68 / 95 | varus 68 / 95 | median sd flexion / varus | frames |',
+                '|---|---|---|---|---|---|',
+            ]
+            idx = v.set_index(['method', 'holds', 'dof'])
+            for (m, k), _ in _ordered(v, order).groupby(['method', 'holds'], sort=False):
+                f, w = idx.loc[(m, k, 'flexion_deg')], idx.loc[(m, k, 'varus_deg')]
+                lines.append(
+                    f'| {m} | {k} | {f.coverage_68:.3f} / {f.coverage_95:.3f} | {w.coverage_68:.3f} / '
+                    f'{w.coverage_95:.3f} | {f.median_sd:.2f} / {w.median_sd:.2f} | {int(f.n)} |'
+                )
+            lines.append('')
+    return '\n'.join(lines) + '\n'

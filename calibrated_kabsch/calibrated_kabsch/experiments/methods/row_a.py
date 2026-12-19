@@ -20,7 +20,7 @@ def prior_errors(prior, body: EvalBody, method: str) -> pd.DataFrame:
     parts = []
     for k in body.ks:
         model = prior_plus_holds(prior, body.order[: k + 1], f'{prior.label}; the reference hold and {k} extra holds')
-        parts.append(model_rows(model, body.targets, method, k))
+        parts.append(model_rows(model, body.targets, method, k, with_sd=True))
     return pd.concat(parts, ignore_index=True)
 
 

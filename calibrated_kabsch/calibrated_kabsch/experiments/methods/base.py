@@ -1,6 +1,8 @@
 """What a method is and what it gets: a Method fits once per fold (Fold) and gives per-frame errors per test body
 (EvalBody). The errors have the columns of learning/consistency.py renamed(), method set to the registry name and
-row empty, so consistency.table_rows pools them exactly as M8c did. No new maths: every call is the M8c one."""
+row empty, so consistency.table_rows pools them exactly as M8c did. No new maths: every call is the M8c one.
+M13 adds per frame: the IE error, the true flexion (knee-angle bands) and, for posterior methods, the posterior sd
+of flexion and varus (core/correction/calibration.dof_sd; NaN for methods without one)."""
 
 from __future__ import annotations
 
@@ -10,12 +12,23 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
+from calibrated_kabsch.core import knee_angles
 from calibrated_kabsch.core.correction.band import flags
+from calibrated_kabsch.core.correction.calibration import dof_sd
+from calibrated_kabsch.core.rigid_transforms import inv_T
 from calibrated_kabsch.data.dataset import HOLDS_MOTION
 from calibrated_kabsch.learning.consistency import DOFS, FoldData
 from calibrated_kabsch.learning.preview import corrected_knee, hold_observations, hold_order, knee_errors
 
 COLUMNS = ['motion', 'method', 'row', 'holds', 'frame', 'flags', 'first_pass_flexion_deg', *DOFS]
+M13_COLUMNS = ['ie_deg', 'true_flexion_deg', 'sd_flexion_deg', 'sd_varus_deg']
+ALL_COLUMNS = [*COLUMNS, *M13_COLUMNS]
+
+
+def true_flexion(t) -> np.ndarray:
+    """(P,) true flexion (deg) of a body's targets."""
+    T_true = inv_T(t.B_true['FEMUR']) @ t.B_true['TIBIA']
+    return np.asarray(knee_angles.decompose(T_true, t.side)['flexion_deg'], dtype=float)
 
 
 @dataclass
@@ -60,9 +73,9 @@ def eval_body(d: FoldData, body: str, ks: tuple[int, ...]) -> EvalBody:
     return EvalBody(body, d.family_of[body], d.trials[body], d.targets[body], order, reach)
 
 
-def model_rows(model, targets: dict, method: str, holds: int) -> pd.DataFrame:
+def model_rows(model, targets: dict, method: str, holds: int, with_sd: bool = False) -> pd.DataFrame:
     """Per-frame errors of one correction model (None: plain Kabsch) on every test motion of a body: the calls of
-    preview.preview_body for one method, so the numbers are the same bits."""
+    preview.preview_body for one method, so the numbers are the same bits. with_sd: the model's posterior sd."""
     parts = []
     for motion, t in targets.items():
         if motion == HOLDS_MOTION:
@@ -73,8 +86,16 @@ def model_rows(model, targets: dict, method: str, holds: int) -> pd.DataFrame:
         errors = knee_errors(T_FT, t)
         columns = {'motion': motion, 'method': method, 'row': '', 'holds': holds, 'frame': t.frames}
         extra = {'flags': frame_flags, 'first_pass_flexion_deg': t.flexion_deg}
-        parts.append(pd.DataFrame({**columns, **extra, **{d: errors[d] for d in DOFS}}))
-    return pd.concat(parts, ignore_index=True)[COLUMNS]
+        nan = np.full(len(t.frames), np.nan)
+        sd = dof_sd(model, t.side, t.T_FT, t.flexion_deg) if with_sd else {'flexion_deg': nan, 'varus_deg': nan}
+        m13 = {
+            'ie_deg': errors['ie_deg'],
+            'true_flexion_deg': true_flexion(t),
+            'sd_flexion_deg': sd['flexion_deg'],
+            'sd_varus_deg': sd['varus_deg'],
+        }
+        parts.append(pd.DataFrame({**columns, **extra, **{d: errors[d] for d in DOFS}, **m13}))
+    return pd.concat(parts, ignore_index=True)[ALL_COLUMNS]
 
 
 @dataclass(frozen=True)

@@ -87,6 +87,18 @@ def test_outputs_carry_the_config_hash_and_labels(tiny_run):
     md = (out / 'table.md').read_text()
     assert config.config_hash in md and 'flexion REPORT, varus QUALIFY' in md and '| oracle_floor | 0 |' in md
     assert 'TRACKING-ONLY' in md and 'Bodies short of an asked K' in md
+    # M13: summary.csv and its table.md sections; band 'all' is the pooled RMSE of table.csv
+    assert 'RMSE per knee-angle band' in md and 'Change errors at matched flexion' in md
+    assert 'Coverage of the posterior bands' in md
+    summ = pd.read_csv(out / 'summary.csv', float_precision='round_trip')
+    assert set(summ['kind']) == {'band', 'change', 'coverage'}
+    assert set(summ.loc[summ['kind'] == 'coverage', 'method']) == {'row_A', 'row_B'}
+    table = pd.read_csv(out / 'table.csv', float_precision='round_trip')
+    pooled = summ[(summ['kind'] == 'band') & (summ['band'] == 'all')]
+    keys = ['dataset', 'train_dataset', 'family', 'method', 'holds', 'dof']
+    both = table.merge(pooled, on=keys, suffixes=('', '_summary'))
+    assert len(both) == len(table)
+    np.testing.assert_allclose(both['rmse_abs_summary'], both['rmse_abs'], rtol=1e-12)
 
 
 @pytest.mark.slow

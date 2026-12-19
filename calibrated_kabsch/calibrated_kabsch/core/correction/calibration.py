@@ -115,6 +115,30 @@ def measurement_covariance(holds: list[Hold]) -> dict[str, np.ndarray] | None:
     return {seg: cov for seg in SEGMENTS}
 
 
+def dof_sd(correction, side: str, knee_poses: np.ndarray, flexion_deg) -> dict[str, np.ndarray]:
+    """CorrectionCalibration.posterior_sd for many frames at once (M13 coverage): sd (deg) of flexion and varus,
+    (N,) each, of the corrected knee poses (N, 4, 4) at their first-pass flexions (N,) deg, by the same delta
+    method. correction: anything with predict(segment, flexion_deg) -> (mean (N, 6), cov (N, 6, 6))."""
+    T = np.asarray(knee_poses, dtype=float).reshape(-1, 4, 4)
+    x = np.asarray(flexion_deg, dtype=float).reshape(-1)
+    means, covs = zip(*(correction.predict(seg, x) for seg in SEGMENTS), strict=True)
+    c0 = np.concatenate(means, axis=1)  # (N, 12) femur twist, tibia twist
+    steps = np.concatenate([np.eye(12), -np.eye(12)]) * JACOBIAN_STEP  # (24, 12)
+    shifted = c0[:, None, :] + steps[None]  # (N, 24, 12)
+    E_F, E_T = se3_exp(shifted[..., :6].reshape(-1, 6)), se3_exp(shifted[..., 6:].reshape(-1, 6))
+    poses = np.repeat(T, 24, axis=0)
+    angles = knee_angles.decompose(inv_T(E_F) @ poses @ E_T, side)
+    sigma = np.zeros((len(x), 12, 12))
+    sigma[:, :6, :6], sigma[:, 6:, 6:] = covs  # femur and tibia residuals are independent
+    out = {}
+    for dof in SD_DOFS:
+        a = np.asarray(angles[dof]).reshape(len(x), 24)
+        jac = (a[:, :12] - a[:, 12:]) / (2.0 * JACOBIAN_STEP)  # (N, 12) deg per unit twist
+        var = np.einsum('ni,nij,nj->n', jac, sigma, jac)
+        out[dof] = np.sqrt(np.maximum(var, 0.0))
+    return out
+
+
 @dataclass
 class CorrectionCalibration(Calibration):
     """The base calibration's P0 and B0 plus one patient's correction (module docstring). Build it with

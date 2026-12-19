@@ -4,14 +4,14 @@ import pytest
 
 from calibrated_kabsch.experiments.features import FEATURE_SETS, feature_set
 from calibrated_kabsch.experiments.methods import METHODS
-from calibrated_kabsch.experiments.methods.base import COLUMNS, Fold, eval_body
+from calibrated_kabsch.experiments.methods.base import ALL_COLUMNS, COLUMNS, Fold, eval_body
 from calibrated_kabsch.learning import consistency as con
 from calibrated_kabsch.learning.preview import preview_body
 
 
-def test_registry_has_the_five_methods_of_m12():
-    assert list(METHODS) == ['kabsch', 'holds_only', 'row_A', 'row_B', 'oracle_floor']
-    assert [m for m, x in METHODS.items() if x.oracle] == ['oracle_floor']
+def test_registry_has_the_m12_methods_and_the_m13_angle_oracle():
+    assert list(METHODS) == ['kabsch', 'holds_only', 'row_A', 'row_B', 'oracle_floor', 'oracle_angle']
+    assert [m for m, x in METHODS.items() if x.oracle] == ['oracle_floor', 'oracle_angle']
     assert [m for m, x in METHODS.items() if x.same_family] == ['row_B']
 
 
@@ -40,7 +40,7 @@ def test_every_method_gives_the_m8c_rows_bit_for_bit(tiny_exp):
         assert b.ks == ks
         got = {name: m.errors(states[name], b) for name, m in METHODS.items()}
         for name, frame in got.items():
-            assert list(frame.columns) == COLUMNS, name
+            assert list(frame.columns) == ALL_COLUMNS, name
         for name, prior in (('row_A', states['row_A']), ('row_B', states['row_B'][b.family])):
             ref = con.renamed(preview_body(prior, d.trials[body], ks, targets=d.targets[body])['errors'], 'X')
             for method, mine in (('kabsch', 'kabsch'), ('holds_only', 'holds_only'), ('prior_holds', name)):
@@ -51,7 +51,17 @@ def test_every_method_gives_the_m8c_rows_bit_for_bit(tiny_exp):
                 for column in ('first_pass_flexion_deg', *con.DOFS):
                     np.testing.assert_array_equal(have[column].to_numpy(), want[column].to_numpy())
         oracle = con.oracle_rows(d.targets[body])
-        pd.testing.assert_frame_equal(got['oracle_floor'], oracle[COLUMNS])
+        pd.testing.assert_frame_equal(got['oracle_floor'][COLUMNS], oracle[COLUMNS])
+        # M13 columns: an sd for the posterior rows only, the true flexion and IE error everywhere
+        for name, frame in got.items():
+            has_sd = np.isfinite(frame[['sd_flexion_deg', 'sd_varus_deg']].to_numpy()).any()
+            assert has_sd == (name in ('row_A', 'row_B')), name
+            assert np.isfinite(frame['true_flexion_deg']).mean() > 0.9 and np.isfinite(frame['ie_deg']).any()
+        kabsch, angle = got['kabsch'], got['oracle_angle']
+        for column in ('motion', 'frame', 'first_pass_flexion_deg', 'true_flexion_deg'):
+            np.testing.assert_array_equal(angle[column].to_numpy(), kabsch[column].to_numpy())
+        for dof in ('flexion_deg', 'varus_deg', 'ie_deg'):
+            assert con.rmse(angle[dof].to_numpy()) <= con.rmse(kabsch[dof].to_numpy()) + 1e-9, dof
 
 
 @pytest.mark.slow
