@@ -31,6 +31,8 @@ Keys (all but name, label, generator, n_bodies, motions and mixes have defaults)
     shared_slide            optional, true: sets shared_slide in every slide family of the mixes (every tattoo
                             site of a segment gets the same slide; base.slide_weights; E10 controls). The labels
                             say it. Absent or false: out of the records, the data of before M12 bit for bit
+    placement               optional: the strict tattoo placement rules (sim/placement.py: sectors, distance bands,
+                            two cameras, surface points, spacing; M13b). Absent: today's layout, out of the records
 
 The resolved config (to_dict: every value, the family parameters instead of the folder) goes into
 dataset.json, and its hash into every shard, so the hash changes with any setting that changes the data.
@@ -57,6 +59,7 @@ from calibrated_kabsch.sim.artefacts.base import (
 )
 from calibrated_kabsch.sim.artefacts.registry import get_family, load_family_config, params_record
 from calibrated_kabsch.sim.motion_presets import CALIBRATION_HOLD_FLEXIONS_DEG, PRESETS, calibration_hold_phases
+from calibrated_kabsch.sim.placement import PLACEMENT, PLACEMENT_LABEL, Placement, placement_from_dict
 from calibrated_kabsch.sim.skin_source import BONE_FIXED_LABEL, DEFAULT_SKIN_SOURCE, SKIN_SOURCES
 
 DEFAULT_ARTEFACT_CONFIGS = 'configs/artefacts'
@@ -101,6 +104,7 @@ class DatasetConfig:
     n_tattoos_per_segment: int = 8
     split: Split = Split()
     skin_source: str = DEFAULT_SKIN_SOURCE
+    placement: Placement | None = None
 
     def __post_init__(self):
         problems = []
@@ -170,6 +174,8 @@ class DatasetConfig:
             label = f'{label}; {BONE_FIXED_LABEL}'
         if any(shared_slide(self.params[name]) for name in mix) and SHARED_SLIDE_LABEL not in label:
             label = f'{label}; {SHARED_SLIDE_LABEL}'
+        if self.placement is not None and PLACEMENT_LABEL not in label:
+            label = f'{label}; {PLACEMENT_LABEL}'
         return label
 
     def to_dict(self) -> dict:
@@ -181,6 +187,10 @@ class DatasetConfig:
         values['holds_motion'] = HOLDS_MOTION
         if values['skin_source'] == DEFAULT_SKIN_SOURCE:
             del values['skin_source']  # added in M12: out of to_dict at its default
+        if self.placement is None:
+            del values[PLACEMENT]  # added in M13b: out of to_dict when absent
+        else:
+            values[PLACEMENT] = self.placement.to_dict()
         for key, default in HASHED_IF_SET.items():
             if tuple(values[key]) == default:
                 del values[key]
@@ -240,6 +250,8 @@ def config_from_dict(values: dict) -> DatasetConfig:
     motions, mixes = values.pop('motions', []), values.pop('mixes', [])
     if not isinstance(motions, list) or not (isinstance(mixes, list) and all(isinstance(m, list) for m in mixes)):
         raise ValueError('dataset config: motions must be a list of names, mixes a list of lists of names')
+    if values.get(PLACEMENT) is not None:
+        values[PLACEMENT] = placement_from_dict(values[PLACEMENT])
     if 'hold_flexions_deg' in values:
         values['hold_flexions_deg'] = tuple(float(f) for f in values['hold_flexions_deg'])
     folder = REPO / values.pop('artefact_configs', DEFAULT_ARTEFACT_CONFIGS)
