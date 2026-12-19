@@ -89,6 +89,25 @@ Step 4, tests (done):
 - `tests/test_correction_run.py`: (slow) on `row_a_tiny`, a fold-1 model (K = 0 to 3) and a test body of that fold: the CLI writes the five files, prints the two lines, `estimate.json` has K = 2 and three holds, the median in the summary equals the one of `errors.csv`, the bone poses are finite on OK frames; a holds shard of another body and `--k 9` are refused. (Fast) flag shares and the summary line without truth.
 - `make check` (exit 0, 102 s wall): ruff clean; calibrated_kabsch 1217 passed (77.17 s); marker_tracking 154; viz 127 passed (goldens included: `viz/tests/viewers/test_golden.py` 5 passed, unchanged). `make regression`: 4 passed.
 
+HIGH_RESIDUAL residual, report only (no code change; the threshold rule is decided in M13):
+- Definition as built: per frame and segment, the rms over the cluster, not the largest single tattoo. `core/segment_fit.py` `fit_segment_with_info`: `rms_mm = sqrt(mean_i |M p_i - q_i|^2) * 1000` over the n_used tattoos (calibration tattoos seen in this frame) under the fitted motion M, before any robust rejection (the robust fit is off here). `Targets.rms_mm` stores it; the gate is the 99th percentile per segment over every fitted frame of the training bodies, every motion (holds shard, exam, screw_home, random). A frame is flagged when either segment is above its gate. The largest single-tattoo residual is not stored anywhere today.
+- `skel_pop32`, Kabsch rms (mm) per skin family and segment, every body and motion (366 frames per body), oracle reference-hold calibration on tracked points, as the training targets. Command: a scratch script (`load_fold_data(skel_pop32)`, then per family and segment `np.percentile` of the finite `t.rms_mm[seg]` over the family's bodies and every motion's `Targets`), `OMP_NUM_THREADS=1 .venv/bin/python <scratch>/residual_report.py output/calibrated_kabsch/datasets/skel_pop32` at `f24612b`. The "all" row's p99 is the stored gate (22.79, 12.38 mm). Synthetic, ASSUMED amplitudes, TRACKING-ONLY.
+
+| family | segment | bodies | frames | median | p90 | p99 |
+|---|---|---|---|---|---|---|
+| hip_driven | FEMUR | 8 | 2928 (0 failed) | 5.28 | 16.94 | 21.58 |
+| hip_driven | TIBIA | 8 | 2928 (0 failed) | 3.07 | 9.77 | 13.63 |
+| hysteresis | FEMUR | 8 | 2928 (0 failed) | 4.06 | 11.38 | 12.62 |
+| hysteresis | TIBIA | 8 | 2928 (0 failed) | 2.51 | 7.40 | 10.20 |
+| linear_rigid | FEMUR | 8 | 2928 (0 failed) | 5.64 | 18.75 | 24.41 |
+| linear_rigid | TIBIA | 8 | 2928 (0 failed) | 3.01 | 8.89 | 12.43 |
+| nonlinear_flexion | FEMUR | 8 | 2928 (0 failed) | 4.00 | 11.25 | 14.00 |
+| nonlinear_flexion | TIBIA | 8 | 2928 (0 failed) | 2.55 | 7.70 | 8.85 |
+| all | FEMUR | 32 | 11712 (0 failed) | 4.77 | 12.60 | 22.79 |
+| all | TIBIA | 32 | 11712 (0 failed) | 2.80 | 8.25 | 12.38 |
+
+- Reading: the femur rms is about twice the tibia rms in every family; linear_rigid and hip_driven have the heaviest tails (femur p99 24.4 and 21.6 mm). One pooled gate per segment therefore flags mostly linear_rigid and hip_driven frames: about 1 % of the pooled frames by construction, unevenly across the families. M13 decides the rule (pooled or per family, cluster rms or largest tattoo, which percentile).
+
 ### M10 Save and load the fitted correction (2026-12-19)
 
 User (2026-12-19): the M8c close is approved (corrected oracle and varus numbers kept, pytest-xdist stays). Small CI fix first: pip caching in both CI jobs, report the new job times. Then M10 and M11 (compressed path).
