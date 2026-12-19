@@ -510,6 +510,7 @@ The written story is `docs/plan/STORY.md`.
   - Positive: the hysteresis family. Direction of motion must help.
 - Measures: error per DOF and K, by knee-angle band (M13 bands), clear-win rule (5.5) against row A with knee angle only.
 - Caveat: in simulation the generator decides the link between deformation and slide. A gain in E10 shows the method can use the link where it exists, not that real skin has it.
+- Caveat (user, 2026-12-19): with the strict placement, tattoos are points inside mesh triangles that move by linear interpolation, so the simulator shows no skin deformation finer than the mesh edge length (about 30 mm on the thigh). An E10 null result on SKEL means no information at that scale, not none in the skin.
 
 ### E11: real-leg pilot (user, 2026-12-19)
 
@@ -526,6 +527,7 @@ The written story is `docs/plan/STORY.md`.
 ### Strict tattoo placement and honest uncertainty (user, 2026-12-19, before M14)
 
 - Placement follows the council's strictest site rules (report 02, section A2.7), decided from surgical constraints, not from error results; when in doubt, exclude. Femur: distal lateral thigh over the iliotibial band, 80 to 150 mm above the joint line, normals lateral to anterolateral only (no medial or anterior thigh: incision and quadriceps; no proximal thigh: tourniquet; no condyles; no posterior thigh). Tibia: anteromedial face, middle third of the tibia length only, normals anteromedial only (no upper shank, distal third, malleoli, calf, lateral shank). Two cameras: lateral for the thigh, anteromedial for the shank; every tattoo faces its camera within 60 deg in every pose. Fewer than 6 admissible sites on a segment of any body: stop and report, never relax the rules. Numeric reading of the words: `PROGRESS.md` M13b.
+- Sites are surface points inside mesh triangles (barycentric, moving by interpolation of the triangle's vertices), the rules evaluated per point with interpolated normals; 8 tattoos per segment by farthest-point sampling, at least 15 mm apart. Stop if fewer than 6 points at 15 mm spacing fit on any body; fewer femur tattoos only on the user's decision (user, 2026-12-19; the vertex count of `PROGRESS.md` M13b had the femur below 6 sites on 29 of 32 bodies).
 - Datasets with this placement carry the suffix `_strict`. MAIN_DATASET moves to them only if the M8c conclusions hold there (prior helps at K = 0 only, holds only near the floor from K = 1).
 - Uncertainty: predictive sd = sqrt(posterior variance + noise variance), noise variance per DOF, K and knee-angle band from the error spread of holds only on the training bodies (inner cross-validation). Target coverage on test bodies: 68 % band 60 to 76 %, 95 % band 90 to 98 %.
 - Change errors pair frames by first-pass flexion (approved). M14 close runs `/code-review` only; `/simplify` stays in January week 1.

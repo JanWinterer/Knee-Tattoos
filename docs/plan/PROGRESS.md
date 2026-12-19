@@ -25,7 +25,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M11 Holds, fine-tuning, estimator integration | DONE (compressed: CorrectionCalibration, estimate CLI) | see `git log --grep '^M11'`, tags `m11-done`, `phase-3-done` | 2026-12-19 |
 | M12 Methods, experiments, runner | DONE | see `git log --grep '^M12'`, tag `m12-done` | 2026-12-19 |
 | M13 Metrics and policy | DONE | see `git log --grep '^M13'`, tag `m13-done` | 2026-12-19 |
-| M13b Strict placement and coverage fix (before M14) | STOPPED (stop rule a: femur has fewer than 6 admissible sites on 29 of 32 bodies; user decides) | see `git log --grep '^M13b'` | 2026-12-19 |
+| M13b Strict placement and coverage fix (before M14) | IN PROGRESS (surface points, user, 2026-12-19) | see `git log --grep '^M13b'` | 2026-12-19 |
 | M14 Comparison figures and dashboard | TODO | | |
 | M15 Demo and release | TODO | | |
 
@@ -85,6 +85,15 @@ Site count before step 1 (stop rule a fired, report only, no code or data change
   Femur admissible counts: 2 sites on 9 bodies, 3 on 14, 4 on 3, 5 on 3, 6 on 3. No body has 8.
 - Reading: the femur region (70 mm high, a 45 deg arc of the thigh, about 60 mm wide) holds about two rings of the SKEL leg mesh (691 skin vertices on the leg, edges about 30 mm in the band), so 3 to 8 vertices fall in it and the lateral camera check removes about two more. The tibia region passes on every body. Physically, a 70 x 60 mm patch also holds only about four 30 mm tattoos side by side.
 - Stopped here as rule a says; rules not relaxed. Step 1 (the placement setting) not started, because its form depends on the decision. Options for the user: (1) sites at surface points inside the mesh triangles (barycentric, carried by the same skinning) instead of vertices, rules unchanged; caveat: points inside one triangle move by linear interpolation, so close sites add little independent skin information; (2) fewer femur tattoos per body (3 is the rigid-fit minimum), which changes the 6-site rule; (3) different site rules; any of these is the user's call.
+
+User decision (2026-12-19), recorded before any new number (also MASTER_PLAN 9 and E10):
+a. Femur and tibia tattoos sit at surface points inside mesh triangles (barycentric, moving with the skin by interpolation of the triangle's vertices). The site rules stay exactly as recorded in `d45dd77` (sectors, distance bands, camera facing in every frame, tilt limit), evaluated per surface point with interpolated normals.
+b. 8 tattoos per segment by farthest-point sampling over the admissible surface, minimum spacing 15 mm. Stop rule: at least 6 points with 15 mm spacing must fit in the admissible region on every body; if any body fails, stop and report. Never relax the site rules. Fallback only on the user's decision: fewer femur tattoos.
+c. Caveat in MASTER_PLAN E10: points inside one triangle move by linear interpolation, so the simulator shows no skin deformation finer than the mesh edge length (about 30 mm on the thigh). An E10 null result on SKEL means no information at that scale, not none in the skin.
+- Camera facing is checked on every frame of every motion of the body (holds, exam, screw_home, random), not only the holds.
+- How the words become numbers (mine): candidate points are the centroids of an 8 x 8 subdivision of every skin triangle whose three vertices belong to the segment's bone (each stands for 1/64 of its triangle's area, which gives the admissible area); a point's normal is the normalised barycentric mix of the vertex normals. "Points that fit at 15 mm": greedy farthest-point sampling over the admissible points at pose 0 from the most distal one, stopped when the next point would be closer than 15 mm to a chosen one (a maximal 15 mm set). The tattoos are its first 8.
+
+Plan (replaces steps 1 and 2 above): 1. `placement` dataset setting (sectors, distances, cameras, surface points, spacing), absent = today, committed config hashes unchanged (test). 2. Strict layout in generation (all motions exported before the layout; depth noise along each tattoo's own camera), per-body report and three PNG per segment. Steps 3 to 6 as above; step 5 as decision b above.
 
 ### M13 Metrics and policy (2026-12-19)
 
