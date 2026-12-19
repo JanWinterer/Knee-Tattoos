@@ -15,7 +15,7 @@ A Kabsch fit sees only how the tattoos move relative to each other. When all the
 Source: the M8c run on 32 SKEL bodies per dataset, 4-fold split by body (`docs/plan/M8C_RESULT.md`, command and table in `PROGRESS.md` M8c, `output/calibrated_kabsch/consistency_dof/table.csv`).
 
 1. **One hold at 90 deg removes most of the simulated error.** Flexion RMSE at consistency 0 drops from 2.45 to 3.46 deg (plain Kabsch) to 0.73 to 1.10 deg with the reference hold plus one hold at 90 deg (hip_driven, linear_rigid, nonlinear_flexion). Hysteresis is the exception: 2.98 to 2.06 deg.
-2. **The population prior replaces up to three quarters of one hold at K = 0** (18 to 73 % of the first hold's flexion gain in 10 of 12 family and consistency pairs) **and adds nothing measurable after** (within 0.05 deg of holds only from K = 1 on).
+2. **With no extra hold, the population prior removes most of the error all simulated bodies share.** A control with all skin-slide models switched off shows this shared error comes mainly from the SKEL body model's skin deformation (Kabsch 4.4 deg flexion RMSE, prior 0.43 deg). Whether real legs share such a pattern is untested. With one or more holds, the result does not depend on the error source: holds remove most of the error, and no flexion-based correction removes the rest.
 3. **The error left between holds does not depend on knee angle alone.** The oracle floor, a per-body best correction curve over flexion fitted with truth (CALIB_ORACLE, a reference, never a result), still leaves 0.62 to 1.98 deg flexion RMSE at consistency 0.
    The oracle floor is fitted in pose space (the bone twist), so it can sit above holds only in angle error; M13's angle-space floor replaces it.
 4. **So the limit is the slide shared by all observed skin on a bone.** The open question is whether anything observable, beyond knee angle, tracks that slide.
@@ -39,4 +39,5 @@ We record 1 to 3 volunteers with the D456 camera, tattoos or stickers, and point
 - **ASSUMED amplitudes.** The artefact amplitudes and the population consistency are assumptions. The gains scale with them.
 - **TRACKING-ONLY.** The calibration is the oracle at the reference hold, and the holds carry true bone poses. Real touches add noise.
 - **The generator decides the link** between deformation and slide in E10. A gain there shows the method can use such a link, not that real skin has one. E11, and E9 if the data arrives, are the checks against real legs.
+- **SKEL skin is not skin.** A SKEL skin vertex is a point on a fitted surface, not a material point of skin like a tattoo. Its motion under skinning is shared by all simulated bodies; real skin may not share it.
 - Small numbers: 8 bodies per family.

@@ -25,7 +25,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M11 Holds, fine-tuning, estimator integration | DONE (compressed: CorrectionCalibration, estimate CLI) | see `git log --grep '^M11'`, tags `m11-done`, `phase-3-done` | 2026-12-19 |
 | M12 Methods, experiments, runner | DONE | see `git log --grep '^M12'`, tag `m12-done` | 2026-12-19 |
 | M13 Metrics and policy | DONE | see `git log --grep '^M13'`, tag `m13-done` | 2026-12-19 |
-| M13b Strict placement and coverage fix (before M14) | IN PROGRESS (steps 1 to 5b done: strict datasets, M8c conclusions hold, predictive sd 95 % band in target, 68 % too wide on c00 from heavy tails, K = 0 gain at c00 is shared SKEL skinning; next: step 6) | see `git log --grep '^M13b'` | 2026-12-19 |
+| M13b Strict placement and coverage fix (before M14) | IN PROGRESS (steps 1 to 5b done: strict datasets, M8c conclusions hold, predictive sd 95 % band in target, 68 % too wide on c00 from heavy tails, K = 0 gain at c00 is shared SKEL skinning; decisions a to c recorded; next: step 6) | see `git log --grep '^M13b'` | 2026-12-19 |
 | M14 Comparison figures and dashboard | TODO | | |
 | M15 Demo and release | TODO | | |
 
@@ -231,6 +231,11 @@ Step 5b, shared-error check (same commit and script):
 - Reading (2 lines):
   1. Yes for Kabsch: with every skin artefact off, strict Kabsch already has 4.40 deg flexion and 4.34 deg varus RMSE (c00: 5.55 / 5.95; old layout c00 per family 1.47 to 3.55 flexion, step 4), so most of the strict Kabsch error is SKEL skinning at the strict sites (linear blend skinning moves the small patches with the knee), not skin artefact.
   2. Yes for the K = 0 gain: that skinning error is nearly the same curve on every body, so row A at K = 0 removes it on sta_off (flexion RMSE 4.40 to 0.43, varus 4.34 to 0.84 deg) and that shared part is what it removes at consistency 0 on c00 (5.55 to 3.62, 5.95 to 3.90). The K = 0 prior gain at consistency 0 is a simulator effect (body-independent skinning), not evidence that a prior learns skin slide.
+
+User decisions after step 5b (2026-12-19), recorded before step 6 (also MASTER_PLAN 9 and E10, STORY.md):
+a. 5b result accepted: on the strict layout most simulated error comes from SKEL's skin deformation, not the skin-slide models (strict sta_off Kabsch 4.40 deg flexion RMSE against 5.55 with all artefacts, step 5b table). The K = 0 prior gain is the prior learning this shared skinning pattern. STORY.md's K = 0 claim replaced by the user's wording; added: a SKEL skin vertex is a point on a fitted surface, not a material point of skin like a tattoo.
+b. E10 in January: SKEL skin is confounded by skinning, so the main E10 dataset becomes `bone_fixed` skin plus the slide families (control 1 style with the families on).
+c. Coverage accepted for the demo: the 95 % band in target; the 68 % band too wide on c00 from heavy tails; not calibrated per family. Reusing the outer tau in the inner fits (step 5) is approved.
 
 ### M13 Metrics and policy (2026-12-19)
 

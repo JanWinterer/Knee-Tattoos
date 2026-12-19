@@ -510,6 +510,8 @@ The written story is `docs/plan/STORY.md`.
   - Positive: the hysteresis family. Direction of motion must help.
 - Measures: error per DOF and K, by knee-angle band (M13 bands), clear-win rule (5.5) against row A with knee angle only.
 - Caveat: in simulation the generator decides the link between deformation and slide. A gain in E10 shows the method can use the link where it exists, not that real skin has it.
+- Main dataset (user, 2026-12-19, after M13b step 5b): SKEL skin is confounded by skinning (strict sta_off, every skin artefact off: Kabsch 4.40 deg flexion RMSE against 5.55 with all artefacts on, `PROGRESS.md` M13b step 5b). The main E10 dataset is therefore `bone_fixed` skin plus the four slide families (control 1 style with the families on); SKEL-skin datasets stay as a secondary check.
+- Caveat (user, 2026-12-19): a SKEL skin vertex is a point on a fitted surface, not a material point of skin like a tattoo; its motion under skinning is not skin motion.
 - Caveat (user, 2026-12-19): with the strict placement, tattoos are points inside mesh triangles that move by linear interpolation, so the simulator shows no skin deformation finer than the mesh edge length (about 30 mm on the thigh). An E10 null result on SKEL means no information at that scale, not none in the skin.
 
 ### E11: real-leg pilot (user, 2026-12-19)
@@ -533,6 +535,8 @@ The written story is `docs/plan/STORY.md`.
 - Demo fallback: if the E0 table on `_strict` and the coverage fix are not done by Monday evening (2026-12-21), the demo uses the old datasets plus one slide on strict placement in progress.
 - Datasets with this placement carry the suffix `_strict`. MAIN_DATASET moves to them only if the M8c conclusions hold there (prior helps at K = 0 only, holds only near the floor from K = 1).
 - Uncertainty: predictive sd = sqrt(posterior variance + noise variance), noise variance per DOF, K and knee-angle band from the error spread of holds only on the training bodies (inner cross-validation). Target coverage on test bodies: 68 % band 60 to 76 %, 95 % band 90 to 98 %.
+- Coverage accepted for the demo (user, 2026-12-19, after M13b step 5): the noise comes from row A's own inner cross-validation errors (not holds only, which would count the between-holds error twice); the 95 % band is in target, the 68 % band too wide on c00 from heavy tails, the bands are not calibrated per family; inner fits reuse the outer tau (approved). Quantile intervals per band are the January fix.
+- Shared error (user, 2026-12-19, after M13b step 5b): on the strict layout most simulated error is SKEL skin deformation, shared by all bodies; the K = 0 prior gain is the prior learning that pattern. Whether real legs share such a pattern is untested.
 - Change errors pair frames by first-pass flexion (approved). M14 close runs `/code-review` only; `/simplify` stays in January week 1.
 
 ---
