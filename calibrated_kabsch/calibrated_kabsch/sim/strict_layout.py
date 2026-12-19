@@ -195,18 +195,22 @@ def layout_record(segments: dict[str, SegmentLayout], npz: dict, placement: Plac
     """Arrays for the layout file of a body (layout/<body_id>.npz; knee_viz draws them): pose-0 skin mesh, the
     cameras, and per segment the candidates, the admissible mask, the placed tattoos and the report numbers."""
     cams = strict_cameras(npz, placement)
+    length = tibia_length(npz)
     out = {
         'body_id': np.array(body_id),
         'side': np.array(str(npz['side'])),
         'skin_verts0': np.asarray(npz['skin_verts_no_sta'], dtype=float)[0],
         'skin_faces': np.asarray(npz['skin_faces']),
         'knee0': knee_centre(npz),
-        'tibia_length_m': np.array(tibia_length(npz)),
+        'tibia_length_m': np.array(length),
         'T_world_cam_FEMUR': cams['FEMUR'],
         'T_world_cam_TIBIA': cams['TIBIA'],
     }
     for segment, s in segments.items():
+        near, far = placement.rule(segment).band_m(length)
+        sign = 1.0 if segment == 'FEMUR' else -1.0
         out |= {
+            f'{segment}_band_m': np.sort(sign * np.array([near, far])),  # signed heights above the knee centre
             f'{segment}_candidates': s.candidates,
             f'{segment}_admissible': s.admissible,
             f'{segment}_placed': s.placed,

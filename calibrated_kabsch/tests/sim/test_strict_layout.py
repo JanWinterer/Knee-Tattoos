@@ -24,6 +24,7 @@ from calibrated_kabsch.sim.strict_layout import (
     interpolate,
     knee_centre,
     lateral_direction,
+    layout_record,
     strict_cameras,
     subdivision_weights,
     tibia_length,
@@ -140,3 +141,17 @@ def test_depth_noise_runs_along_each_markers_own_camera():
 def test_layout_is_deterministic(moved, strict):
     again, _ = strict_body_layout([npz for npz, _ in moved], placement_from_dict(WIDE), 6)
     assert np.array_equal(again.triangles, strict[0].triangles) and np.array_equal(again.weights, strict[0].weights)
+
+
+def test_layout_record_holds_the_band_as_signed_heights(moved, strict):
+    _, segments = strict
+    npz0 = moved[0][0]
+    placement = placement_from_dict(WIDE)
+    record = layout_record(segments, npz0, placement, 'b0')
+    near, far = placement.rule('TIBIA').band_m(tibia_length(npz0))
+    assert np.allclose(record['FEMUR_band_m'], [0.06, 0.2])
+    assert np.allclose(record['TIBIA_band_m'], [-far, -near])
+    for segment, s in segments.items():
+        h = (s.placed - knee_centre(npz0)) @ SKEL_UP
+        lo, hi = record[f'{segment}_band_m']
+        assert (h >= lo - 1e-12).all() and (h <= hi + 1e-12).all()

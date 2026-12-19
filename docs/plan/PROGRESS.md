@@ -142,6 +142,12 @@ Step 1 with screw_home_supine (passes the stop rule on every body):
 
 - Reading: with the hip flexing, screw_home_supine keeps the whole tibia region in view (as exam does). The tibia is now limited by `random` alone (its random hip and knee curves), worst on skel_017 (9.6 cm2, 7 points at 15 mm, so 7 tibia tattoos there: the stop rule needs 6, the layout places up to 8). The femur is limited by the holds (hip 55, knee 110 deg), unchanged from the stopped count. Old datasets and the old `screw_home` unchanged.
 
+Step 2 figure (for a check by eye):
+- Code: `knee_viz/plots/placement.py` and `python -m knee_viz placement <layout folder> --out <folder>`: per segment one PNG, three bodies (smallest, median and largest admissible area of that segment), the pose-0 SKEL skin seen from the segment's own camera (orthographic, painter's order, back faces culled; vertical axis = height above the knee centre, mm), admissible surface points, placed tattoos with their index, the distance band. `strict_layout.layout_record` gains `<segment>_band_m` (signed band heights above the knee centre). Tests `viz/tests/plots/test_placement.py` (hand-made cylinder layouts: view axes, culling, body pick, one PNG per segment, old files refused), `tests/sim/test_strict_layout.py::test_layout_record_holds_the_band_as_signed_heights`. `make check-fast` exit 0 (1368 passed, 38.8 s; marker_tracking 154; viz 131), log `outputs/logs/m13b_step2_check_fast.log`.
+- Command: `.venv/bin/python outputs/logs/add_band_to_layouts.py configs/datasets/skel_pop32_strict_c00.json outputs/strict_layout_supine` (the step 1 layout files were written before the band key; it adds the band from the same config), then `.venv/bin/python -m knee_viz placement outputs/strict_layout_supine --out docs/plan/figures`.
+- Figures: `docs/plan/figures/placement_femur.png` (skel_000 22.4 cm2, skel_020 30.5, skel_017 40.0), `docs/plan/figures/placement_tibia.png` (skel_017 9.6 cm2, skel_024 44.6, skel_010 63.7). Synthetic SKEL bodies at pose 0.
+- What they show: the femur region is a slanted parallelogram between 80 and 150 mm, about 40 to 60 mm wide; the tibia region is a strip about 30 to 60 mm wide in the middle third. On skel_017 the tibia region is two islands (upper 3, lower 4 tattoos): `random` removes its middle.
+
 ### M13 Metrics and policy (2026-12-19)
 
 Plan:
