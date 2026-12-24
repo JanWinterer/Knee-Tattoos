@@ -7,7 +7,7 @@ import pytest
 from calibrated_kabsch.core.correction.basis import FlexionBasis
 from calibrated_kabsch.core.segments import SEGMENTS
 from calibrated_kabsch.learning.fit_population import BodyRows
-from calibrated_kabsch.learning.preview import HoldObservation
+from calibrated_kabsch.learning.holds import HoldObservation
 from calibrated_kabsch.learning.residual import fit_residual_prior, residual_rows
 
 X = np.linspace(0.0, 120.0, 241)

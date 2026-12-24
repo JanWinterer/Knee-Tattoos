@@ -20,8 +20,8 @@ def shard_of(folder, body, motion):
 
 
 @pytest.mark.slow
-def test_cli_writes_the_files_and_the_summary(row_a_tiny, tmp_path, capsys):
-    folder, _ = row_a_tiny
+def test_cli_writes_the_files_and_the_summary(tiny, tmp_path, capsys):
+    folder = tiny
     model = store.save(fit_model(folder, fold=1, ks=(0, 1, 2)), tmp_path / 'model')
     body = store.load(model).fit['test_bodies'][0]  # a body the fold model never saw
     trial, holds = shard_of(folder, body, 'knee_bend'), shard_of(folder, body, HOLDS_MOTION)

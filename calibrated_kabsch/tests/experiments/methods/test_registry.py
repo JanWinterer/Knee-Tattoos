@@ -1,16 +1,30 @@
 import numpy as np
-import pandas as pd
 import pytest
 
+from calibrated_kabsch.core import knee_angles
+from calibrated_kabsch.evaluation.error_table import error_stats
+from calibrated_kabsch.experiments.evaluate import evaluate, kfold
 from calibrated_kabsch.experiments.features import FEATURE_SETS, feature_set
 from calibrated_kabsch.experiments.methods import METHODS
-from calibrated_kabsch.experiments.methods.base import ALL_COLUMNS, COLUMNS, Fold, eval_body
-from calibrated_kabsch.learning import consistency as con
-from calibrated_kabsch.learning.preview import preview_body
+from calibrated_kabsch.experiments.methods.base import eval_body
+from calibrated_kabsch.learning import fit_model
+from calibrated_kabsch.learning.folds import load_fold_data
+
+NEED_BONES = [m for m in METHODS if m != 'oracle_angle']  # the angle oracle corrects angles only
 
 
-def test_registry_has_the_m12_methods_and_the_m13_angle_oracle():
-    assert list(METHODS) == ['kabsch', 'holds_only', 'row_A', 'row_B', 'oracle_floor', 'oracle_angle']
+def test_registry_ids_never_change():
+    """The ids are in saved configs and results."""
+    assert list(METHODS) == [
+        'kabsch',
+        'holds_only',
+        'row_A',
+        'row_B',
+        'oracle_floor',
+        'oracle_angle',
+        'prior_spline',
+        'prior_spline_untuned',
+    ]
     assert [m for m, x in METHODS.items() if x.oracle] == ['oracle_floor', 'oracle_angle']
     assert [m for m, x in METHODS.items() if x.same_family] == ['row_B']
 
@@ -25,50 +39,66 @@ def test_only_knee_angle_is_built():
         feature_set('hip')
 
 
+@pytest.fixture(scope='module')
+def first_fold(tiny):
+    d = load_fold_data(tiny)
+    return next(evaluate(kfold(d, (0, 1, 2))[:1], METHODS))
+
+
 @pytest.mark.slow
-def test_every_method_gives_the_m8c_rows_bit_for_bit(tiny_exp):
-    """The registry calls the M8c code: kabsch, holds only and rows A and B equal preview_body's rows of the same
-    prior, the oracle equals consistency.oracle_rows, every frame and bit."""
-    d = con.load_fold_data(tiny_exp)
-    ks = (0, 1, 2)
-    test = [b for b in d.bodies if d.fold_of[b] == 0]
-    train = [b for b in d.bodies if d.fold_of[b] != 0]
-    fold = Fold('fold 0', d, train, d, test, con.N_FOLDS, ks, 'knee_angle', 'tiny, fold 0')
-    states = {name: m.fit(fold)[0] for name, m in METHODS.items()}
-    for body in test:
-        b = eval_body(d, body, ks)
-        assert b.ks == ks
-        got = {name: m.errors(states[name], b) for name, m in METHODS.items()}
-        for name, frame in got.items():
-            assert list(frame.columns) == ALL_COLUMNS, name
-        for name, prior in (('row_A', states['row_A'][0]), ('row_B', states['row_B'][b.family])):
-            ref = con.renamed(preview_body(prior, d.trials[body], ks, targets=d.targets[body])['errors'], 'X')
-            for method, mine in (('kabsch', 'kabsch'), ('holds_only', 'holds_only'), ('prior_holds', name)):
-                want = ref[ref['method'] == method].reset_index(drop=True)
-                have = got[mine].reset_index(drop=True)
-                for column in ('motion', 'holds', 'frame', 'flags'):
-                    assert have[column].tolist() == want[column].tolist(), (name, mine, column)
-                for column in ('first_pass_flexion_deg', *con.DOFS):
-                    np.testing.assert_array_equal(have[column].to_numpy(), want[column].to_numpy())
-        oracle = con.oracle_rows(d.targets[body])
-        pd.testing.assert_frame_equal(got['oracle_floor'][COLUMNS], oracle[COLUMNS])
-        # M13 columns: an sd for the posterior rows only, the true flexion and IE error everywhere
-        for name, frame in got.items():
-            has_sd = np.isfinite(frame[['sd_flexion_deg', 'sd_varus_deg']].to_numpy()).any()
-            assert has_sd == (name in ('row_A', 'row_B')), name
-            assert np.isfinite(frame['true_flexion_deg']).mean() > 0.9 and np.isfinite(frame['ie_deg']).any()
-        kabsch, angle = got['kabsch'], got['oracle_angle']
-        for column in ('motion', 'frame', 'first_pass_flexion_deg', 'true_flexion_deg'):
-            np.testing.assert_array_equal(angle[column].to_numpy(), kabsch[column].to_numpy())
+@pytest.mark.parametrize('method', list(METHODS))
+def test_every_method_returns_complete_estimates(first_fold, method):
+    """What a new method must give: one Estimate per K and motion, with an error for every DOF it estimates, the bone
+    poses the viewers draw, and a band sd only where it has a posterior."""
+    ks = {0, 1, 2} if METHODS[method].fit.__name__ == 'fit' else {0}
+    for result in first_fold.bodies:
+        estimates = result.estimates[method]
+        assert {e.holds for e in estimates} == ks and {e.method for e in estimates} == {method}
+        for e in estimates:
+            n = len(e.targets.frames)
+            assert set(e.errors) == set(knee_angles.DOF) and all(len(v) == n for v in e.errors.values())
+            assert np.isfinite(e.errors['flexion_deg']).mean() > 0.9 and e.out_of_band.shape == (n,)
+            assert (e.bones is not None) == (method in NEED_BONES)
+            assert bool(e.sd) == method.startswith(('row_', 'prior_'))
+            assert len(e.table()) == n
+    assert not first_fold.records['kabsch'] and (method in first_fold.fitted)
+
+
+@pytest.mark.slow
+def test_the_oracles_are_a_lower_bound_of_kabsch(first_fold):
+    def rmse(result, method, dof):
+        return error_stats(np.concatenate([e.errors[dof] for e in result.estimates[method]]))['rmse_abs']
+
+    for result in first_fold.bodies:
         for dof in ('flexion_deg', 'varus_deg', 'ie_deg'):
-            assert con.rmse(angle[dof].to_numpy()) <= con.rmse(kabsch[dof].to_numpy()) + 1e-9, dof
+            assert rmse(result, 'oracle_angle', dof) <= rmse(result, 'kabsch', dof) + 1e-9, dof
+        assert not any(e.out_of_band.any() for e in result.estimates['oracle_floor'])
 
 
 @pytest.mark.slow
-def test_a_body_short_of_a_k_leaves_that_k_out(tiny_exp):
-    d = con.load_fold_data(tiny_exp)
-    body = d.bodies[0]
-    extra = len(eval_body(d, body, (0,)).order) - 1
-    b = eval_body(d, body, (0, extra, extra + 1))
-    assert b.ks == (0, extra)
-    assert set(METHODS['holds_only'].errors(None, b)['holds']) == {0, extra}
+def test_a_body_short_of_a_k_leaves_that_k_out(tiny):
+    d = load_fold_data(tiny)
+    body = eval_body(d, d.bodies[0], (0, 3, 4))  # the tiny bodies have 3 extra holds
+    assert body.extra_holds == 3 and body.ks == (0, 3)
+
+
+@pytest.mark.slow
+def test_tuning_never_sees_the_test_bodies(tiny, monkeypatch):
+    seen = []
+
+    def spy(real):
+        def wrapped(bodies, inner_fold, data, fit, *args, **kwargs):
+            seen.append(set(bodies) | set(inner_fold) | set(data))
+            return real(bodies, inner_fold, data, fit, *args, **kwargs)
+
+        return wrapped
+
+    monkeypatch.setattr(fit_model, 'tune_prior', spy(fit_model.tune_prior))
+    monkeypatch.setattr(fit_model, 'tune_prior_per_k', spy(fit_model.tune_prior_per_k))
+    tested = []
+    for result in evaluate(kfold(load_fold_data(tiny), (1,)), ('row_A', 'row_B', 'prior_spline')):
+        calls, seen[:] = list(seen), []
+        assert len(calls) == 2 + len(result.fold.test_families)
+        assert not set().union(*calls) & set(result.fold.test_bodies)
+        tested += result.fold.test_bodies
+    assert sorted(tested) == load_fold_data(tiny).bodies  # and every body is tested once

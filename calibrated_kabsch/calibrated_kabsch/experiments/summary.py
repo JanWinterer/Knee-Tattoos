@@ -16,8 +16,8 @@ import numpy as np
 import pandas as pd
 
 from calibrated_kabsch.evaluation import angle_bands, change, policy, uncertainty
-from calibrated_kabsch.learning.consistency import DOFS, rmse
-from calibrated_kabsch.learning.preview import abs_stats
+from calibrated_kabsch.evaluation.error_table import error_stats, n_finite
+from calibrated_kabsch.learning.targets import DOFS
 
 KEYS = ['dataset', 'train_dataset', 'family', 'method', 'holds']
 ALL_BANDS = 'all'
@@ -26,8 +26,7 @@ CHANGE_DOFS = tuple(policy.change_dofs(['flexion_deg', 'varus_deg', 'ie_deg']))
 
 
 def _stats(values: np.ndarray) -> dict:
-    median, p95, n = abs_stats(values)
-    return {'median_abs': median, 'p95_abs': p95, 'rmse_abs': rmse(values), 'n': n}
+    return {**error_stats(values), 'n': n_finite(values)}
 
 
 def band_rows(errors: pd.DataFrame) -> pd.DataFrame:

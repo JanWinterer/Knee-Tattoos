@@ -11,8 +11,8 @@ import logging
 import time
 
 from calibrated_kabsch.core.correction import store
-from calibrated_kabsch.learning.consistency import HOLDS, N_FOLDS
 from calibrated_kabsch.learning.fit_model import fit_model, resolve_dataset
+from calibrated_kabsch.learning.folds import HOLDS, N_FOLDS
 from calibrated_kabsch.paths import MODELS
 
 

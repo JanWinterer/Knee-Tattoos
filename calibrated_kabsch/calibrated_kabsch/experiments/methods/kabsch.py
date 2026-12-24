@@ -1,12 +1,12 @@
-"""Plain Kabsch: the first-pass bone poses, no correction (M8c method kabsch)."""
+"""Plain Kabsch: the first-pass bone poses, no correction."""
 
 from __future__ import annotations
 
-from calibrated_kabsch.experiments.methods.base import EvalBody, Method, model_rows, no_fit
+from calibrated_kabsch.experiments.methods.base import EvalBody, Method, apply, no_fit
 
 
-def errors(state, body: EvalBody):
-    return model_rows(None, body.targets, 'kabsch', 0)
+def estimate(state, body: EvalBody):
+    return apply(None, body, 'kabsch', 0)
 
 
-METHOD = Method('kabsch', 'plain Kabsch (oracle reference-hold calibration)', no_fit, errors)
+METHOD = Method('kabsch', 'plain Kabsch (oracle reference-hold calibration)', no_fit, estimate)

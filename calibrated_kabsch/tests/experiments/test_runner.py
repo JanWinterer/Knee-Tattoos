@@ -1,4 +1,6 @@
 import json
+import os
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -7,39 +9,12 @@ import pytest
 from calibrated_kabsch.experiments import __main__ as cli
 from calibrated_kabsch.experiments import config as cfg
 from calibrated_kabsch.experiments import runner
-from calibrated_kabsch.learning import consistency as con
+from calibrated_kabsch.learning.folds import load_fold_data
 
-M8C_NAME = {
-    ('kabsch', ''): 'kabsch',
-    ('holds_only', ''): 'holds_only',
-    ('prior_holds', 'A'): 'row_A',
-    ('prior_holds', 'B'): 'row_B',
-    ('oracle_floor', ''): 'oracle_floor',
-}
-KEYS = ['dataset', 'family', 'method', 'holds', 'dof']
-STATS = [
-    'median_abs',
-    'p95_abs',
-    'rmse_abs',
-    'n_frames',
-    'median_abs_in_band',
-    'p95_abs_in_band',
-    'rmse_abs_in_band',
-    'n_in_band',
-    'n_flagged',
-]
-
-
-def m8c_rows(table: pd.DataFrame) -> pd.DataFrame:
-    """The M8c table's rows of the five registry methods, renamed to the registry names."""
-    row = table['row'].fillna('')
-    name = [M8C_NAME.get(key) for key in zip(table['method'], row, strict=True)]
-    out = table.assign(method=name).dropna(subset=['method'])
-    return out[[*KEYS, *STATS]].sort_values(KEYS).reset_index(drop=True)
-
-
-def runner_rows(table: pd.DataFrame) -> pd.DataFrame:
-    return table[[*KEYS, *STATS]].sort_values(KEYS).reset_index(drop=True)
+TINY_TABLE = Path(__file__).parent / 'data' / 'tiny_table.csv'
+METHODS = ['kabsch', 'holds_only', 'row_A', 'row_B', 'oracle_floor', 'oracle_angle']
+# With CI=true (Linux LAPACK) the numbers are compared to 1e-9 relative, else exactly.
+ON_CI = os.environ.get('CI', '').lower() == 'true'
 
 
 def config_for(folder, **change):
@@ -48,26 +23,27 @@ def config_for(folder, **change):
         'datasets': [str(folder)],
         'split': {'type': 'body_kfold', 'n_folds': 4},
         'ks': [0, 1, 2],
-        'methods': ['kabsch', 'holds_only', 'row_A', 'row_B', 'oracle_floor'],
+        'methods': METHODS,
     }
     return cfg.from_dict({**raw, **change})
 
 
 @pytest.fixture(scope='module')
-def tiny_run(tiny_exp, tmp_path_factory):
-    config = config_for(tiny_exp)
+def tiny_run(tiny, tmp_path_factory):
+    config = config_for(tiny)
     return config, runner.run(config, tmp_path_factory.mktemp('runs'), command='test')
 
 
 @pytest.mark.slow
-def test_the_runner_gives_the_m8c_table_exactly(tiny_exp, tiny_run):
-    """Same dataset, folds and K: every statistic of every shared row equals consistency.dataset_errors' table."""
+def test_the_runner_reproduces_the_recorded_table(tiny_run):
+    """data/tiny_table.csv is this run's table.csv from the code before the evaluation loop was unified (v0.2-xmas)."""
     _, out = tiny_run
-    errors, _ = con.dataset_errors(tiny_exp, (0, 1, 2))
-    want = m8c_rows(con.table_rows(errors))
-    have = runner_rows(pd.read_csv(out / 'table.csv', float_precision='round_trip'))
-    assert len(have) == len(want) == 2 * 2 * (1 + 3 + 3 + 3 + 1)
-    pd.testing.assert_frame_equal(have, want, check_exact=True)
+    want = pd.read_csv(TINY_TABLE, float_precision='round_trip')
+    have = pd.read_csv(out / 'table.csv', float_precision='round_trip')[want.columns]
+    if ON_CI:
+        pd.testing.assert_frame_equal(have, want, rtol=1e-9, atol=1e-12)
+    else:
+        pd.testing.assert_frame_equal(have, want, check_exact=True)
 
 
 @pytest.mark.slow
@@ -104,8 +80,8 @@ def test_outputs_carry_the_config_hash_and_labels(tiny_run):
 
 
 @pytest.mark.slow
-def test_a_k_beyond_the_holds_lists_every_body(tiny_exp, tmp_path):
-    config = config_for(tiny_exp, ks=[0, 9], methods=['kabsch', 'holds_only'])
+def test_a_k_beyond_the_holds_lists_every_body(tiny, tmp_path):
+    config = config_for(tiny, ks=[0, 9], methods=['kabsch', 'holds_only'])
     out = runner.run(config, tmp_path)
     record = json.loads((out / 'run.json').read_text())
     assert len(record['bodies_short_of_k']) == 6
@@ -116,35 +92,35 @@ def test_a_k_beyond_the_holds_lists_every_body(tiny_exp, tmp_path):
 
 
 @pytest.fixture(scope='module')
-def tiny_twin(tmp_path_factory, tiny_exp_config):
+def tiny_twin(tmp_path_factory, tiny_config):
     """The tiny dataset's config under another name: the same bodies and mixes."""
     from calibrated_kabsch.sim import generate
     from calibrated_kabsch.sim.dataset_config import config_from_dict
 
-    twin = {**tiny_exp_config, 'name': 'tiny_twin'}
+    twin = {**tiny_config, 'name': 'tiny_twin'}
     return generate.generate(config_from_dict(twin), tmp_path_factory.mktemp('twin') / 'tiny_twin', workers=1)
 
 
 @pytest.mark.slow
-def test_leave_family_out_cross_body_model_and_amplitude_shift_run(tiny_exp, tiny_twin, tmp_path):
+def test_leave_family_out_cross_body_model_and_amplitude_shift_run(tiny, tiny_twin, tmp_path):
     methods = ['kabsch', 'holds_only', 'row_A']
-    lfo = runner.run(config_for(tiny_exp, split={'type': 'leave_family_out'}, ks=[0, 1], methods=methods), tmp_path)
+    lfo = runner.run(config_for(tiny, split={'type': 'leave_family_out'}, ks=[0, 1], methods=methods), tmp_path)
     folds = json.loads((lfo / 'run.json').read_text())['folds']
     assert [f['name'] for f in folds] == ['family hip_driven left out', 'family linear_rigid left out']
-    both = [str(tiny_exp), str(tiny_twin)]
+    both = [str(tiny), str(tiny_twin)]
     cross = runner.run(
-        config_for(tiny_exp, datasets=both, split={'type': 'cross_body_model'}, ks=[0, 1], methods=methods), tmp_path
+        config_for(tiny, datasets=both, split={'type': 'cross_body_model'}, ks=[0, 1], methods=methods), tmp_path
     )
     table = pd.read_csv(cross / 'table.csv')
-    assert set(table['dataset']) == {'tiny_twin'} and set(table['train_dataset']) == {'tiny_exp'}
+    assert set(table['dataset']) == {'tiny_twin'} and set(table['train_dataset']) == {'tiny'}
     assert (table['n_bodies'] == 3).all()
     shift = runner.run(
-        config_for(tiny_exp, datasets=both, split={'type': 'amplitude_shift'}, ks=[0, 1], methods=methods), tmp_path
+        config_for(tiny, datasets=both, split={'type': 'amplitude_shift'}, ks=[0, 1], methods=methods), tmp_path
     )
     record = json.loads((shift / 'run.json').read_text())
-    kfold = runner.assignments(config_for(tiny_exp), {str(tiny_exp): con.load_fold_data(tiny_exp).rows})
+    kfold = runner.assignments(config_for(tiny), {str(tiny): load_fold_data(tiny).rows})
     assert [f['test_bodies'] for f in record['folds']] == [a.test_bodies for a in kfold]
-    assert {(f['train_dataset'], f['test_dataset']) for f in record['folds']} == {('tiny_exp', 'tiny_twin')}
+    assert {(f['train_dataset'], f['test_dataset']) for f in record['folds']} == {('tiny', 'tiny_twin')}
 
 
 def test_dry_run_names_a_missing_dataset_and_its_generate_command(tmp_path, monkeypatch):
@@ -166,9 +142,9 @@ def test_dry_run_names_a_missing_dataset_and_its_generate_command(tmp_path, monk
 
 
 @pytest.mark.slow
-def test_dry_run_lists_the_folds_of_a_present_dataset(tiny_exp, tmp_path, capsys):
+def test_dry_run_lists_the_folds_of_a_present_dataset(tiny, tmp_path, capsys):
     path = tmp_path / 'e_tiny.json'
-    path.write_text(json.dumps(config_for(tiny_exp).to_dict()))
+    path.write_text(json.dumps(config_for(tiny).to_dict()))
     assert cli.main(['dry-run', str(path)]) == 0
     printed = capsys.readouterr().out
     assert 'fold 2: train' in printed and printed.strip().endswith('dry run ok')

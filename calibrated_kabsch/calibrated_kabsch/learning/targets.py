@@ -1,4 +1,5 @@
-"""Training targets of the learned correction (MASTER_PLAN 1): y = se3_log(inv(K) @ B_true), per frame and segment.
+"""Training targets of the learned correction: y = se3_log(inv(K) @ B_true), per frame and segment, and the errors
+of a knee pose against the truth.
 
 K is the Kabsch bone pose of core/estimate.py (B = M @ B0) under the oracle calibration on the reference hold:
 P0 is the median tattoo position over the calibration trial's calib_frames, B0 the true bone frame at the
@@ -15,9 +16,11 @@ Uses ground truth, so it lives in learning/. Calibration is the oracle: results 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import cached_property
 
 import numpy as np
 
+from calibrated_kabsch.core import knee_angles
 from calibrated_kabsch.core.correction.se3 import se3_log
 from calibrated_kabsch.core.estimate import EstimatorConfig, estimate_frame
 from calibrated_kabsch.core.rigid_transforms import inv_T
@@ -26,6 +29,7 @@ from calibrated_kabsch.data.holds import point_set, reference_calibration
 from calibrated_kabsch.data.trial import Trial
 from calibrated_kabsch.learning.features import first_pass_flexion
 
+DOFS = ('flexion_deg', 'varus_deg')  # the DOFs every results table reports
 COMPONENTS = ('rx', 'ry', 'rz', 'tx', 'ty', 'tz')  # y: rotation vector (rad), translation part (m)
 
 
@@ -46,10 +50,36 @@ class Targets:
         """(P, 4, 4) the plain Kabsch knee pose inv(K_femur) @ K_tibia (the estimator's output)."""
         return inv_T(self.K['FEMUR']) @ self.K['TIBIA']
 
-    @property
+    @cached_property
     def flexion_deg(self) -> np.ndarray:
         """(P,) plain Kabsch flexion, the first-pass flexion a correction can be evaluated at."""
         return first_pass_flexion(self.K, self.side)
+
+    @cached_property
+    def true_angles(self) -> dict[str, np.ndarray]:
+        """DOF -> (P,) true clinical value (deg, mm)."""
+        true = knee_angles.decompose(inv_T(self.B_true['FEMUR']) @ self.B_true['TIBIA'], self.side)
+        return {dof: np.asarray(true[dof], dtype=float) for dof in knee_angles.DOF}
+
+
+def ok_rows(targets: Targets) -> np.ndarray:
+    """(P,) True where the frame was fitted and its flexion and targets are finite."""
+    finite = np.isfinite(targets.flexion_deg)
+    for seg in SEGMENTS:
+        finite &= np.isfinite(targets.y[seg]).all(axis=1)
+    return finite & np.array([s == 'OK' for s in targets.status])
+
+
+def knee_errors(T_FT: np.ndarray, targets: Targets) -> dict[str, np.ndarray]:
+    """DOF -> (P,) estimated minus true value (deg, mm) of these knee poses (P, 4, 4)."""
+    est = knee_angles.decompose(T_FT, targets.side)
+    return {dof: np.asarray(est[dof]) - targets.true_angles[dof] for dof in knee_angles.DOF}
+
+
+def corrected_knee(model, targets: Targets) -> np.ndarray:
+    """(P, 4, 4) knee pose from the corrected bone poses K @ se3_exp(prediction at the first-pass flexion)."""
+    B = model.correct(targets.K, targets.flexion_deg)
+    return inv_T(B['FEMUR']) @ B['TIBIA']
 
 
 def trial_targets(

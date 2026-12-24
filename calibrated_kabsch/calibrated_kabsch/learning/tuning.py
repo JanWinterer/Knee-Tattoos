@@ -1,33 +1,21 @@
-"""Prior strength (user, 2026-12-18; MASTER_PLAN 5.5): one scale tau on the population covariance, chosen by
-inner cross-validation over a fold's training bodies only, with the residual noise level fitted alongside. The
-same procedure tunes the spline prior (CorrectionModel.scaled: covariance x tau) and the residual prior
-(core/correction/residual.py: covariance x tau, mean x sqrt(tau)); the caller gives the population fit.
+"""Prior strength: one scale tau on the population covariance and one noise scale s, chosen by inner cross-validation
+over a fold's training bodies only. Test bodies never enter.
 
-The prior was overconfident: at consistency 0 it made prior + K holds worse than holds only, where a
-well-calibrated prior falls back to about holds only. CorrectionModel.scaled(tau, s) multiplies the covariance by
-tau and the residual noise by s. The spline posterior mean depends on them only through tau / s, so:
+Why: the prior as fitted is overconfident. Where the population shares no pattern it made prior + K holds worse than
+holds only, and a well-calibrated prior falls back to holds only there. scaled(tau, s) multiplies the covariance by
+tau (a residual prior's mean by sqrt(tau)) and the residual noise by s.
 
-1. inner split of the training bodies (given by the caller, leave-bodies-out); per inner fold, a population fit
-   on the other training bodies;
-2. per tau on TAU_GRID, s is the NOISE_GRID value of the largest marginal likelihood of the inner-validation
-   bodies' holds (posterior.hold_log_likelihood, every usable hold; residual prior: the residuals of every usable
-   hold to the line through the first K + 1, for each K of the objective), each body under its inner fold's prior;
-3. objective(tau): the mean over K in TUNE_HOLDS of median |flexion error| + median |varus error| (deg) of prior
-   + K holds (the reference hold and K extra holds, preview.hold_order), pooled over every inner-validation body,
-   its motion shards and every frame (flagged included);
+1. Inner split of the training bodies (given by the caller); per inner fold a population fit on the other bodies.
+2. Per tau on TAU_GRID, s is the NOISE_GRID value with the largest marginal likelihood of the held-out bodies' holds.
+   For a residual prior that is the residual of every hold to the line through the first K + 1.
+3. objective(tau): the mean over K of median |flexion error| + median |varus error| (deg) of prior + K holds, pooled
+   over the held-out bodies, their motions and every frame.
 4. tau is the grid value with the lowest objective (the first on a tie), s its noise scale.
 
-Per K (user, 2026-12-18; tune_prior_per_k): the residual rows tune tau and s once for each K, with the K-th
-residual prior, the objective at that K alone and the likelihood of the residuals to the line through the first
-K + 1 holds; the inner fits are shared by every K.
-
-Per DOF (user, 2026-12-18; tune_prior_per_k(per_dof=True)): the same grid pass also pools the median |error| of
-each of the six DOFs (knee_angles.DOF) at each tau; tau_d is the grid value with the lowest median of DOF d (the
-first on a tie), s_d its noise scale, and the residual prior gets the six (core/correction/residual.py: DOF d is
-twist component d). The assembled prior is evaluated once more (its objective is recorded, not used to choose),
-next to the single tau the objective would choose.
-
-Test bodies never enter. Synthetic data, oracle calibration and simulator holds: TRACKING-ONLY.
+tune_prior chooses one pair for every K (spline prior). tune_prior_per_k chooses a pair for each K and, with per_dof,
+for each of the six DOFs, because one tau could not serve flexion and varus: tau_d is the grid value with the lowest
+median error of DOF d, which is twist component d of the residual prior. The assembled prior is evaluated once more;
+that objective is recorded, not used to choose.
 """
 
 from __future__ import annotations
@@ -39,29 +27,16 @@ from dataclasses import dataclass
 import numpy as np
 
 from calibrated_kabsch.core import knee_angles
-from calibrated_kabsch.core.correction.model import CorrectionModel
 from calibrated_kabsch.core.correction.posterior import hold_log_likelihood
 from calibrated_kabsch.core.correction.residual import ResidualPrior
-from calibrated_kabsch.core.rigid_transforms import inv_T
-from calibrated_kabsch.core.segments import SEGMENTS
-from calibrated_kabsch.data.dataset import HOLDS_MOTION
-from calibrated_kabsch.data.trial import Trial
-from calibrated_kabsch.learning.preview import (
-    HoldObservation,
-    corrected_knee,
-    hold_observations,
-    hold_order,
-    prior_plus_holds,
-)
-from calibrated_kabsch.learning.targets import Targets
+from calibrated_kabsch.learning.holds import HoldObservation, Prior, holds_xy, prior_plus_holds
+from calibrated_kabsch.learning.targets import DOFS, Targets, corrected_knee, knee_errors
 
-TAU_GRID = tuple(float(10.0**e) for e in np.arange(-3.0, 5.01, 0.5))  # 17 values, 1 included (user, 2026-12-18)
+TAU_GRID = tuple(float(10.0**e) for e in np.arange(-3.0, 5.01, 0.5))  # 17 values, 1 included
 NOISE_GRID = tuple(float(10.0**e) for e in np.arange(-3.0, 3.01, 0.25))  # 25 values, 1 included
-TUNE_HOLDS = (1, 2, 3)  # extra holds the objective averages over (user, 2026-12-18)
-DOFS = ('flexion_deg', 'varus_deg')
+TUNE_HOLDS = (1, 2, 3)  # extra holds the objective of tune_prior averages over
 ALL_DOFS = knee_angles.DOF  # per-DOF tuning: in the order of the twist components
 MIN_TRAIN = 2  # bodies of a population fit
-Prior = CorrectionModel | ResidualPrior
 PriorFit = Callable[[list[str], str], Prior]  # (training bodies, label) -> prior as fitted (tau = s = 1)
 
 logger = logging.getLogger(__name__)
@@ -69,40 +44,21 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class TuningBody:
-    """One training body as an inner-validation body: its holds in order (reference first) and, per motion
-    shard, its targets and its true clinical values (knee_angles.DOF)."""
+    """One training body held out in an inner fold: its holds in order and its targets per test motion."""
 
     body_id: str
     order: list[HoldObservation]
     targets: dict[str, Targets]
-    true: dict[str, dict[str, np.ndarray]]
-
-
-def tuning_body(body_id: str, trials: dict[str, Trial], targets: dict[str, Targets]) -> TuningBody:
-    """A TuningBody from body_trials and body_targets (preview.py)."""
-    order = hold_order(hold_observations(trials[HOLDS_MOTION], targets[HOLDS_MOTION]))
-    motions = {m: t for m, t in targets.items() if m != HOLDS_MOTION}
-    true = {}
-    for motion, t in motions.items():
-        angles = knee_angles.decompose(inv_T(t.B_true['FEMUR']) @ t.B_true['TIBIA'], t.side)
-        true[motion] = {dof: np.asarray(angles[dof]) for dof in ALL_DOFS}
-    return TuningBody(body_id, order, motions, true)
-
-
-def holds_xy(holds: list[HoldObservation]) -> tuple[np.ndarray, dict[str, np.ndarray]]:
-    """First-pass flexions (K,) deg and twists per segment (K, 6) of these holds."""
-    y = {seg: np.array([h.y[seg] for h in holds]).reshape(len(holds), 6) for seg in SEGMENTS}
-    return np.array([h.flexion_deg for h in holds]), y
 
 
 def body_errors(model: Prior, body: TuningBody, k: int, dofs: tuple[str, ...] = DOFS) -> dict[str, np.ndarray]:
     """|error| (deg, mm) of prior + k extra holds over every frame of the body's motion shards, per DOF."""
     posterior = prior_plus_holds(model, body.order[: k + 1], label=model.label)
     out = {dof: [] for dof in dofs}
-    for motion, t in body.targets.items():
-        est = knee_angles.decompose(corrected_knee(posterior, t), t.side)
+    for t in body.targets.values():
+        errors = knee_errors(corrected_knee(posterior, t), t)
         for dof in dofs:
-            out[dof].append(np.abs(np.asarray(est[dof]) - body.true[motion][dof]))
+            out[dof].append(np.abs(errors[dof]))
     return {dof: np.concatenate(parts) for dof, parts in out.items()}
 
 

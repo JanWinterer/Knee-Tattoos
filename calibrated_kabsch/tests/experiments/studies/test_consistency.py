@@ -1,5 +1,5 @@
-"""Population consistency results (learning/consistency.py): the 4-fold split stratified by mix, the
-clear-margin verdicts, the sanity row, and an end-to-end run on a tiny dataset.
+"""The consistency study (experiments/studies/consistency): the clear-margin verdicts, the sanity row, holds saved,
+and an end-to-end run on a tiny dataset.
 
 Synthetic: stand-in bodies (ASSUMED amplitudes), oracle calibration and simulator holds: TRACKING-ONLY.
 """
@@ -12,41 +12,19 @@ import pytest
 
 from calibrated_kabsch import cli, paths
 from calibrated_kabsch.data import dataset
-from calibrated_kabsch.learning import consistency as con
-from calibrated_kabsch.learning.prior_strength import ALL_DOFS, NOISE_GRID, TAU_GRID
-from calibrated_kabsch.sim import generate as gen
-from calibrated_kabsch.sim.dataset_config import config_from_dict
-
-MIX_A, MIX_B = 'linear_rigid+press', 'hip_driven+press'
-
-
-def manifest_rows(n_a: int, n_b: int) -> pd.DataFrame:
-    ids = [f'b{i:02d}' for i in range(n_a + n_b)]
-    return pd.DataFrame({'body_id': ids, 'family': [MIX_A] * n_a + [MIX_B] * n_b})
-
-
-def test_fold_split_tests_every_body_once_per_mix():
-    """User, 2026-12-18: 4 folds by body, stratified by mix; every body in exactly one test fold."""
-    rows = manifest_rows(8, 16)
-    fold = con.fold_split(rows)
-    assert set(fold) == set(rows['body_id']) and set(fold.values()) == {0, 1, 2, 3}
-    for mix, n in ((MIX_A, 2), (MIX_B, 4)):  # each fold holds a quarter of each mix
-        ids = rows.loc[rows['family'] == mix, 'body_id']
-        assert [sum(fold[b] == f for b in ids) for f in range(4)] == [n] * 4
-    assert fold == con.fold_split(rows.iloc[::-1])  # row order does not matter
-    assert con.fold_split(rows, seed=1) != fold
-    assert sorted(con.fold_split(manifest_rows(3, 3)).values()) == [0, 0, 1, 1, 2, 2]  # fewer bodies than folds
-    with pytest.raises(ValueError, match='at least 2'):
-        con.fold_split(manifest_rows(1, 3))
-    assert con.skin_family(MIX_A) == 'linear_rigid'
-    assert con.dataset_consistency({'linear_rigid': {'population_consistency': 0.5}, 'press': {}}) == 0.5
-    assert con.dataset_consistency({'linear_rigid': {}, 'press': {}}) == 0.0
-    with pytest.raises(ValueError, match='different'):
-        con.dataset_consistency({'a': {'population_consistency': 0.5}, 'b': {'population_consistency': 0.9}})
+from calibrated_kabsch.experiments.studies.consistency import report, run, tables
+from calibrated_kabsch.learning import labels
+from calibrated_kabsch.learning.tuning import ALL_DOFS, NOISE_GRID, TAU_GRID
 
 
 def frame(
-    method: str, row: str, holds: int, body: str, errors: list[float], consistency: float = 0.0, family=con.MAIN_FAMILY
+    method: str,
+    row: str,
+    holds: int,
+    body: str,
+    errors: list[float],
+    consistency: float = 0.0,
+    family=tables.MAIN_FAMILY,
 ):
     n = len(errors)
     return pd.DataFrame(
@@ -69,7 +47,7 @@ def frame(
     )
 
 
-def errors_for(prior_scale: dict[str, float], consistency: float = 0.0, family=con.MAIN_FAMILY) -> pd.DataFrame:
+def errors_for(prior_scale: dict[str, float], consistency: float = 0.0, family=tables.MAIN_FAMILY) -> pd.DataFrame:
     """Holds only errors 1..20 on four bodies; prior row r is holds only times prior_scale[body] (row B equal
     to holds only)."""
     base = list(np.arange(1.0, 21.0))
@@ -82,7 +60,7 @@ def errors_for(prior_scale: dict[str, float], consistency: float = 0.0, family=c
 
 
 def verdicts_of(errors: pd.DataFrame) -> pd.DataFrame:
-    return con.verdict_rows(con.table_rows(errors), con.per_body_rows(errors))
+    return tables.verdict_rows(tables.table_rows(errors), tables.per_body_rows(errors))
 
 
 def test_clear_margin_needs_all_three_conditions():
@@ -111,74 +89,46 @@ def test_clear_both_needs_flexion_and_varus():
     assert v.loc[('A', 'flexion_deg'), 'clear'] and not v.loc[('A', 'flexion_deg'), 'clear_both']
 
 
-def test_run_label_names_the_body_kinds_and_datasets_used():
-    skel = [
-        {'name': f'skel_pop32_{c}', 'generator': 'skel', 'consistency': int(c[1:]) / 10} for c in ('c00', 'c05', 'c09')
-    ]
-    standin = [{'name': 'standin_pop64_c00', 'generator': 'standin', 'consistency': 0.0}]
-    only_skel = con.run_label(skel)
-    assert only_skel.startswith('synthetic: SKEL bodies (skel_pop32_c00, skel_pop32_c05, skel_pop32_c09); ASSUMED')
-    assert 'stand-in' not in only_skel and 'TRACKING-ONLY' in only_skel
-    assert 'ASSUMED population consistency 0 (skel_pop32_c00), 0.5 (skel_pop32_c05), 0.9 (skel_pop32_c09)' in only_skel
-    both = con.run_label(standin + skel)  # SKEL first, whatever the order of the datasets
-    assert both.startswith(
-        'synthetic: SKEL bodies (skel_pop32_c00, skel_pop32_c05, skel_pop32_c09) and stand-in bodies '
-        '(CI and no-licence fallback) (standin_pop64_c00); '
-    )
-
-
 def test_first_clear_and_sanity():
     clear = errors_for({'p': 0.5, 'q': 0.5, 'r': 0.5, 's': 0.5}, consistency=0.9)
     none = errors_for({'p': 1.0, 'q': 1.0, 'r': 1.0, 's': 1.0}, consistency=0.0)
     v = verdicts_of(pd.concat([none, clear], ignore_index=True))
-    assert con.first_clear(v) == {'standin': {'A': {'consistency': 0.9, 'holds': 1}, 'B': None, 'A-spline': None}}
-    assert con.sanity(v, ['d0.0']) == {
+    assert tables.first_clear(v) == {'standin': {'A': {'consistency': 0.9, 'holds': 1}, 'B': None, 'A-spline': None}}
+    assert tables.sanity(v, ['d0.0']) == {
         'ok': True,
-        'family': con.MAIN_FAMILY,
+        'family': tables.MAIN_FAMILY,
         'datasets': ['d0.0'],
         'clear_wins_at_consistency_0': [],
         'secondary_clear_wins_at_consistency_0': [],
     }
     win = verdicts_of(errors_for({'p': 0.5, 'q': 0.5, 'r': 0.5, 's': 0.5}))
-    bad = con.sanity(win, ['d0.0'])
-    hit = {'dataset': 'd0.0', 'family': con.MAIN_FAMILY, 'row': 'A', 'holds': 1}
+    bad = tables.sanity(win, ['d0.0'])
+    hit = {'dataset': 'd0.0', 'family': tables.MAIN_FAMILY, 'row': 'A', 'holds': 1}
     assert not bad['ok'] and bad['clear_wins_at_consistency_0'] == [hit]
     # only datasets with an explicit consistency of 0 count; none: no sanity row
-    assert con.sanity(win, ['other'])['ok'] and con.sanity(win, [])['ok'] is None
+    assert tables.sanity(win, ['other'])['ok'] and tables.sanity(win, [])['ok'] is None
     # A-untuned (CSV only) does not decide
     untuned = verdicts_of(errors_for({'p': 0.5, 'q': 0.5, 'r': 0.5, 's': 0.5}).replace({'row': {'A': 'A-untuned'}}))
-    assert con.sanity(untuned, ['d0.0'])['ok']
+    assert tables.sanity(untuned, ['d0.0'])['ok']
     # a clear win of another family at consistency 0 is listed but does not decide
-    other = con.sanity(verdicts_of(errors_for({'p': 0.5, 'q': 0.5, 'r': 0.5, 's': 0.5}, family='hip_driven')), ['d0.0'])
+    other = tables.sanity(
+        verdicts_of(errors_for({'p': 0.5, 'q': 0.5, 'r': 0.5, 's': 0.5}, family='hip_driven')), ['d0.0']
+    )
     assert other['ok'] and other['secondary_clear_wins_at_consistency_0'][0]['family'] == 'hip_driven'
-    assert con.first_clear(verdicts_of(errors_for({'p': 0.5}, family='hip_driven'))) == {}
-
-
-TINY = {
-    'name': 'tiny_consistency',
-    'label': 'synthetic: stand-in bodies (not SKEL); ASSUMED artefact amplitudes, not measured',
-    'generator': 'standin',
-    'n_bodies': 6,
-    'motions': ['knee_bend'],
-    'mixes': [['linear_rigid'], ['hip_driven']],
-    'n_tattoos_per_segment': 4,
-    'population_consistency': 0.5,
-}
+    assert tables.first_clear(verdicts_of(errors_for({'p': 0.5}, family='hip_driven'))) == {}
 
 
 @pytest.fixture(scope='module')
-def tiny(tmp_path_factory):
-    """(dataset folder, output folder) after one run with K = 0, 1, 2 extra holds."""
-    root = tmp_path_factory.mktemp('consistency')
-    folder = gen.generate(config_from_dict(TINY), root / 'tiny', workers=1)
-    out = con.run_consistency([folder], root / 'out', ks=(0, 1, 2), command='test', git_commit='abc', git_dirty=False)
-    return folder, out
+def studied(tiny, tmp_path_factory):
+    """(dataset folder, output folder) of the study with K = 0, 1, 2 extra holds."""
+    out = tmp_path_factory.mktemp('consistency')
+    return tiny, run.run_consistency([tiny], out, ks=(0, 1, 2), command='test', git_commit='abc', git_dirty=False)
 
 
 @pytest.mark.slow
-def test_writes_every_file_with_labels_and_both_rows(tiny):
-    folder, out = tiny
-    for name in con.FILES:
+def test_writes_every_file_with_labels_and_both_rows(studied):
+    folder, out = studied
+    for name in run.FILES:
         assert (out / name).exists()
     record = json.loads((out / paths.CONSISTENCY_JSON).read_text())
     for word in ('synthetic', 'ASSUMED', 'TRACKING-ONLY'):
@@ -209,7 +159,7 @@ def test_writes_every_file_with_labels_and_both_rows(tiny):
     assert methods == {
         ('kabsch', '', 0),
         ('oracle_floor', '', 0),
-        *{('prior_holds', r, k) for r in con.ROWS for k in (0, 1, 2)},
+        *{('prior_holds', r, k) for r in tables.ROWS for k in (0, 1, 2)},
         *{('holds_only', '', k) for k in (0, 1, 2)},
     }
     assert (table['n_frames'] == table['n_in_band'] + table['n_flagged']).all()
@@ -225,8 +175,8 @@ def test_writes_every_file_with_labels_and_both_rows(tiny):
 
 
 @pytest.mark.slow
-def test_tau_is_tuned_per_fold_and_recorded(tiny):
-    _, out = tiny
+def test_tau_is_tuned_per_fold_and_recorded(studied):
+    _, out = studied
     record = json.loads((out / paths.CONSISTENCY_JSON).read_text())
     taus = pd.read_csv(out / 'tau.csv').fillna({'family': '', 'dof': ''})
     ks = [0, 1, 2, 3]  # the run's K (0, 1, 2) and the preview's curve K (3), each its own tau in rows A and B
@@ -271,30 +221,8 @@ def test_tau_is_tuned_per_fold_and_recorded(tiny):
 
 
 @pytest.mark.slow
-def test_tau_never_sees_the_test_bodies(tiny, monkeypatch):
-    folder, _ = tiny
-    seen = []
-
-    def spy(real):
-        def wrapped(bodies, inner_fold, data, fit, *args, **kwargs):
-            seen.append(set(bodies))
-            return real(bodies, inner_fold, {b: data[b] for b in bodies}, fit, *args, **kwargs)
-
-        return wrapped
-
-    monkeypatch.setattr(con, 'tune_prior', spy(con.tune_prior))
-    monkeypatch.setattr(con, 'tune_prior_per_k', spy(con.tune_prior_per_k))
-    _, record = con.dataset_errors(folder, (1,))
-    calls = iter(seen)
-    for f in record['folds']:
-        for _ in range(2 + len(f['tuning']['B'])):  # rows A-spline and A, then row B per test family
-            assert not next(calls) & set(f['test_bodies'])
-    assert next(calls, None) is None
-
-
-@pytest.mark.slow
-def test_cli_prints_the_sanity_row(tiny, tmp_path, capsys):
-    folder, _ = tiny
+def test_cli_prints_the_sanity_row(studied, tmp_path, capsys):
+    folder, _ = studied
     cli.main(['consistency', '--dataset', str(folder), '--out', str(tmp_path), '--holds', '1'])
     printed = capsys.readouterr().out
     assert 'TRACKING-ONLY' in printed and 'Sanity' not in printed  # no explicit consistency 0
@@ -304,18 +232,10 @@ def test_cli_prints_the_sanity_row(tiny, tmp_path, capsys):
     assert record['command'].startswith('python -m calibrated_kabsch consistency --dataset')
 
 
-def test_explicit_consistency_comes_from_the_config_file(tmp_path, monkeypatch):
-    monkeypatch.setattr(con, 'DATASET_CONFIGS', tmp_path)
-    (tmp_path / 'with_zero.json').write_text(json.dumps({'population_consistency': 0}))
-    (tmp_path / 'without.json').write_text(json.dumps({'name': 'without'}))
-    assert con.explicit_consistency('with_zero') == 0.0
-    assert con.explicit_consistency('without') is None and con.explicit_consistency('missing') is None
-
-
 def test_committed_configs_say_which_datasets_have_the_sanity_row():
-    zero = {n for n in con.DATASET_NAMES if con.explicit_consistency(n) == 0.0}
+    zero = {n for n in run.DATASET_NAMES if labels.explicit_consistency(n) == 0.0}
     assert zero == {'skel_pop32_c00', 'standin_pop64_c00'}
-    assert con.explicit_consistency('skel_pop32_sta_off') is None
+    assert labels.explicit_consistency('skel_pop32_sta_off') is None
 
 
 def test_cli_prints_the_sanity_line_only_with_an_explicit_zero(tmp_path, monkeypatch, capsys):
@@ -332,7 +252,7 @@ def test_cli_prints_the_sanity_line_only_with_an_explicit_zero(tmp_path, monkeyp
         return tmp_path
 
     state = {}
-    monkeypatch.setattr(con, 'run_consistency', fake)
+    monkeypatch.setattr(cli, 'run_consistency', fake)
     for ok, line in ((False, 'explicit consistency 0, no clear win): FAILED'), (None, None)):
         state['ok'] = ok
         cli.main(['consistency', '--dataset', 'x', '--out', str(tmp_path)])
@@ -341,15 +261,15 @@ def test_cli_prints_the_sanity_line_only_with_an_explicit_zero(tmp_path, monkeyp
 
 
 @pytest.mark.slow
-def test_cli_refuses_a_dataset_whose_config_hash_differs_from_its_config_file(tiny, tmp_path, monkeypatch):
-    folder, _ = tiny
+def test_cli_refuses_a_dataset_whose_config_hash_differs_from_its_config_file(tiny, tiny_config, tmp_path, monkeypatch):
+    folder = tiny
     monkeypatch.setattr(paths, 'DATASET_CONFIGS', tmp_path / 'configs')
     (tmp_path / 'configs').mkdir()
     assert cli.check_config_hash(folder) is None  # no config file: not checked, no explicit consistency
     config = tmp_path / 'configs' / f'{folder.name}.json'
-    config.write_text(json.dumps(TINY))
+    config.write_text(json.dumps(tiny_config))
     assert cli.check_config_hash(folder) == dataset.read_manifest(folder).config_hash
-    config.write_text(json.dumps({**TINY, 'label': TINY['label'] + ' (edited)'}))
+    config.write_text(json.dumps({**tiny_config, 'label': tiny_config['label'] + ' (edited)'}))
     with pytest.raises(ValueError, match='config hash'):
         cli.check_config_hash(folder)
     with pytest.raises(SystemExit, match='config hash'):
@@ -359,7 +279,7 @@ def test_cli_refuses_a_dataset_whose_config_hash_differs_from_its_config_file(ti
 
 def test_the_committed_step_6_configs_match_their_datasets():
     """The six consistency variants on disk were made from today's config files (skipped without them)."""
-    present = [f for f in con.DEFAULT_DATASETS if (f / 'dataset.json').exists()]
+    present = [f for f in run.DEFAULT_DATASETS if (f / 'dataset.json').exists()]
     if not present:
         pytest.skip('no step 6 dataset in output/')
     for folder in present:
@@ -367,8 +287,8 @@ def test_the_committed_step_6_configs_match_their_datasets():
 
 
 @pytest.mark.slow
-def test_oracle_floor_row_is_labelled_never_flagged_and_never_a_verdict(tiny):
-    _, out = tiny
+def test_oracle_floor_row_is_labelled_never_flagged_and_never_a_verdict(studied):
+    _, out = studied
     errors = pd.read_csv(out / 'errors.csv')
     oracle = errors[errors['method'] == 'oracle_floor']
     tested = errors.loc[errors['method'] == 'kabsch', ['body_id', 'motion', 'frame']]
@@ -401,7 +321,7 @@ def test_holds_saved_is_the_smallest_k_at_which_holds_only_reaches_the_row():
     holds_only = [row('holds_only', '', k, v) for k, v in ((0, 1.0), (1, 0.5), (2, 0.3), (3, 0.2), (5, 0.15))]
     priors = [row('prior_holds', 'A', 0, 0.4), row('prior_holds', 'A', 1, 0.1), row('prior_holds', 'B', 0, 0.3)]
     priors.append(row('prior_holds', 'B', 1, 0.7))
-    saved = con.holds_saved_rows(pd.DataFrame(holds_only + priors)).set_index(['row', 'holds'])
+    saved = tables.holds_saved_rows(pd.DataFrame(holds_only + priors)).set_index(['row', 'holds'])
     assert saved.loc[('A', 0), 'holds_only_needs'] == 2 and saved.loc[('A', 0), 'holds_saved'] == 2
     assert np.isnan(saved.loc[('A', 1), 'holds_only_needs']) and saved.loc[('A', 1), 'holds_only_needs_text'] == '> 5'
     assert saved.loc[('B', 0), 'holds_only_needs'] == 2  # reaching means at most the row's median
@@ -410,26 +330,26 @@ def test_holds_saved_is_the_smallest_k_at_which_holds_only_reaches_the_row():
     assert saved.loc[('A', 0), 'fraction_of_first_hold'] == pytest.approx(1.2)
     assert saved.loc[('B', 0), 'fraction_of_first_hold'] == pytest.approx(1.4)
     assert np.isnan(saved.loc[('A', 1), 'fraction_of_first_hold']) and saved.loc[('A', 0), 'rmse_abs'] == 0.8
-    worse = con.holds_saved_rows(pd.DataFrame([*holds_only, row('prior_holds', 'A', 0, 1.25)]))
+    worse = tables.holds_saved_rows(pd.DataFrame([*holds_only, row('prior_holds', 'A', 0, 1.25)]))
     assert worse['fraction_of_first_hold'].iloc[0] == pytest.approx(-0.5)  # worse than holds only at K = 0
-    lines = con.holds_saved_section(worse, ['d'], ['f'])
+    lines = report.holds_saved_section(worse, ['d'], ['f'])
     assert '| d | f | A | 0 | 1.25 | 2.50 | 0 | 0 | -50 % |' in lines
 
 
 @pytest.mark.slow
-def test_table_rows_give_the_rmse_next_to_median_and_p95_and_the_cells_show_all_three(tiny):
+def test_table_rows_give_the_rmse_next_to_median_and_p95_and_the_cells_show_all_three(studied):
     errors = pd.DataFrame(
         {
-            **{k: v for k, v in zip(con.GROUP, ('d', 'g', 0.0, 'f', 'holds_only', '', 1), strict=True)},
+            **{k: v for k, v in zip(tables.GROUP, ('d', 'g', 0.0, 'f', 'holds_only', '', 1), strict=True)},
             'flags': ['', '', 'OUT_OF_FLEX_BAND', ''],
             'flexion_deg': [3.0, -4.0, 12.0, np.nan],
             'varus_deg': [1.0, 1.0, 1.0, 1.0],
         }
     )
-    row = con.table_rows(errors).set_index('dof').loc['flexion_deg']
+    row = tables.table_rows(errors).set_index('dof').loc['flexion_deg']
     assert row['rmse_abs'] == pytest.approx(np.sqrt((9 + 16 + 144) / 3))  # NaN frames left out
     assert row['rmse_abs_in_band'] == pytest.approx(np.sqrt((9 + 16) / 2))
-    _, out = tiny
+    _, out = studied
     table = pd.read_csv(out / 'table.csv')
     assert {'rmse_abs', 'rmse_abs_in_band'} <= set(table.columns) and table['rmse_abs'].notna().all()
     text = (out / 'table.md').read_text()

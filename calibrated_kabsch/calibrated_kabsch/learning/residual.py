@@ -1,5 +1,5 @@
-"""Population fit of the residual prior (user, 2026-12-18; core/correction/residual.py): per K, r = y - L_K on each
-training body, with L_K the line through that body's own reference hold and first K extra holds (preview.hold_order),
+"""Population fit of the residual prior (core/correction/residual.py): per K, r = y - L_K on each training body, with
+L_K the line through that body's own reference hold and first K extra holds (holds.hold_order),
 then fit_population on those rows. A body with fewer extra holds than K uses all it has.
 """
 
@@ -8,7 +8,7 @@ from __future__ import annotations
 from calibrated_kabsch.core.correction.basis import FlexionBasis
 from calibrated_kabsch.core.correction.residual import ResidualPrior, holds_residual
 from calibrated_kabsch.learning.fit_population import RIDGE, BodyRows, fit_population
-from calibrated_kabsch.learning.preview import HoldObservation, holds_only
+from calibrated_kabsch.learning.holds import HoldObservation, holds_only
 
 
 def residual_rows(rows: BodyRows, order: list[HoldObservation], k: int) -> BodyRows:

@@ -1,16 +1,13 @@
-"""Frame-level noise for honest bands (M13b step 5, user 2026-12-19), estimated on training bodies only.
+"""Frame-level noise for honest bands, estimated on training bodies only.
 
-Row A: inner cross-validation over the training bodies (consistency.fold_split, the split of the tau tuning). Each
-inner fold fits row A on the inner training bodies and predicts the inner held-out bodies with K holds. Per DOF, K
-and knee-angle band of the first-pass flexion: noise variance = mean squared row A error - mean posterior variance,
-floored at 0. The inner fits reuse the outer fit's tau and noise scale per K (mine: the tuning already ran over this
-inner split; retuning in every inner fold would repeat it four times).
+A posterior sd covers only how the bodies' curves differ, not what a flexion curve cannot reach (hysteresis, hip,
+tracking noise). The predictive sd adds that as a noise variance per K, DOF and knee-angle band of the first-pass
+flexion. A band without frames takes the pooled value of its K and DOF.
 
-Holds only (no posterior): its mean squared error per DOF, K and band on the training bodies, each body with its own
-holds (no population fit, so no inner split is needed).
-
-A band without frames takes the pooled value of its K and DOF. Errors on every motion but the holds, as in the
-experiment rows. Synthetic, ASSUMED amplitudes, TRACKING-ONLY.
+prior_noise: inner cross-validation over the training bodies. Each inner fold refits the prior on the other training
+bodies and predicts the held-out ones: noise variance = mean squared error - mean posterior variance, floored at 0.
+The inner fits reuse the outer fit's tau and noise scale, which were chosen over this same inner split.
+holds_only_noise: no posterior and no population, so simply the mean squared error on the training bodies.
 """
 
 from __future__ import annotations
@@ -22,13 +19,13 @@ import numpy as np
 from calibrated_kabsch.core.correction.calibration import SD_DOFS, dof_sd
 from calibrated_kabsch.core.correction.noise import EDGES_DEG, PredictiveNoise, band_index
 from calibrated_kabsch.core.correction.residual import ResidualPrior
-from calibrated_kabsch.data.dataset import HOLDS_MOTION
-from calibrated_kabsch.learning.consistency import FoldData, fold_split
-from calibrated_kabsch.learning.preview import corrected_knee, holds_only, knee_errors, prior_plus_holds
+from calibrated_kabsch.learning.folds import FoldData, fold_split, motions_without_holds
+from calibrated_kabsch.learning.holds import holds_only, prior_plus_holds
+from calibrated_kabsch.learning.targets import corrected_knee, knee_errors
 
 logger = logging.getLogger(__name__)
 
-ROW_A_LABEL = 'row A inner cross-validation: mean squared error - mean posterior variance, floored at 0'
+PRIOR_LABEL = 'row A inner cross-validation: mean squared error - mean posterior variance, floored at 0'
 HOLDS_ONLY_LABEL = 'holds only on the training bodies: mean squared error'
 
 
@@ -36,9 +33,7 @@ def model_frames(model, targets: dict, with_sd: bool) -> dict[str, np.ndarray]:
     """Every frame of every motion but the holds of one body: 'flexion' (first pass, deg), per DOF of SD_DOFS the
     error (deg) and '<dof>_post_var' (deg^2; 0 without sd)."""
     out = {'flexion': [], **{d: [] for d in SD_DOFS}, **{f'{d}_post_var': [] for d in SD_DOFS}}
-    for motion, t in targets.items():
-        if motion == HOLDS_MOTION:
-            continue
+    for t in motions_without_holds(targets).values():
         errors = knee_errors(corrected_knee(model, t), t)
         sd = dof_sd(model, t.side, t.T_FT, t.flexion_deg) if with_sd else None
         out['flexion'].append(np.asarray(t.flexion_deg, dtype=float))
@@ -74,9 +69,9 @@ def band_table(frames: dict[int, list[dict]], label: str, edges=EDGES_DEG) -> Pr
     return PredictiveNoise(tuple(edges), var, label, info)
 
 
-def row_a_noise(d: FoldData, train: list[str], prior: ResidualPrior, ks, n_folds: int) -> PredictiveNoise:
-    """Noise of row A (module docstring). prior: the tuned row A of these train bodies (its per-K strengths are
-    reused); ks: the K to estimate (each body up to its own extra holds)."""
+def prior_noise(d: FoldData, train: list[str], prior: ResidualPrior, ks, n_folds: int) -> PredictiveNoise:
+    """Noise of a tuned residual prior of these training bodies (its strengths are reused) at each K of ks (each body
+    up to its own extra holds)."""
     inner = fold_split(d.rows[d.rows['body_id'].isin(train)], n_folds)
     fit = d.residual_fit(sorted(prior.models))
     frames: dict[int, list[dict]] = {k: [] for k in ks}
@@ -85,20 +80,20 @@ def row_a_noise(d: FoldData, train: list[str], prior: ResidualPrior, ks, n_folds
         raw = fit([b for b in train if inner[b] != f], f'{prior.label}: inner fold {f}')
         inner_prior = raw.scaled_per_k(dict(prior.per_k))
         for b in held:
-            order = d.data[b].order
+            order = d.orders[b]
             for k in ks:
                 if k <= len(order) - 1:
                     model = prior_plus_holds(inner_prior, order[: k + 1], f'inner fold {f}, {b}, K = {k}')
                     frames[k].append(model_frames(model, d.targets[b], with_sd=True))
-    logger.info('row A noise: %d train bodies, %d inner folds', len(train), len(set(inner.values())))
-    return band_table({k: v for k, v in frames.items() if v}, ROW_A_LABEL)
+    logger.info('prior noise: %d train bodies, %d inner folds', len(train), len(set(inner.values())))
+    return band_table({k: v for k, v in frames.items() if v}, PRIOR_LABEL)
 
 
 def holds_only_noise(d: FoldData, train: list[str], ks) -> PredictiveNoise:
-    """Mean squared holds-only error per DOF, K and band on these train bodies."""
+    """Mean squared holds-only error per DOF, K and band on these training bodies."""
     frames: dict[int, list[dict]] = {k: [] for k in ks}
     for b in train:
-        order = d.data[b].order
+        order = d.orders[b]
         for k in ks:
             if k <= len(order) - 1:
                 model = holds_only(order[: k + 1], f'{b}, holds only, K = {k}')

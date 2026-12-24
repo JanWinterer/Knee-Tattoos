@@ -2,7 +2,7 @@ import pandas as pd
 import pytest
 
 from calibrated_kabsch.experiments import splits
-from calibrated_kabsch.learning.consistency import fold_split
+from calibrated_kabsch.learning.folds import fold_split
 
 
 def manifest_rows(prefix='b', families=('linear_rigid', 'hip_driven'), per_family=4, extra='+dropout'):
@@ -15,7 +15,7 @@ def manifest_rows(prefix='b', families=('linear_rigid', 'hip_driven'), per_famil
     return pd.DataFrame(rows)
 
 
-def test_body_kfold_is_the_m8c_fold_split():
+def test_body_kfold_is_the_fold_split():
     rows = manifest_rows()
     folds = splits.body_kfold('d', rows, 4, 0)
     fold_of = fold_split(rows, 4, 0)

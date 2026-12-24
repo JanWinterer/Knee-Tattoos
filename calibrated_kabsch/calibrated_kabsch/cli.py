@@ -39,13 +39,13 @@ artefacts.json, default output/calibrated_kabsch/artefacts/); python -m knee_viz
 generate writes a dataset folder (sim/generate.py: dataset.json, manifest.csv, shards/, generate.json), default
 output/calibrated_kabsch/datasets/<name>/. Synthetic: stand-in or SKEL bodies, ASSUMED artefact amplitudes.
 
-preview is the learning slice (M8b, learning/preview.py): the correction fitted on the dataset's train bodies,
+preview is the learning slice (M8b, experiments/studies/preview.py): the correction fitted on the dataset's train bodies,
 fine-tuned on K holds of each test body and applied offline to its motions (the estimator is unchanged). It
 writes the numbers to output/calibrated_kabsch/preview/<dataset>/<body>/; python -m knee_viz preview draws them.
 The default dataset is skel_pop32 (SKEL bodies, the main dataset); stand-in datasets are the CI and no-licence
 fallback.
 
-consistency is the M8c results table (learning/consistency.py): prior (all families, row A; same family, row B),
+consistency is the M8c results table (experiments/studies/consistency/): prior (all families, row A; same family, row B),
 prior + K holds and holds only on the linear_rigid test bodies of the consistency variants of skel_pop32 and
 standin_pop64 (default: all six), with the clear-margin verdicts. It writes output/calibrated_kabsch/consistency/;
 python -m knee_viz consistency draws error against K.
@@ -55,7 +55,7 @@ calibrated_kabsch.learning fit), the holds shard's oracle calibration and K extr
 bones.npz, calibration.json, estimate.json (and errors.csv with truth) and prints a one-line summary. Synthetic
 holds from ground truth: CALIB_ORACLE, TRACKING-ONLY.
 
-learning writes the files of the learning viewer (M8c step 7): learning/predictions.py (every body held out in its
+learning writes the files of the learning viewer (M8c step 7): experiments/viewer_predictions.py (every body held out in its
 fold, plain Kabsch, holds only and row A prior plus holds for K = 0 to 3; the ranking by row A's improvement over
 holds only at K = 2) and, for the median and the worst body, the skin and bone meshes of one motion
 (sim/body_view.py; SKEL bodies need the licensed models). Default output/calibrated_kabsch/learning/<dataset>/;
@@ -81,8 +81,11 @@ from calibrated_kabsch.core.robust.presets import get_preset
 from calibrated_kabsch.core.segment_fit import FITTERS
 from calibrated_kabsch.data import trial as trial_io
 from calibrated_kabsch.data.trial import Trial
-from calibrated_kabsch.learning import consistency, predictions
-from calibrated_kabsch.learning.preview import HOLDS, run_preview
+from calibrated_kabsch.experiments import viewer_predictions
+from calibrated_kabsch.experiments.studies.consistency import DEFAULT_DATASETS, run_consistency
+from calibrated_kabsch.experiments.studies.preview import HOLDS as PREVIEW_HOLDS
+from calibrated_kabsch.experiments.studies.preview import run_preview
+from calibrated_kabsch.learning.folds import HOLDS
 from calibrated_kabsch.sim.artefacts.curves import write_curves
 from calibrated_kabsch.sim.body_view import write_body_view
 from calibrated_kabsch.sim.dataset_config import load_dataset_config
@@ -338,7 +341,9 @@ def learning_files(folder: str, out: str | None, motion: str, holds: list[int], 
                 f'{folder_path}: no config file {paths.DATASET_CONFIGS / folder_path.name}.json; the mesh needs it'
             )
         config = load_dataset_config(paths.DATASET_CONFIGS / f'{folder_path.name}.json')
-        index = predictions.write_predictions(folder_path, out_path / 'predictions', tuple(holds), rank_holds=rank_k)
+        index = viewer_predictions.write_predictions(
+            folder_path, out_path / 'predictions', tuple(holds), rank_holds=rank_k
+        )
         for which in ('median', 'worst'):
             body = index[which]['body_id']
             write_body_view(config, folder_path, body, motion, out_path / 'mesh')
@@ -358,11 +363,11 @@ def learning_files(folder: str, out: str | None, motion: str, holds: list[int], 
 
 def consistency_results(folders: list[str] | None, out: str | None, holds: list[int], command: str) -> Path:
     """The consistency command: write the M8c results table and print the sanity row and the first clear wins."""
-    folders = folders or [str(f) for f in consistency.DEFAULT_DATASETS]
+    folders = folders or [str(f) for f in DEFAULT_DATASETS]
     try:
         for folder in folders:
             check_config_hash(folder)
-        written = consistency.run_consistency(
+        written = run_consistency(
             folders,
             out or paths.CONSISTENCY,
             tuple(holds),
@@ -464,7 +469,7 @@ def main(argv=None) -> None:
         '--holds',
         type=int,
         nargs='+',
-        default=list(HOLDS),
+        default=list(PREVIEW_HOLDS),
         help='K extra holds besides the reference hold (default %(default)s)',
     )
     con = sub.add_parser('consistency', help='M8c results: prior against holds only (synthetic, TRACKING-ONLY)')
@@ -474,7 +479,7 @@ def main(argv=None) -> None:
         '--holds',
         type=int,
         nargs='+',
-        default=list(consistency.HOLDS),
+        default=list(HOLDS),
         help='K extra holds besides the reference hold (default %(default)s)',
     )
     lrn = sub.add_parser('learning', help='files of the learning viewer (synthetic, TRACKING-ONLY)')
@@ -485,11 +490,11 @@ def main(argv=None) -> None:
         '--holds',
         type=int,
         nargs='+',
-        default=list(predictions.HOLDS),
+        default=list(viewer_predictions.HOLDS),
         help='K extra holds besides the reference hold (default %(default)s; must include --rank-k)',
     )
     lrn.add_argument(
-        '--rank-k', type=int, default=predictions.RANK_HOLDS, help='K of the body ranking (default %(default)s)'
+        '--rank-k', type=int, default=viewer_predictions.RANK_HOLDS, help='K of the body ranking (default %(default)s)'
     )
     est = sub.add_parser('estimate', help='estimator with the learned correction (synthetic holds, CALIB_ORACLE)')
     est.add_argument('--trial', required=True, help='dataset shard (.npz) or saved trial folder')

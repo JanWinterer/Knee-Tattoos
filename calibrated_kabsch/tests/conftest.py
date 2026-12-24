@@ -7,6 +7,7 @@ skel_models skips the test without torch, skel and the licensed SKEL models (it 
 
 import importlib.util
 import re
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -39,35 +40,8 @@ def skel_models():
         pytest.skip('needs torch, skel and the licensed SKEL models in models/skel/')
 
 
-ROW_A_TINY = {
-    'name': 'tiny_row_a',
-    'label': 'synthetic: stand-in bodies (not SKEL); ASSUMED artefact amplitudes, not measured',
-    'generator': 'standin',
-    'n_bodies': 6,
-    'motions': ['knee_bend'],
-    'mixes': [['linear_rigid'], ['hip_driven']],
-    'n_tattoos_per_segment': 4,
-    'population_consistency': 0.5,
-}
-ROW_A_KS = (0, 1, 2, 3)
-
-
-@pytest.fixture(scope='session')
-def row_a_tiny(tmp_path_factory):
-    """(dataset folder, predictions folder) of a 6-body stand-in dataset: the M8c row A predictions of every body
-    in its fold at K = ROW_A_KS (learning/predictions.py). Slow: mark its tests slow."""
-    from calibrated_kabsch.learning import predictions
-    from calibrated_kabsch.sim import generate
-    from calibrated_kabsch.sim.dataset_config import config_from_dict
-
-    root = tmp_path_factory.mktemp('row_a')
-    folder = generate.generate(config_from_dict(ROW_A_TINY), root / 'tiny', workers=1)
-    predictions.write_predictions(folder, root / 'predictions', ks=ROW_A_KS)
-    return folder, root / 'predictions'
-
-
-TINY_EXP = {
-    'name': 'tiny_exp',
+TINY = {
+    'name': 'tiny',
     'label': 'synthetic: stand-in bodies (not SKEL); ASSUMED artefact amplitudes, not measured',
     'generator': 'standin',
     'n_bodies': 6,
@@ -79,17 +53,30 @@ TINY_EXP = {
 
 
 @pytest.fixture(scope='session')
-def tiny_exp(tmp_path_factory):
-    """Folder of a 6-body stand-in dataset (two mixes, knee_bend only) for the experiment tests (M12). About 5 s to
-    generate: mark its tests slow."""
-    from calibrated_kabsch.sim import generate
-    from calibrated_kabsch.sim.dataset_config import config_from_dict
-
-    return generate.generate(config_from_dict(TINY_EXP), tmp_path_factory.mktemp('exp') / 'tiny_exp', workers=1)
+def tiny_config() -> dict:
+    """The config of the tiny dataset (a copy): 6 stand-in bodies, two mixes, knee_bend only."""
+    return dict(TINY)
 
 
 @pytest.fixture(scope='session')
-def tiny_exp_config() -> dict:
-    """The tiny_exp dataset config (a copy). A fixture, as `from conftest import` resolves to whichever conftest
-    module was imported first in a full run."""
-    return dict(TINY_EXP)
+def tiny(tmp_path_factory) -> Path:
+    """Folder of the tiny dataset. Takes seconds to generate: mark its tests slow."""
+    from calibrated_kabsch.sim import generate
+    from calibrated_kabsch.sim.dataset_config import config_from_dict
+
+    return generate.generate(config_from_dict(TINY), tmp_path_factory.mktemp('data') / 'tiny', workers=1)
+
+
+@pytest.fixture(scope='session')
+def tiny_ks() -> tuple[int, ...]:
+    """The K of tiny_predictions; the tiny bodies have 3 extra holds."""
+    return (0, 1, 2, 3)
+
+
+@pytest.fixture(scope='session')
+def tiny_predictions(tiny, tiny_ks, tmp_path_factory) -> tuple[Path, dict]:
+    """(folder, index record) of the viewer predictions of every tiny body, each held out in its fold."""
+    from calibrated_kabsch.experiments.viewer_predictions import write_predictions
+
+    out = tmp_path_factory.mktemp('predictions')
+    return out, write_predictions(tiny, out, ks=tiny_ks)

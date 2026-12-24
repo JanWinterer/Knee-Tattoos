@@ -3,7 +3,7 @@
 Keys: name, description, datasets (names under paths.DATASETS, or folders), split ({"type": one of SPLITS,
 "n_folds": folds of the outer split and of every inner tuning split}), ks (extra holds besides the reference hold,
 sorted, unique), methods (registry names), feature_set, seed (the outer body split; the inner tuning splits keep
-the M8c seed, consistency.SPLIT_SEED). For cross_body_model and amplitude_shift, datasets is [train, test].
+the M8c seed, learning/folds.py SPLIT_SEED). For cross_body_model and amplitude_shift, datasets is [train, test].
 config_hash: sha1 of the config as JSON with sorted keys (data/dataset.json_hash, the dataset convention), over
 every key with the defaults filled in, so two files that mean the same run share a hash.
 """
@@ -17,10 +17,10 @@ from pathlib import Path
 from calibrated_kabsch.data.dataset import json_hash
 from calibrated_kabsch.experiments.features import DEFAULT_FEATURE_SET, feature_set
 from calibrated_kabsch.experiments.methods import METHODS
-from calibrated_kabsch.learning.consistency import N_FOLDS
+from calibrated_kabsch.learning.folds import N_FOLDS
 
 SPLITS = {
-    'body_kfold': 'k folds by body, stratified by mix (consistency.fold_split); each dataset on its own',
+    'body_kfold': 'k folds by body, stratified by mix (learning/folds.py); each dataset on its own',
     'leave_family_out': 'each skin family in turn: train on the other families, test on its bodies',
     'cross_body_model': 'train on every body of datasets[0], test on every body of datasets[1]',
     'amplitude_shift': 'k folds of datasets[0]; each test body read from datasets[1] (same body ids)',

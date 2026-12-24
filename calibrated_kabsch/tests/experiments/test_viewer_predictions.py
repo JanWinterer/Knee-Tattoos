@@ -1,5 +1,5 @@
-"""Predictions files of the learning viewer (learning/predictions.py, M8c step 7): every body held out in its fold,
-plain Kabsch, holds only and row A prior plus holds per K, the ranking and the body choice.
+"""The files the 3D viewer reads (experiments/viewer_predictions.py): every body held out in its fold, plain Kabsch,
+holds only and prior plus holds per K, the ranking and the body choice.
 
 Synthetic: stand-in bodies (ASSUMED amplitudes), oracle calibration and simulator holds: TRACKING-ONLY.
 """
@@ -11,38 +11,18 @@ import pandas as pd
 import pytest
 
 from calibrated_kabsch.data import dataset
-from calibrated_kabsch.learning import predictions as pred
-from calibrated_kabsch.sim import generate as gen
-from calibrated_kabsch.sim.dataset_config import config_from_dict
-
-TINY = {
-    'name': 'tiny_learning',
-    'label': 'synthetic: stand-in bodies (not SKEL); ASSUMED artefact amplitudes, not measured',
-    'generator': 'standin',
-    'n_bodies': 6,
-    'motions': ['knee_bend'],
-    'mixes': [['linear_rigid'], ['hip_driven']],
-    'n_tattoos_per_segment': 4,
-    'population_consistency': 0.5,
-}
-
-
-@pytest.fixture(scope='module')
-def written(tmp_path_factory):
-    root = tmp_path_factory.mktemp('predictions')
-    folder = gen.generate(config_from_dict(TINY), root / 'tiny', workers=1)
-    return folder, root / 'out', pred.write_predictions(folder, root / 'out', ks=(0, 1, 2, 3))
+from calibrated_kabsch.experiments import viewer_predictions as pred
 
 
 @pytest.mark.slow
-def test_every_body_gets_held_out_predictions_of_every_method(written):
-    folder, out, index = written
-    manifest = dataset.read_manifest(folder)
+def test_every_body_gets_held_out_predictions_of_every_method(tiny, tiny_predictions):
+    out, index = tiny_predictions
+    manifest = dataset.read_manifest(tiny)
     bodies = sorted(set(manifest.shards['body_id']))
     assert index['bodies'] == bodies and index['config_hash'] == manifest.config_hash
     for word in ('synthetic', 'ASSUMED', 'TRACKING-ONLY'):
         assert word in index['label']
-    assert 'stand-in bodies (CI and no-licence fallback) (tiny_learning)' in index['label']
+    assert 'stand-in bodies (CI and no-licence fallback) (tiny)' in index['label']
     assert 'SKEL and stand-in' not in index['label']
     names = ['kabsch', *(f'{m}_{k}' for k in range(4) for m in ('holds_only', 'prior_A'))]
     for body in bodies:
@@ -63,14 +43,14 @@ def test_every_body_gets_held_out_predictions_of_every_method(written):
         assert not arrays['knee_bend__kabsch__flags'].any()
         # holds only with the reference hold alone is one constant correction: a point band, nearly every frame out
         assert arrays['knee_bend__holds_only_0__flags'].mean() > 0.5
-    # each body was tested in the fold that does not train on it: folds as consistency.fold_split
+    # each body was tested in the fold that does not train on it: folds as folds.fold_split
     folds = {json.loads((out / f'{b}.json').read_text())['fold'] for b in bodies}
     assert folds == {0, 1, 2}
 
 
 @pytest.mark.slow
-def test_ranking_and_body_choice(written):
-    _, out, index = written
+def test_ranking_and_body_choice(tiny_predictions):
+    out, index = tiny_predictions
     ranking = pd.read_csv(out / pred.RANKING_CSV)
     assert list(ranking['rank']) == list(range(1, len(ranking) + 1))
     assert (np.diff(ranking['improvement_deg']) <= 0).all()
@@ -106,10 +86,10 @@ def test_the_ranking_k_is_required(tmp_path):
 
 
 @pytest.mark.slow
-def test_rank_k_sets_the_ranking(written, tmp_path):
-    folder, out, _ = written
+def test_rank_k_sets_the_ranking(tiny, tiny_predictions, tmp_path):
+    out, _ = tiny_predictions
     with pytest.raises(ValueError, match='K = 5'):
-        pred.write_predictions(folder, tmp_path / 'x', ks=(0, 1, 2, 3), rank_holds=5)
+        pred.write_predictions(tiny, tmp_path / 'x', ks=(0, 1, 2, 3), rank_holds=5)
     records = {}
     for body in json.loads((out / pred.INDEX_JSON).read_text())['bodies']:
         records[body] = (dict(np.load(out / f'{body}.npz')), json.loads((out / f'{body}.json').read_text()))

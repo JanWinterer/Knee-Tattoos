@@ -4,25 +4,24 @@ import numpy as np
 import pytest
 
 from calibrated_kabsch.core.correction.basis import FlexionBasis
-from calibrated_kabsch.data.dataset import HOLDS_MOTION
-from calibrated_kabsch.learning import consistency as con
-from calibrated_kabsch.learning.angle_oracle import DOFS, angle_oracle_errors
+from calibrated_kabsch.experiments.methods.oracle_angle import ANGLES, angle_oracle_errors
 from calibrated_kabsch.learning.fit_population import RIDGE
-from calibrated_kabsch.learning.preview import knee_errors, ok_rows
+from calibrated_kabsch.learning.folds import load_fold_data, motions_without_holds
+from calibrated_kabsch.learning.targets import knee_errors, ok_rows
 
 
 @pytest.mark.slow
-def test_residual_satisfies_the_ridge_normal_equations(tiny_exp):
+def test_residual_satisfies_the_ridge_normal_equations(tiny):
     """On the fitted frames, phi^T r = ridge * w, i.e. the curve is the ridge least-squares fit; off them (none
     here unless a frame failed) the curve is still applied."""
-    d = con.load_fold_data(tiny_exp)
+    d = load_fold_data(tiny)
     body = d.bodies[0]
-    targets = d.targets[body]
+    targets = motions_without_holds(d.targets[body])
     got = angle_oracle_errors(targets)
     basis = FlexionBasis()
-    motions = [m for m in targets if m != HOLDS_MOTION]
+    motions = list(targets)
     assert list(got) == motions
-    for dof in DOFS:
+    for dof in ANGLES:
         raw = {m: knee_errors(targets[m].T_FT, targets[m])[dof] for m in motions}
         keep = {m: ok_rows(targets[m]) & np.isfinite(raw[m]) for m in motions}
         phi = np.concatenate([basis(targets[m].flexion_deg[keep[m]]) for m in motions])

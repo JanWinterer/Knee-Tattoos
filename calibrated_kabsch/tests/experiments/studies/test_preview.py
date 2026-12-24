@@ -1,4 +1,4 @@
-"""The learning slice (learning/preview.py): hold order, train split, and an end-to-end run on a tiny dataset.
+"""The preview study (experiments/studies/preview.py): train split and an end-to-end run on a tiny dataset.
 
 Synthetic: three stand-in bodies (ASSUMED amplitudes), oracle calibration and simulator holds: TRACKING-ONLY.
 """
@@ -13,7 +13,7 @@ from calibrated_kabsch import cli, paths
 from calibrated_kabsch.core import knee_angles
 from calibrated_kabsch.core.correction.band import FlexionBand
 from calibrated_kabsch.data import dataset
-from calibrated_kabsch.learning.preview import HoldObservation, hold_order, run_preview, train_body_ids
+from calibrated_kabsch.experiments.studies.preview import run_preview, train_body_ids
 from calibrated_kabsch.paths import PREVIEW_JSON
 from calibrated_kabsch.sim import generate as gen
 from calibrated_kabsch.sim.dataset_config import config_from_dict
@@ -30,25 +30,6 @@ TINY = {
 }
 
 
-def hold(index: int, true_flexion: float) -> HoldObservation:
-    """A hold whose first-pass flexion is 2 deg off its true flexion (the order goes by the true one)."""
-    return HoldObservation(index, [index], true_flexion + 2.0, true_flexion, {})
-
-
-def test_hold_order_is_the_reference_then_the_fixed_order():
-    """User, 2026-12-18: the reference hold first (free for every method), then 90, 30, 60, 110, 15 deg."""
-    six = [hold(i, f) for i, f in enumerate((0.0, 15.0, 30.0, 60.0, 90.0, 110.0))]
-    assert [h.index for h in hold_order(six)] == [0, 4, 2, 3, 5, 1]
-    four = [hold(i, f) for i, f in enumerate((0.0, 30.0, 60.0, 90.0))]
-    assert [h.index for h in hold_order(four[::-1])] == [0, 3, 1, 2]  # input order does not matter
-    assert [h.index for h in hold_order([hold(0, 0.0), hold(1, 88.0), hold(2, 45.0)])] == [0, 1]  # 45: no angle
-    assert [h.index for h in hold_order([hold(0, 0.0)])] == [0]
-    with pytest.raises(ValueError, match='reference hold'):
-        hold_order([hold(1, 30.0)])
-    with pytest.raises(ValueError, match='within'):
-        hold_order([hold(0, 0.0), hold(1, 29.0), hold(2, 31.0)])
-
-
 def test_train_bodies_come_from_the_split_tags():
     rows = pd.DataFrame(
         {
@@ -60,7 +41,7 @@ def test_train_bodies_come_from_the_split_tags():
 
 
 @pytest.fixture(scope='module')
-def tiny(tmp_path_factory):
+def previewed(tmp_path_factory):
     """(dataset folder, test body id, preview output folder) after one run with K = 0, 1, 3, 5 extra holds."""
     root = tmp_path_factory.mktemp('preview')
     folder = gen.generate(config_from_dict(TINY), root / 'tiny', workers=1)
@@ -71,8 +52,8 @@ def tiny(tmp_path_factory):
     return folder, test[0], root / 'out' / test[0]
 
 
-def test_writes_every_table_with_its_labels(tiny):
-    _, body, out = tiny
+def test_writes_every_table_with_its_labels(previewed):
+    _, body, out = previewed
     meta = json.loads((out / PREVIEW_JSON).read_text())
     for word in ('synthetic', 'ASSUMED', 'TRACKING-ONLY'):
         assert word in meta['label']
@@ -82,7 +63,7 @@ def test_writes_every_table_with_its_labels(tiny):
         and meta['git_dirty'] is False
         and meta['fit']['n_bodies'] == 2
     )
-    # the stand-in holds shard has 4 holds (0, 30, 60, 90 deg): 3 extra holds, so K = 5 is capped at 3; the
+    # the stand-in holds shard has 4 holds (0, 30, 60, 90 deg): 3 extra holds, so K = 5 is left out; the
     # reference hold comes first, then 90, 30, 60 deg
     assert meta['holds_k'] == [0, 1, 3] and meta['holds_k_asked'] == [0, 1, 3, 5] and meta['curve_holds'] == 3
     assert [h['index'] for h in meta['holds']] == [0, 3, 1, 2] and [h['rank'] for h in meta['holds']] == [0, 1, 2, 3]
@@ -109,10 +90,10 @@ def test_writes_every_table_with_its_labels(tiny):
     assert curves == {'prior_mean', 'prior_sd', 'prior_3_mean', 'prior_3_sd', 'holds_only_3_mean'}
 
 
-def test_the_holds_pull_the_curve_to_the_hold_targets(tiny):
+def test_the_holds_pull_the_curve_to_the_hold_targets(previewed):
     """At its holds, the holds-only curve passes through the hold targets (flat prior, the reference hold and 3
     extra holds: 4 holds < 7 functions)."""
-    _, _, out = tiny
+    _, _, out = previewed
     curves, holds = pd.read_csv(out / 'curves.csv'), pd.read_csv(out / 'holds.csv')
     for seg in ('FEMUR', 'TIBIA'):
         used = holds[(holds['segment'] == seg) & (holds['rank'] <= 3)]
@@ -122,8 +103,8 @@ def test_the_holds_pull_the_curve_to_the_hold_targets(tiny):
             np.testing.assert_allclose(on_curve, used[column], atol=2e-4)  # 1 deg grid: interpolation error
 
 
-def test_refuses_train_and_unknown_bodies(tiny, tmp_path):
-    folder, _, _ = tiny
+def test_refuses_train_and_unknown_bodies(previewed, tmp_path):
+    folder, _, _ = previewed
     train = train_body_ids(dataset.read_manifest(folder).shards)[0]
     with pytest.raises(ValueError, match='train body'):
         run_preview(folder, [train], tmp_path)
@@ -131,30 +112,30 @@ def test_refuses_train_and_unknown_bodies(tiny, tmp_path):
         run_preview(folder, ['nobody'], tmp_path)
 
 
-def test_cli_reports_the_capped_holds(tiny, tmp_path, capsys):
-    folder, body, _ = tiny
+def test_cli_reports_a_k_the_body_cannot_reach(previewed, tmp_path, capsys):
+    folder, body, _ = previewed
     cli.main(['preview', '--dataset', str(folder), '--body', body, '--out', str(tmp_path), '--holds', '1', '5'])
     printed = capsys.readouterr().out
-    assert 'TRACKING-ONLY' in printed and '3 extra holds, so K = [1, 3] (asked [1, 5])' in printed
+    assert 'TRACKING-ONLY' in printed and '3 extra holds, so K = [1] (asked [1, 5])' in printed
     meta = json.loads((tmp_path / body / PREVIEW_JSON).read_text())
-    assert meta['holds_k'] == [1, 3] and meta['curve_holds'] == 3
+    assert meta['holds_k'] == [1] and meta['curve_holds'] == 3
     with pytest.raises(SystemExit, match='preview: '):
         cli.main(['preview', '--dataset', str(folder), '--body', 'nobody', '--out', str(tmp_path)])
 
 
-def test_cli_defaults_to_the_main_dataset(tiny, tmp_path, monkeypatch, capsys):
+def test_cli_defaults_to_the_main_dataset(previewed, tmp_path, monkeypatch, capsys):
     """M8c, M13b: without --dataset the preview runs on paths.MAIN_DATASET (skel_pop32_strict_c00 outside this test)."""
     assert paths.MAIN_DATASET.name == 'skel_pop32_strict_c00'
-    folder, body, _ = tiny
+    folder, body, _ = previewed
     monkeypatch.setattr(paths, 'MAIN_DATASET', folder)
     cli.main(['preview', '--body', body, '--out', str(tmp_path)])
     assert json.loads((tmp_path / body / PREVIEW_JSON).read_text())['dataset_folder'] == str(folder)
 
 
-def test_out_of_band_frames_are_flagged_and_summarised_both_ways(tiny):
+def test_out_of_band_frames_are_flagged_and_summarised_both_ways(previewed):
     """MASTER_PLAN 4.7: a method's frames outside its band carry OUT_OF_FLEX_BAND (plain Kabsch none); the
     summary reports the errors with the flagged frames included and excluded."""
-    _, _, out = tiny
+    _, _, out = previewed
     meta = json.loads((out / PREVIEW_JSON).read_text())
     # round_trip: the flags are re-checked against band edges exactly (holds_only_0's band is one point), and the
     # default float parser can be 1 ulp off, which flipped the reference frame's flag in CI

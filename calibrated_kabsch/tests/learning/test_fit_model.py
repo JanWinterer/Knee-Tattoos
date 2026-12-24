@@ -9,27 +9,26 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from conftest import ROW_A_KS
 
 from calibrated_kabsch.core.correction import store
 from calibrated_kabsch.core.segments import SEGMENTS
 from calibrated_kabsch.learning import __main__ as cli
-from calibrated_kabsch.learning.consistency import load_fold_data
 from calibrated_kabsch.learning.fit_model import fit_model, residual_gate, resolve_dataset
-from calibrated_kabsch.learning.preview import prior_plus_holds
+from calibrated_kabsch.learning.folds import load_fold_data
+from calibrated_kabsch.learning.holds import prior_plus_holds
 
 
 @pytest.mark.slow
-def test_saved_fold_model_reproduces_row_a_predictions(row_a_tiny, tmp_path):
-    folder, predictions = row_a_tiny
-    d = load_fold_data(folder)
+def test_saved_fold_model_reproduces_the_held_out_predictions(tiny, tiny_ks, tiny_predictions, tmp_path):
+    predictions, _ = tiny_predictions
+    d = load_fold_data(tiny)
     fold = 1
-    fitted = fit_model(folder, fold=fold, ks=ROW_A_KS)
+    fitted = fit_model(tiny, fold=fold, ks=tiny_ks)
     loaded = store.load(store.save(fitted, tmp_path / 'model'), expected_config_hash=fitted.config_hash)
     assert fitted.fit['test_bodies'] == [b for b in d.bodies if d.fold_of[b] == fold]
-    assert loaded.fit['datasets'] == [{'name': 'tiny_row_a', 'config_hash': d.manifest.config_hash}]
-    assert loaded.ks == list(ROW_A_KS) and loaded.families == ('hip_driven', 'linear_rigid')
-    assert 'TRACKING-ONLY' in loaded.labels and 'ASSUMED population consistency 0.5 (tiny_row_a)' in loaded.label
+    assert loaded.fit['datasets'] == [{'name': 'tiny', 'config_hash': d.manifest.config_hash}]
+    assert loaded.ks == list(tiny_ks) and loaded.families == ('hip_driven', 'linear_rigid')
+    assert 'TRACKING-ONLY' in loaded.labels and 'ASSUMED population consistency 0.5 (tiny)' in loaded.label
     assert loaded.fit['population_consistency'] == 0.5 and loaded.fit['high_residual_percentile'] == 99.0
     for seg in SEGMENTS:  # the HIGH_RESIDUAL gate: 99th percentile of the train bodies' Kabsch rms, every motion
         rms = np.concatenate([t.rms_mm[seg] for b in fitted.fit['train_bodies'] for t in d.targets[b].values()])
@@ -37,22 +36,21 @@ def test_saved_fold_model_reproduces_row_a_predictions(row_a_tiny, tmp_path):
     for body in fitted.fit['test_bodies']:
         arrays = np.load(predictions / f'{body}.npz')
         record = json.loads((predictions / f'{body}.json').read_text())
-        assert record['tau_per_k'] == {str(k): [list(v) for v in loaded.prior.per_k[k]] for k in ROW_A_KS}
-        t, order = d.targets[body]['knee_bend'], d.data[body].order
-        for k in ROW_A_KS:
+        assert record['tau_per_k'] == {str(k): [list(v) for v in loaded.prior.per_k[k]] for k in tiny_ks}
+        t, order = d.targets[body]['knee_bend'], d.orders[body]
+        for k in tiny_ks:
             B = prior_plus_holds(loaded.prior, order[: k + 1], label='x').correct(t.K, t.flexion_deg)
             for seg in SEGMENTS:
                 assert np.array_equal(B[seg], arrays[f'knee_bend__prior_A_{k}__{seg}'], equal_nan=True)
 
 
 @pytest.mark.slow
-def test_cli_writes_the_model(row_a_tiny, tmp_path, capsys):
-    folder, _ = row_a_tiny
-    cli.main(['fit', '--dataset', str(folder), '--out', str(tmp_path / 'm'), '--holds', '0', '1'])
+def test_cli_writes_the_model(tiny, tmp_path, capsys):
+    cli.main(['fit', '--dataset', str(tiny), '--out', str(tmp_path / 'm'), '--holds', '0', '1'])
     out = capsys.readouterr().out
     loaded = store.load(tmp_path / 'm')
     assert loaded.fit['fold'] is None and loaded.fit['test_bodies'] == [] and len(loaded.fit['train_bodies']) == 6
-    assert loaded.ks == [0, 1, 3]  # the asked K and the preview's curve K (3), the ones row A tunes
+    assert loaded.ks == [0, 1, 3]  # the asked K and CURVE_HOLDS (3), the ones that are tuned
     assert f'config_hash {loaded.config_hash}' in out and 'TRACKING-ONLY' in out
 
 

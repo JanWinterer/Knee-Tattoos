@@ -23,7 +23,7 @@ ALLOWED = {
     'correction_run': {'core', 'data', 'paths'},  # the estimate command with the learned correction (M11)
     'paths': set(),
     # numbers only: figures are in viz/knee_viz. sim: the artefacts command (M6) and generate (M7).
-    'cli': {'core', 'correction_run', 'data', 'evaluation', 'learning', 'pipeline', 'paths', 'sim'},
+    'cli': {'core', 'correction_run', 'data', 'evaluation', 'experiments', 'learning', 'pipeline', 'paths', 'sim'},
     '__main__': {'cli'},
     '__init__': set(),
 }

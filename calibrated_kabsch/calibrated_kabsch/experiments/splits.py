@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-from calibrated_kabsch.learning.consistency import fold_split, skin_family
+from calibrated_kabsch.learning.folds import fold_split, skin_family
 
 
 @dataclass(frozen=True)
@@ -29,7 +29,7 @@ def families(rows: pd.DataFrame) -> dict[str, str]:
 
 
 def body_kfold(name: str, rows: pd.DataFrame, n_folds: int, seed: int) -> list[Assignment]:
-    """consistency.fold_split, so with the M8c seed and folds every body lands in its M8c fold."""
+    """The k folds of learning.folds.fold_split; each body is tested once."""
     fold_of = fold_split(rows, n_folds, seed)
     bodies = sorted(fold_of)
     out = []
