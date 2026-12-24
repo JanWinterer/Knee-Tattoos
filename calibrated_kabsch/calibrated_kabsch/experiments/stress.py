@@ -5,8 +5,9 @@ Every level is a test setting, not a measurement of a camera. An experiment conf
 
     "stress": {"levels": {"camera_noise": [0, 1, 2, 4]}, "fits": ["plain", "robust"]}
 
-levels: per disturbance, the undisturbed level first (tattoos per segment: the number the dataset has). fits: names of FITS, the estimator settings for the test bodies'
-motions and holds; the priors are always trained with the plain fit.
+levels: per disturbance, the undisturbed level first (tattoos per segment: the number the dataset was made with).
+fits: names of FITS, the estimator settings for the test bodies' motions and holds; the priors are always trained with
+the plain fit.
 
 The random draws of a body, motion and disturbance are the same at every level: a tattoo missing at 10 % is also missing
 at 25 %, a frame with outliers at 5 % has the same ones at 10 %, and the noise only grows.
@@ -194,15 +195,14 @@ def stressed_body(task: BodyTask) -> tuple[str, list[EvalBody]]:
 
 
 def check_layout(d: FoldData, config: StressConfig) -> None:
-    """The undisturbed level of tattoos_per_segment must be the number the dataset has, or its rows lie."""
-    if 'tattoos_per_segment' not in config.levels:
-        return
-    said = config.levels['tattoos_per_segment'][0]
-    for body_id in d.bodies:
-        segments = [s for s, _ in d.trials[body_id][HOLDS_MOTION].segment_map.values()]
-        if any(segments.count(seg) != said for seg in SEGMENTS):
-            found = {seg: segments.count(seg) for seg in SEGMENTS}
-            raise ValueError(f'tattoos_per_segment starts at {said:g}, but {body_id} has {found}')
+    """The undisturbed level of tattoos_per_segment must be the number the dataset was made with, or its rows lie. A
+    strict placement may find room for fewer on some bodies."""
+    made_with = d.manifest.config['n_tattoos_per_segment']
+    levels = config.levels.get('tattoos_per_segment')
+    if levels and levels[0] != made_with:
+        raise ValueError(
+            f'tattoos_per_segment starts at {levels[0]:g}, but {d.manifest.name} was made with {made_with}'
+        )
 
 
 def stressed_bodies(

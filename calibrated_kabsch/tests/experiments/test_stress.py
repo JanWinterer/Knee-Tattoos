@@ -203,7 +203,6 @@ def test_a_lost_hold_costs_its_k_and_changes_no_other(tiny, monkeypatch):
         return {f: {} if f in gone else trial.markers[f] for f in trial.frames}
 
     monkeypatch.setitem(stress.STRESSES, 'lose', Stress('Lost hold', 'rank', None, True, lose))
-    monkeypatch.setattr(stress, 'check_layout', lambda *a: None)
     ks = (0, 1, 2, 3)
     bodies = stress.stressed_bodies(d, StressConfig({'lose': [-1, 2, 0]}, ['plain']), ks, seed=0, workers=1)
     assert {b.lost_ks for v in bodies.values() for b in v if b.tags['stress'] and b.tags['level'] == 2} == {(2, 3)}
@@ -222,7 +221,7 @@ def test_a_lost_hold_costs_its_k_and_changes_no_other(tiny, monkeypatch):
 
 
 @pytest.mark.slow
-def test_the_first_level_must_be_the_number_of_tattoos_the_dataset_has(tiny):
+def test_the_first_level_must_be_the_number_of_tattoos_the_dataset_was_made_with(tiny):
     d = load_fold_data(tiny)
-    with pytest.raises(ValueError, match="starts at 8, but .* has {'FEMUR': 4, 'TIBIA': 4}"):
+    with pytest.raises(ValueError, match='starts at 8, but tiny was made with 4'):
         stress.stressed_bodies(d, StressConfig({'tattoos_per_segment': [8, 3]}, ['plain']), (0,), seed=0, workers=1)
