@@ -145,7 +145,7 @@ class DatasetConfig:
                     problems.append(f'mix {list(mix)}: no parameters for {name!r}')
                 elif get_family(name).kind == 'holds':
                     problems.append(
-                        f'{name} is a holds family: it acts on measured hold bone frames, which M11 makes; '
+                        f'{name} is a holds family: it acts on measured hold bone frames, not on tattoos; '
                         'generate does not apply it yet'
                     )
         try:

@@ -1,12 +1,16 @@
 """Headless Chrome for page self tests: open a page with a #hash, return the DOM after the page's scripts ran.
 
 A page's self test writes its result into an element; the tests read it from the dumped DOM. Tests that need
-Chrome skip cleanly without it (CI runs without a browser). Set CHROME to the binary to choose one.
+Chrome skip cleanly without it. Set CHROME to the binary to choose one.
+
+Headless Chrome sometimes hangs or crashes on a busy machine, whatever the page. It is then started again with a fresh
+profile, up to TRIES times. What the page itself does wrong (script errors, missing elements) is never tried again.
 """
 
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import shutil
@@ -16,7 +20,11 @@ from pathlib import Path
 import pytest
 
 MAC_CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+TRIES = 3
 NAMES = ('google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'chrome')
+
+
+logger = logging.getLogger(__name__)
 
 
 def chrome() -> str | None:
@@ -30,15 +38,14 @@ def chrome() -> str | None:
 
 
 def open_page(
-    page: Path, fragment: str, profile: Path, timeout_s: float = 120.0, virtual_ms: int = 8000
+    page: Path, fragment: str, profile: Path, timeout_s: float = 60.0, virtual_ms: int = 8000
 ) -> tuple[str, list[str]]:
     """The DOM of file://page#fragment after load, and the page's script errors. virtual_ms: how long the page may run;
     a page with a render loop draws every frame of it in software, so keep it short for those."""
     binary = chrome()
     if binary is None:
         pytest.skip('no Chrome or Chromium (set CHROME)')
-    command = [
-        binary,
+    options = [
         '--headless=new',
         '--disable-gpu',
         '--use-angle=swiftshader',
@@ -46,17 +53,26 @@ def open_page(
         '--no-first-run',
         '--force-prefers-reduced-motion',
         '--enable-logging=stderr',
-        f'--user-data-dir={profile}',
         '--window-size=800,600',
         f'--virtual-time-budget={virtual_ms}',
         '--dump-dom',
         f'{page.resolve().as_uri()}#{fragment}',
     ]
-    done = subprocess.run(command, capture_output=True, text=True, timeout=timeout_s, check=True)
+    for attempt in range(1, TRIES + 1):
+        fresh = profile / f'try{attempt}'
+        fresh.mkdir(parents=True)
+        command = [binary, f'--user-data-dir={fresh}', *options]
+        try:
+            done = subprocess.run(command, capture_output=True, text=True, timeout=timeout_s, check=True)
+            break
+        except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as error:
+            if attempt == TRIES:
+                raise
+            logger.warning('Chrome start %d of %d failed (%s)', attempt, TRIES, type(error).__name__)
     return done.stdout, [line for line in done.stderr.splitlines() if 'CONSOLE' in line and 'Error' in line]
 
 
-def dump_dom(page: Path, fragment: str, profile: Path, timeout_s: float = 120.0) -> str:
+def dump_dom(page: Path, fragment: str, profile: Path, timeout_s: float = 60.0) -> str:
     """open_page without the errors."""
     return open_page(page, fragment, profile, timeout_s)[0]
 

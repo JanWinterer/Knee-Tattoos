@@ -5,8 +5,8 @@ of one patient. SimulatorHoldSource reads a holds shard: its calib_poses are the
 hold), the true bone poses are the measured ones and the nominal flexion of a hold is its mean true flexion. Both
 come from ground truth, so everything calibrated with it is CALIB_ORACLE and TRACKING-ONLY.
 
-reference_calibration (moved here from learning/targets.py, unchanged) is the oracle calibration on a trial's
-reference hold: the training targets of the correction and the simulator hold source use the same one.
+reference_calibration is the oracle calibration on a trial's reference hold. The training targets of the correction and
+the simulator hold source use the same one.
 """
 
 from __future__ import annotations

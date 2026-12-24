@@ -121,8 +121,6 @@ def read_diagnostics(folder: str | Path) -> dict[str, np.ndarray]:
     """The arrays of diagnostics.npz (keys in evaluation/diagnostics.py)."""
     path = Path(folder) / DIAGNOSTICS
     if not path.exists():
-        raise FileNotFoundError(
-            f'no {DIAGNOSTICS} in {folder}: written before M3 or not a run folder; run the trial again'
-        )
+        raise FileNotFoundError(f'no {DIAGNOSTICS} in {folder}: an old run or not a run folder; run the trial again')
     with np.load(path) as z:
         return {key: z[key] for key in z.files}

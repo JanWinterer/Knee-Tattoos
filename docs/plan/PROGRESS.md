@@ -28,11 +28,42 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M13b Strict placement and coverage fix (before M14) | DONE (strict datasets, M8c conclusions hold, predictive sd 95 % band in target, 68 % too wide on c00 from heavy tails, K = 0 gain at c00 is shared SKEL skinning; MAIN_DATASET = skel_pop32_strict_c00) | see `git log --grep '^M13b'`, tag `m13b-done` | 2026-12-19 |
 | M14 Comparison figures and dashboard (cut for the demo) | DONE (dashboard from saved results; landmark decision recorded, tibia fix and E12 after the demo) | see `git log --grep '^M14'`, tags `m14-done`, `phase-4-done` (/simplify deferred to January week 1, user) | 2026-12-19 |
 | M15 Demo and release | DONE (`make demo-skel` 2.3 s, `make demo` stand-in 139 s; phase 5 review open, user) | see `git log --grep '^M15'`, tag `v0.2-xmas` | 2026-12-19 |
-| M15b Slimmer code, robustness experiment, interactive demo | IN PROGRESS, local branch `slim-down`, not pushed (user) | see `git log --grep '^M15b'` | 2026-12-24 |
+| M15b Slimmer code, robustness experiment, interactive demo | WAITING FOR REVIEW (user), local branch `slim-down`, not pushed; `docs/REVIEW_GUIDE.md` | see `git log --grep '^M15b'` | 2026-12-24 |
 
-Status values: TODO, IN PROGRESS, DONE, BLOCKED (with reason).
+Status values: TODO, IN PROGRESS, WAITING FOR REVIEW, DONE, BLOCKED (with reason).
 
 ## Log
 
 Newest entry on top. Per milestone: plan, what changed (files), commands run with results, open issues, next step.
 Entries M0 to M15: `docs/archive/PROGRESS_M0_M15.md`.
+
+### M15b Slimmer code, robustness experiment, interactive demo (2026-12-24, waiting for review)
+
+**Plan.** (1) Fix the CI hash test, remove dead code. (2) One evaluation loop. (3) One command line. (4) Dataset configs that extend each other. (5) Shared viewer code. (6) History out of the code, one architecture page. (7) Stress tests. (8) One interactive demo page. (9) Checks and a review guide, then stop: no push, tag or merge before the user has reviewed (user, 2026-12-24).
+
+**Changed.** One commit per step, `git log --grep '^M15b'`. What moved, what was deleted, behaviour changes and line counts: `docs/REVIEW_GUIDE.md`.
+
+**Commands and results** (one Mac, one BLAS thread unless noted)
+
+| Command | Result |
+|---|---|
+| `make check` steps, run side by side | ruff and format pass; core 1,530, marker_tracking 154, viz 181 tests passed (20 of them for the browser) |
+| Comparison with 75 reference files from `v0.2-xmas` | all equal; five consistency CSVs have the same lines in another order |
+| `python -m calibrated_kabsch experiment run configs/experiments/demo.json` (default threads) | `errors.csv` and `summary.csv` byte-equal to the saved result |
+| The same for `e0_strict_coverage.json` | byte-equal to the saved result |
+| `python -m calibrated_kabsch experiment run configs/experiments/stress_strict.json --workers 4` | 180 s, commit `e1cd97b`; undisturbed level equals `e0_strict` (largest RMSE difference 2e-16) |
+| `make demo-skel OPEN=` | `outputs/viz/demo_skel.html`, 18 MB; 2,592 shown values compared with the saved files, 0 differ |
+| Fresh clone: `make setup`, the steps of `ci.yml` with `CI=true`, `make demo OPEN=` | all pass (11 tests skipped, they need the SKEL models or saved results) |
+| `/code-review high` on the whole branch | 9 findings, all fixed in `6908075` |
+
+**Stress results** (synthetic, ASSUMED amplitudes, TRACKING-ONLY; levels are test settings). Flexion RMSE of prior + holds at K = 1, undisturbed 1.25 deg: 2 mm extra noise 2.13; half of the sightings missing 2.43 with 31.4 % of the frames without an estimate; outliers in 25 % of the frames 2.48, robust fit 1.68; 4 tattoos per segment 4.62. The 95 % band becomes too narrow: 75 % at 2 mm of noise.
+
+**Open issues**
+
+- GitHub CI on Linux: not checkable without a push.
+- Collinear tattoos: with few tattoos the plain fit can be far off without a flag. A limit of 3 mm instead of 1 mm brings 4 tattoos from 4.62 to 1.38 deg. It was chosen after seeing the results, so the default stays until the user decides.
+- The line count did not fall (37,670 to 38,323 Python lines): the four side parts stay (user), stress tests and demo page are new.
+- `/simplify` not run as a separate step.
+- Headless Chrome hung or crashed in some browser tests between 15:36 and 16:00, on a different page each time; the same page took 1 to 18 s to start. Cause not found: Chrome options, frame count and processor speed are ruled out, a nearly empty battery is possible. The test helper now starts a hung or crashed Chrome again, up to 3 times; script errors are never tried again.
+
+**Next step.** The user reviews. Then merge into `prototype/learned-correction` and push, only when told to. After that January week 1.
