@@ -65,23 +65,23 @@ data-consistency:
 data-sta-off:
 	$(PY) -m calibrated_kabsch generate --config configs/datasets/skel_pop32_sta_off.json --overwrite
 
-# Stand-in fallback for machines without the SKEL licence: a tiny end-to-end run (generate 16 stand-in bodies,
-# learning files and the viewer, the runner with Kabsch, holds only, row A and the floor, then the dashboard).
-# Every page label says STAND-IN DEMO; panels this run has no data for say "Not shown".
+# Stand-in fallback for machines without the SKEL licence: a tiny end-to-end run (generate 16 stand-in bodies, viewer
+# files, the experiment runner with Kabsch, holds only, prior + holds and the floor, then the demo page). The page says
+# STAND-IN DEMO; tabs this run has no results for say "Not shown".
 DEMO_NOTE := STAND-IN DEMO: stand-in bodies (not SKEL), the CI and no-licence fallback; tiny run (16 bodies, exam motion, K 0 to 2). Not the main result: make demo-skel.
 demo:
 	$(PY) -m calibrated_kabsch generate --config configs/datasets/standin_demo.json --overwrite
-	$(PY) -m calibrated_kabsch learning --dataset output/calibrated_kabsch/datasets/standin_demo --holds 0 1 2
+	$(PY) -m calibrated_kabsch viewer-files --dataset standin_demo --holds 0 1 2
 	$(PY) -m calibrated_kabsch experiment run configs/experiments/demo.json
-	$(PY) -m knee_viz dashboard --dataset standin_demo --e0 demo --coverage none --sta-off none --story none \
+	$(PY) -m knee_viz explorer --dataset standin_demo --e0 demo --coverage none --stress none --sta-off none --story none \
 		--note "$(DEMO_NOTE)" --out outputs/viz/demo_standin.html $(OPEN)
 
-# Main demo (needs the saved strict SKEL results of M13b and M14 on this machine): the dashboard from saved files
-# only, no recompute. OPEN= builds the page without opening the browser (timing, CI).
+# Main demo: the same page from the saved SKEL results on this machine, no recompute (README, "Demo", says how they are
+# made). OPEN= builds the page without opening the browser (timing, CI).
 OPEN ?= --open
-SKEL_LEARNING := output/calibrated_kabsch/learning/skel_pop32_strict_c00
+SKEL_FILES := output/calibrated_kabsch/viewer/skel_pop32_strict_c00
 demo-skel:
-	@test -d $(SKEL_LEARNING) -a -d outputs/experiments/e0_strict || { \
-		echo 'make demo-skel needs the saved strict SKEL results ($(SKEL_LEARNING), outputs/experiments/e0_strict*).'; \
-		echo 'Without the SKEL licence run make demo (stand-in fallback).'; exit 2; }
-	$(PY) -m knee_viz dashboard --out outputs/viz/demo_skel.html $(OPEN)
+	@test -d $(SKEL_FILES) -a -d outputs/experiments/e0_strict -a -d outputs/experiments/stress_strict || { \
+		echo 'make demo-skel needs the saved SKEL results ($(SKEL_FILES), outputs/experiments/{e0_strict*,stress_strict}).'; \
+		echo 'README, "Demo", says how to make them. Without the SKEL licence run make demo (stand-in fallback).'; exit 2; }
+	$(PY) -m knee_viz explorer --out outputs/viz/demo_skel.html $(OPEN)

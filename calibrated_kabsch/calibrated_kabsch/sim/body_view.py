@@ -1,4 +1,4 @@
-"""The skin and bone meshes of one dataset body for the learning viewer.
+"""The skin and bone meshes of dataset bodies for the explorer page (python -m knee_viz explorer).
 
 The shards keep only the tattoo points, so the mesh is made again the way generate.body_shards made the shard:
 the body from the population seed, its layout from frame 0 of the holds motion, the motion's 6-DOF npz (SKEL:
@@ -21,11 +21,15 @@ dataset, config_hash, the check's largest difference.
 from __future__ import annotations
 
 import json
+import logging
 import tempfile
+from collections.abc import Iterator
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 
+from calibrated_kabsch import parallel
 from calibrated_kabsch.core.rigid_transforms import apply_T, inv_T
 from calibrated_kabsch.data import dataset
 from calibrated_kabsch.data.dataset import HOLDS_MOTION
@@ -33,14 +37,16 @@ from calibrated_kabsch.data.skel import bone_indices, true_bone_frames
 from calibrated_kabsch.sim.artefacts.base import SkinMotion
 from calibrated_kabsch.sim.artefacts.registry import apply_skin, make_artefact
 from calibrated_kabsch.sim.dataset_config import DatasetConfig
-from calibrated_kabsch.sim.generate import LAYOUT_DIR, motion_table, moved_body, shard_seed
+from calibrated_kabsch.sim.generate import LAYOUT_DIR, default_workers, moved_body, shard_seed
 from calibrated_kabsch.sim.population import measured, population_body
-from calibrated_kabsch.sim.shards import body_layout, body_npz, strict_body_layout
+from calibrated_kabsch.sim.shards import body_layout, strict_body_layout
 from calibrated_kabsch.sim.tattoo_layout import LAYOUT_FPS
 
 MESH_TOL_M = 1e-6  # re-made tattoo centres against the shard's true points
 
 FORMAT_VERSION = 1
+
+logger = logging.getLogger(__name__)
 
 
 def body_index(body_id: str) -> int:
@@ -71,51 +77,57 @@ def bone_mesh(npz: dict, label: int, frame0: np.ndarray) -> tuple[np.ndarray, np
     return apply_T(inv_T(frame0), np.asarray(npz['bone_verts'], dtype=float)[0, idx]), faces
 
 
-def body_view(config: DatasetConfig, folder: str | Path, body_id: str, motion: str) -> tuple[dict, dict]:
-    """(arrays, record) of the file above, for body_id's motion shard in the dataset folder made from config."""
+def motion_shard(folder: Path, rows, body_id: str, motion: str) -> dict:
+    rows = rows[(rows['body_id'] == body_id) & (rows['motion'] == motion)]
+    if len(rows) != 1:
+        raise ValueError(f'{folder}: {len(rows)} shards of {body_id} {motion}, expected 1')
+    return dataset.read_shard(folder / dataset.SHARDS_DIR / rows['file'].iloc[0])
+
+
+def body_views(
+    config: DatasetConfig, folder: str | Path, body_id: str, motions: list[str] | None = None
+) -> Iterator[tuple[dict, dict]]:
+    """(arrays, record) of the file above per motion (default: every motion of the dataset) of one body, for the dataset
+    folder made from config. Every motion is made again anyway, so ask for all you need at once."""
     folder = Path(folder)
     manifest = dataset.read_manifest(folder)
     if manifest.config_hash != config.config_hash:
         raise ValueError(
             f'{folder}: config hash {manifest.config_hash[:12]}, the config gives {config.config_hash[:12]}'
         )
-    rows = manifest.shards[(manifest.shards['body_id'] == body_id) & (manifest.shards['motion'] == motion)]
-    if len(rows) != 1:
-        raise ValueError(f'{folder}: {len(rows)} shards of {body_id} {motion}, expected 1')
-    shard = dataset.read_shard(folder / dataset.SHARDS_DIR / rows['file'].iloc[0])
+    motions = list(config.motions) if motions is None else motions
+    shards = {motion: motion_shard(folder, manifest.shards, body_id, motion) for motion in motions}
     index = body_index(body_id)
     body = population_body(config.generator, config.population_seed, index, config.betas_std)
     if body.body_id != body_id:
         raise ValueError(f'body {index} of the population is {body.body_id}, not {body_id}')
+    layout = None
     with tempfile.TemporaryDirectory(prefix=f'{body_id}_view_') as tmp:
-        if config.placement is not None:  # strict layout: chosen from every motion, as generate.body_shards does
-            return strict_view(config, folder, manifest, shard, body, body_id, motion, tmp)
-        table, _ = motion_table(config, HOLDS_MOTION)
-        npz, export, _ = body_npz(body, table, config.side, tmp)
-        if body.generator == 'skel':
-            body = measured(body, export)
-        layout = body_layout(npz, config.n_tattoos_per_segment)
-        if motion != HOLDS_MOTION:
-            table, _ = motion_table(config, motion)
-            npz, _, table = body_npz(body, table, config.side, tmp)
-    return view_arrays(config, manifest, shard, body, index, layout, npz, table, motion)
+        moved = moved_body(config, body, tmp)
+        if config.placement is not None:  # the strict layout is chosen from every motion, as generate.body_shards does
+            moved = list(moved)
+            layout = saved_strict_layout(config, folder, body_id, [m[1] for m in moved])
+        for motion, npz, export, table, _ in moved:  # the holds first: they give the layout and the measured body
+            if motion == HOLDS_MOTION:
+                if body.generator == 'skel':
+                    body = measured(body, export)
+                if layout is None:
+                    layout = body_layout(npz, config.n_tattoos_per_segment)
+            elif motion in shards:
+                yield view_arrays(config, manifest, shards[motion], body, index, layout, npz, table, motion)
 
 
-def strict_view(config, folder: Path, manifest, shard: dict, body, body_id: str, motion: str, tmp: str):
-    """body_view for a strict-placement dataset: every motion exported, the layout re-chosen from them
-    (shards.strict_body_layout, deterministic) and checked against the saved layout/<body_id>.npz."""
-    moved = list(moved_body(config, body, tmp))
-    if body.generator == 'skel':
-        body = measured(body, moved[0][2])
-    layout, segments = strict_body_layout([m[1] for m in moved], config.placement, config.n_tattoos_per_segment)
+def saved_strict_layout(config: DatasetConfig, folder: Path, body_id: str, exports: list[dict]):
+    """The strict layout chosen again from every motion (shards.strict_body_layout, deterministic), checked against the
+    dataset's layout/<body_id>.npz."""
+    layout, segments = strict_body_layout(exports, config.placement, config.n_tattoos_per_segment)
     saved = folder / LAYOUT_DIR / f'{body_id}.npz'
     if saved.exists():
         record = np.load(saved)
         for seg, s in segments.items():
             if not np.array_equal(record[f'{seg}_placed'], s.placed):
                 raise ValueError(f'{body_id} {seg}: re-chosen tattoos differ from {saved}')
-    _, npz, _, table, _ = next(m for m in moved if m[0] == motion)
-    return view_arrays(config, manifest, shard, body, body_index(body_id), layout, npz, table, motion)
+    return layout
 
 
 def view_arrays(config, manifest, shard: dict, body, index: int, layout, npz: dict, table, motion: str):
@@ -169,12 +181,40 @@ def view_arrays(config, manifest, shard: dict, body, index: int, layout, npz: di
     return arrays, record
 
 
-def write_body_view(config: DatasetConfig, folder: str | Path, body_id: str, motion: str, out: str | Path) -> Path:
-    """Write <out>/<body>__<motion>.npz and .json; returns the npz path."""
-    arrays, record = body_view(config, folder, body_id, motion)
-    out = Path(out)
-    out.mkdir(parents=True, exist_ok=True)
-    path = out / f'{body_id}__{motion}.npz'
-    np.savez_compressed(path, **arrays)
-    path.with_suffix('.json').write_text(json.dumps(record, indent=1))
-    return path
+@dataclass(frozen=True)
+class ViewTask:
+    """What a worker needs to write the meshes of one body."""
+
+    config: DatasetConfig
+    folder: Path
+    body_id: str
+    motions: list[str] | None
+    out: Path
+
+
+def write_body_views(task: ViewTask) -> list[Path]:
+    """Write <out>/<body>__<motion>.npz and .json for each motion of one body; returns the npz paths."""
+    task.out.mkdir(parents=True, exist_ok=True)
+    paths = []
+    for arrays, record in body_views(task.config, task.folder, task.body_id, task.motions):
+        path = task.out / f'{task.body_id}__{record["motion"]}.npz'
+        np.savez_compressed(path, **arrays)
+        path.with_suffix('.json').write_text(json.dumps(record, indent=1))
+        paths.append(path)
+    return paths
+
+
+def write_views(
+    config: DatasetConfig,
+    folder: str | Path,
+    bodies: list[str],
+    out: str | Path,
+    motions: list[str] | None = None,
+    workers: int | None = None,
+) -> None:
+    """The meshes of these bodies, several bodies at a time (at most 2 for SKEL, see generate.default_workers)."""
+    tasks = [ViewTask(config, Path(folder), body, motions, Path(out)) for body in bodies]
+    workers = workers or default_workers(config.generator)
+    done = map(write_body_views, tasks) if workers == 1 else parallel.map_unordered(write_body_views, tasks, workers)
+    for n, paths in enumerate(done, start=1):
+        logger.info('%d/%d bodies: %s', n, len(tasks), ', '.join(p.stem for p in paths))

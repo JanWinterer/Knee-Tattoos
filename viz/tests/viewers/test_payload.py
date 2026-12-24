@@ -6,6 +6,7 @@ import json
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from calibrated_kabsch.core import knee_angles
 from knee_viz.viewers import payload
@@ -57,3 +58,24 @@ def test_tattoo_heights_are_above_the_knee_in_mm():
     }
     out = payload.tattoos_payload(diag, knee0=np.array([0.0, 0.02, 0.0]))
     assert out == {'ids': [100, 200], 'seg': ['FEMUR', 'TIBIA'], 'height_mm': [100.0, -100.0]}
+
+
+def test_pack_keeps_values_to_the_step_and_nan(rng):
+    from test_explorer import unpack
+
+    pack = payload.Pack()
+    values = rng.normal(size=(3, 2, 50)) * 40
+    values[1, 0, 4:7] = np.nan
+    wide = np.array([[-1e6, 0.0, 1e6]])  # needs a coarser step than asked for
+    whole = np.array([[0, 65535, 7], [3, 3, 3]])
+    pack.add('values', values, 1e-2)
+    pack.add('empty', np.full((2, 4), np.nan), 1e-2)
+    pack.add('wide', wide, 1e-3)
+    pack.add_ints('whole', whole)
+    out = pack.encoded()
+    np.testing.assert_allclose(unpack(out, 'values'), values, atol=0.5e-2 + 1e-9)
+    assert np.isnan(unpack(out, 'empty')).all()
+    np.testing.assert_allclose(unpack(out, 'wide'), wide, atol=2e6 / 65000)
+    np.testing.assert_array_equal(unpack(out, 'whole'), whole)
+    with pytest.raises(ValueError, match='0 to 65535'):
+        pack.add_ints('negative', np.array([-1]))

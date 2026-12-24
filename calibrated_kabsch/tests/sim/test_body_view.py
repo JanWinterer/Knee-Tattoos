@@ -29,7 +29,7 @@ def tiny(tmp_path_factory):
 
 def test_remade_mesh_matches_the_shard_and_keeps_the_leg(tiny, tmp_path):
     config, folder = tiny
-    arrays, record = bv.body_view(config, folder, 'standin_001', 'knee_bend')
+    ((arrays, record),) = bv.body_views(config, folder, 'standin_001', ['knee_bend'])
     assert record['check_max_abs_m'] <= bv.MESH_TOL_M and record['config_hash'] == config.config_hash
     P, V, _ = arrays['skin_verts'].shape
     assert len(arrays['frames']) == P and V == record['n_skin_vertices'] > 0
@@ -37,17 +37,23 @@ def test_remade_mesh_matches_the_shard_and_keeps_the_leg(tiny, tmp_path):
     for bone in ('femur', 'tibia'):
         assert len(arrays[f'{bone}_verts']) > 0 and arrays[f'{bone}_faces'].max() < len(arrays[f'{bone}_verts'])
     assert arrays['true_B_F'].shape == (P, 4, 4) and np.allclose(arrays['T_world_cam'][3], [0, 0, 0, 1])
-    path = bv.write_body_view(config, folder, 'standin_001', 'knee_bend', tmp_path)
-    assert path.name == 'standin_001__knee_bend.npz' and path.with_suffix('.json').exists()
+
+
+@pytest.mark.slow
+def test_every_body_is_written_by_a_pool(tiny, tmp_path):
+    config, folder = tiny
+    bv.write_views(config, folder, ['standin_000', 'standin_001'], tmp_path, workers=2)
+    names = {f'{body}__knee_bend.{end}' for body in ('standin_000', 'standin_001') for end in ('npz', 'json')}
+    assert {p.name for p in tmp_path.iterdir()} == names
 
 
 def test_refuses_another_config_or_an_unknown_shard(tiny):
     config, folder = tiny
     other = config_from_dict({**TINY, 'population_consistency': 0.9})
     with pytest.raises(ValueError, match='config hash'):
-        bv.body_view(other, folder, 'standin_000', 'knee_bend')
+        next(bv.body_views(other, folder, 'standin_000'))
     with pytest.raises(ValueError, match='0 shards'):
-        bv.body_view(config, folder, 'standin_007', 'knee_bend')
+        next(bv.body_views(config, folder, 'standin_007'))
 
 
 WIDE_PLACEMENT = {  # wider than the strict rules (the stand-in leg is another shape), as in test_strict_layout
@@ -62,6 +68,8 @@ def test_strict_layout_mesh_matches_the_shard(tmp_path):
     """A surface layout is re-chosen from every motion; its interpolated points equal the shard's."""
     config = config_from_dict({**TINY, 'name': 'tiny_strict_view', 'n_bodies': 1, 'placement': WIDE_PLACEMENT})
     folder = gen.generate(config, tmp_path / 'strict', workers=1)
-    arrays, record = bv.body_view(config, folder, 'standin_000', 'knee_bend')
+    views = {record['motion']: (arrays, record) for arrays, record in bv.body_views(config, folder, 'standin_000')}
+    assert list(views) == TINY['motions']  # every motion but the holds
+    arrays, record = views['knee_bend']
     assert record['check_max_abs_m'] <= bv.MESH_TOL_M
     assert len(arrays['tattoo_index']) == 8 and arrays['tattoo_index'].max() < arrays['skin_verts'].shape[1]

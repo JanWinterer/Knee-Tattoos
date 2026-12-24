@@ -9,10 +9,10 @@ from calibrated_kabsch.commands import (
     experiment,
     fit,
     generate,
-    learning,
     list_trials,
     preview,
     run,
+    viewer_files,
 )
 
 COMMANDS = {
@@ -22,7 +22,7 @@ COMMANDS = {
     'fit': fit,
     'estimate': estimate,
     'experiment': experiment,
-    'learning': learning,
+    'viewer-files': viewer_files,
     'preview': preview,
     'consistency': consistency,
     'artefacts': artefacts,

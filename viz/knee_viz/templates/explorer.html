@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Knee tattoos: explorer</title>
+<link rel="stylesheet" href="explorer/explorer.css">
+</head>
+<body>
+<header><div class="wrap">
+  <div class="labels" id="labels"></div>
+  <h1 id="title"></h1>
+  <p id="lede"></p>
+</div></header>
+
+<nav class="bar" aria-label="What is shown"><div class="wrap">
+  <div class="field"><span>Body</span><div class="group"><button type="button" id="prev" aria-label="Previous body">‹</button><select id="body" aria-label="Body"></select><button type="button" id="next" aria-label="Next body">›</button></div></div>
+  <div class="field"><span>Motion</span><div class="group" id="motion"></div></div>
+  <div class="field"><span title="Calibration holds besides the reference hold at 0°">Extra holds K</span><div class="group" id="k"></div></div>
+  <div class="field"><span>Value</span><select id="dof" aria-label="Value"></select></div>
+  <div class="field"><span>Methods</span><div class="group" id="methods"></div></div>
+</div></nav>
+
+<main class="wrap">
+  <section aria-labelledby="h-leg">
+    <h2 id="h-leg">One body</h2>
+    <p class="sub" id="bodyInfo"></p>
+    <div class="stage">
+      <div class="scene" id="scene">
+        <div class="over top"><div class="group" id="views"></div><button type="button" id="picture">Save picture</button></div>
+        <div class="over tag" id="magTag"></div>
+        <div class="over bottom"><div class="group" id="layers"></div><div class="group" id="magnify"><span title="Draws the error of each estimated bone pose larger. Numbers and charts are never magnified.">Error in 3D</span></div></div>
+      </div>
+      <aside class="card now">
+        <div class="clock"><b id="clock"></b><span id="status"></span></div>
+        <p class="sub">Estimate, then its error (estimate minus truth). Click a row to plot it.</p>
+        <div class="scroll"><table id="values"><thead></thead><tbody></tbody></table></div>
+        <table id="tracking"><thead><tr><th>Tracking</th><th>Femur</th><th>Tibia</th></tr></thead><tbody></tbody></table>
+        <p class="sub" id="holdInfo"></p>
+      </aside>
+    </div>
+    <div class="transport">
+      <button type="button" id="play" aria-pressed="false">Play</button>
+      <input id="seek" type="range" min="0" max="1" value="0" aria-label="Frame">
+      <select id="speed" aria-label="Speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+      <button type="button" id="csv">Download values (CSV)</button>
+    </div>
+    <div class="grid two" id="focus"></div>
+    <p class="sub" id="seriesNote"></p>
+    <div class="grid three small" id="all"></div>
+  </section>
+
+  <section aria-labelledby="h-results">
+    <h2 id="h-results">All test bodies</h2>
+    <div class="tabs" id="tabs" role="tablist"></div>
+    <div id="panel" role="tabpanel"></div>
+  </section>
+</main>
+<footer><div class="wrap" id="foot"></div></footer>
+<script src="vendor/three/three.min.js"></script>
+<script src="vendor/three/OrbitControls.js"></script>
+<script>/*__INLINE_DATA__*/</script>
+<script src="shared/base.js"></script>
+<script src="explorer/unpack.js"></script>
+<script src="explorer/plot.js"></script>
+<script src="explorer/scene.js"></script>
+<script src="explorer/results.js"></script>
+<script src="explorer/app.js"></script>
+</body>
+</html>

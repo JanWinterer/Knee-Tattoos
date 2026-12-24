@@ -40,6 +40,12 @@ def test_every_body_gets_held_out_predictions_of_every_method(tiny, tiny_predict
                 assert arrays[f'knee_bend__{name}__{seg}'].shape == (P, 4, 4)
             assert arrays[f'knee_bend__{name}__flags'].dtype == bool
             assert np.isfinite(arrays[f'knee_bend__{name}__flexion_err_deg']).mean() > 0.9
+            assert (f'knee_bend__{name}__flexion_sd_deg' in arrays) == (name != 'kabsch')
+        assert (arrays['knee_bend__prior_A_1__varus_sd_deg'] > 0).all()
+        failed = arrays['knee_bend__status'] != 'OK'
+        assert np.array_equal(
+            failed, np.isnan(arrays['knee_bend__rms_mm__FEMUR'] + arrays['knee_bend__kabsch__flexion_err_deg'])
+        )
         assert not arrays['knee_bend__kabsch__flags'].any()
         # holds only with the reference hold alone is one constant correction: a point band, nearly every frame out
         assert arrays['knee_bend__holds_only_0__flags'].mean() > 0.5

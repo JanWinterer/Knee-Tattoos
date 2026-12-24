@@ -1,0 +1,147 @@
+/* The explorer page: the selectors (state), the body in 3D, its values at the current frame and over time. The result
+   tabs are in results.js. Address: #body=skel_001&motion=exam&k=1&dof=varus_deg&frame=60&view=close&mag=5&tab=stress */
+'use strict';
+const VALUES = DATA.dofs.map(d => d.id), SIX = VALUES.slice(0, 6), JC = 'jc_mm', BAND_Z = 1.959964, NEAR_HOLD_DEG = 2;
+const COLORS_3D = {truth: '--bone', ...COLOR};
+const state = {body: DATA.median, motion: null, k: DATA.ks.includes(2) ? 2 : DATA.ks[0], dof: 'flexion_deg', frame: null /* null: where the knee bends most */, view: 'oblique', mag: 1, tab: 'findings', fit: 'plain', metric: 'rmse', table: false,
+  show: {truth: true, skin: true, tattoos: true, ...Object.fromEntries(DATA.methods.map(m => [m.id, true]))}};
+const opened = new Map();   // the last bodies looked at
+let leg, meta, get, cursors = [], playing = false;
+
+/* the arrays of the motion shown */
+const arr = name => get(`${state.motion}/${name}`);
+const frames = () => meta.frames[state.motion];
+const run = (m, k = state.k) => meta.runs.findIndex(([id, holds]) => id === m && holds === runK(m, k));
+const activeRuns = () => Object.fromEntries(DATA.methods.map(m => [m.id, run(m.id)]).filter(([, r]) => r >= 0));
+function errorOf(r, dof) {   // estimate minus truth per frame; the joint centre as a distance
+  const e = arr('error'); if (dof !== JC) return row(e, 9 * r + SIX.indexOf(dof));
+  const [x, y, z] = [6, 7, 8].map(c => row(e, 9 * r + c)); return x.map((v, p) => Math.hypot(v, y[p], z[p]));
+}
+const truthOf = dof => dof === JC ? null : row(arr('truth'), SIX.indexOf(dof));
+function sdOf(r, dof) { const i = ['flexion_deg', 'varus_deg'].indexOf(dof); if (i < 0) return null; const sd = row(arr('sd'), 2 * r + i); return sd.some(Number.isFinite) ? sd : null; }
+const seen = seg => { const m = arr('markers'); return Array.from({length: frames()}, (_, p) => meta.segments.reduce((n, s, i) => n + (s === seg && Number.isFinite(m.data[3 * i * m.P + p])), 0)); };
+const placed = seg => meta.segments.filter(s => s === seg).length;
+
+/* selectors */
+function buttons(box, options, current, choose, cls) {
+  const all = options.map(([value, text, color]) => { const b = el('button', {type: 'button', class: cls || ''}); if (color) { const key = el('i', {class: 'key'}); key.style.background = `var(${color})`; b.append(key); } b.append(text); b.onclick = () => choose(value); box.append(b); return [value, b]; });
+  return () => { for (const [value, b] of all) b.setAttribute('aria-pressed', current(value)); };
+}
+const nice = s => s.replaceAll('_', ' ');
+const byRank = Object.keys(DATA.bodies).sort((a, b) => DATA.bodies[a].rank - DATA.bodies[b].rank), names = Object.keys(DATA.bodies);
+for (const b of names) { const B = DATA.bodies[b], tag = b === DATA.median ? ', median' : b === DATA.worst ? ', least helped' : ''; $('#body').append(el('option', {value: b}, `${b} · ${nice(B.family)} · rank ${B.rank}${tag}`)); }
+for (const d of DATA.dofs) $('#dof').append(el('option', {value: d.id}, `${d.name} (${d.unit})`));
+const motions = [...new Set(Object.values(DATA.bodies).flatMap(b => Object.keys(b.frames)))]; state.motion = motions[0];
+const marks = [
+  buttons($('#motion'), motions.map(m => [m, m.startsWith('screw_home') ? 'Screw-home' : nice(m).replace(/^./, c => c.toUpperCase())]), v => v === state.motion, setMotion),
+  buttons($('#k'), DATA.ks.map(k => [k, String(k)]), v => v === state.k, k => { state.k = k; refresh(); }),
+  buttons($('#methods'), DATA.methods.map(m => [m.id, m.name, COLOR[m.id]]), v => state.show[v], toggle, 'method'),
+  buttons($('#views'), Object.entries(VIEWS), v => v === state.view, v => { state.view = v; leg.setView(v, state.frame); mark(); draw3d(); keepAddress(); }),
+  buttons($('#layers'), [['truth', 'True bones'], ['skin', 'Skin'], ['tattoos', 'Tattoos']], v => state.show[v], toggle),
+  buttons($('#magnify'), [1, 5, 10].map(m => [m, `×${m}`]), v => v === state.mag, m => { state.mag = m; mark(); draw3d(); keepAddress(); }),
+];
+function mark() {
+  marks.forEach(f => f()); $('#dof').value = state.dof; $('#body').value = state.body;
+  $('#magTag').textContent = state.mag === 1 ? '' : `Error drawn ×${state.mag}`;
+}
+function toggle(what) { state.show[what] = !state.show[what]; refresh(what in METHOD); }
+$('#body').onchange = e => setBody(e.target.value); $('#dof').onchange = e => { state.dof = e.target.value; refresh(); };
+const step = by => setBody(names[(names.indexOf(state.body) + by + names.length) % names.length]);
+$('#prev').onclick = () => step(-1); $('#next').onclick = () => step(1);
+
+/* one body */
+async function setBody(id) {
+  const target = DATA.bodies[id]; if (!opened.has(id)) opened.set(id, await openBody(target.pack)); else { const g = opened.get(id); opened.delete(id); opened.set(id, g); }
+  if (opened.size > 4) opened.delete(opened.keys().next().value);
+  state.body = id; meta = target; get = opened.get(id); if (!(state.motion in meta.frames)) state.motion = Object.keys(meta.frames)[0];
+  setMotion(state.motion);
+}
+function setMotion(motion) {
+  state.motion = motion; state.frame = state.frame === null ? argmax(frames(), p => truthOf('flexion_deg')[p])[0] : Math.min(state.frame, frames() - 1); leg.setMotion(get, meta, motion); leg.setView(state.view, state.frame);
+  $('#seek').max = frames() - 1; refresh();
+}
+function refresh(results = true) { mark(); drawInfo(); drawTime(); setFrame(state.frame); if (results) drawTab(); }
+
+function drawInfo() {
+  const n = names.length, holds = meta.holds.slice(0, state.k + 1).map(([deg]) => `${deg}°`).join(', ');
+  $('#bodyInfo').textContent = `${state.body}: skin model ${nice(meta.family)}, ${meta.side} leg, held out in fold ${meta.fold} (its prior never saw it). Rank ${meta.rank} of ${n} by how much the prior improves on holds only at K = ${DATA.rank_holds}.`;
+  $('#holdInfo').textContent = run(MAIN) < 0 ? `This body has only ${meta.holds.length - 1} extra holds, fewer than K = ${state.k}.` : `Calibrated at ${holds} of flexion. The hold at 0° is always used and does not count in K.`;
+}
+
+/* the values at one frame */
+const num = v => minus(fmt(v, 1));
+function drawValues(p) {
+  const runs = Object.entries(activeRuns()).filter(([m]) => state.show[m]), head = el('tr'), body = [];
+  head.append(el('th', {}, 'Value'), el('th', {}, 'True')); for (const [m] of runs) { const th = el('th', {title: METHOD[m].about}), key = el('i', {class: 'key'}); key.style.background = `var(${COLOR[m]})`; th.append(key, METHOD[m].name); head.append(th); }
+  for (const d of DATA.dofs) {
+    const tr = el('tr', {class: d.id === state.dof ? 'sel' : ''}), name = el('td', {}, d.name), truth = truthOf(d.id); name.append(badgeOf(d.id)); tr.append(name, el('td', {}, truth ? num(truth[p]) + d.unit.replace('mm', ' mm') : ''));
+    for (const [, r] of runs) { const e = errorOf(r, d.id)[p], td = el('td'); if (truth) td.append(fin(e) ? num(truth[p] + e) + ' ' : '', el('span', {class: 'err'}, fin(e) ? fmtS(e, 2) : 'none')); else td.append(fin(e) ? `${fmt(e, 2)} off` : 'none'); tr.append(td); }
+    tr.onclick = () => { state.dof = d.id; refresh(); }; body.push(tr);
+  }
+  $('#values thead').replaceChildren(head); $('#values tbody').replaceChildren(...body);
+  const rms = arr('rms'), rows = [['Tattoos seen', ...['FEMUR', 'TIBIA'].map(s => `${tracks[s][p]} of ${placed(s)}`)], ['Fit residual (mm)', fmt(row(rms, 0)[p], 2), fmt(row(rms, 1)[p], 2)]];
+  $('#tracking tbody').replaceChildren(...rows.map(r => { const tr = el('tr'); r.forEach(v => tr.append(el('td', {}, v))); return tr; }));
+  const code = meta.statuses[arr('status').data[p]], out = runs.filter(([, r]) => row(arr('flag'), r)[p]).map(([m]) => METHOD[m].name), s = $('#status');
+  s.className = code === 'OK' && !out.length ? '' : 'alert';
+  s.textContent = code !== 'OK' ? `no estimate: ${nice(code.toLowerCase())}` : out.length ? `outside the calibrated flexion range: ${out.join(', ')}` : 'estimate OK';
+  $('#clock').textContent = `Frame ${p} of ${frames() - 1}, true flexion ${num(truthOf('flexion_deg')[p])}°`;
+}
+let tracks = {FEMUR: [], TIBIA: []};
+
+/* over time */
+function ranges(flags) { const out = []; flags.forEach((on, i) => { if (on) (i && flags[i - 1]) ? out[out.length - 1][1] = i : out.push([i, i]); }); return out; }   // [first, last] of every run of true
+function drawTime() {
+  const P = frames(), x = Array.from({length: P}, (_, i) => i), runs = Object.entries(activeRuns()).filter(([m]) => state.show[m]), d = state.dof, unit = unitOf(d), truth = truthOf(d), flexion = truthOf('flexion_deg');
+  tracks = {FEMUR: seen('FEMUR'), TIBIA: seen('TIBIA')}; cursors = [];
+  const used = meta.holds.slice(0, state.k + 1).map(h => h[1]), near = ranges(x.map(p => used.some(h => Math.abs(flexion[p] - h) <= NEAR_HOLD_DEG)));
+  const base = {x, xName: 'frame', spans: near, title: i => `frame ${i}, flexion ${fmt(flexion[i], 1)}°`, pick: i => { setPlay(false); setFrame(i); }};
+  const card = (parent, title, spec, badge) => { const c = el('div', {class: 'card'}), h = el('h3', {}, title), box = el('div'); if (badge) h.append(badgeOf(badge)); c.append(h, box); parent.append(c); toDraw.push(() => cursors.push(plot(box, {...base, label: title, ...spec}))); return c; };
+  const errors = dof => runs.map(([m, r]) => ({name: METHOD[m].name, color: COLOR[m], y: Array.from(errorOf(r, dof))}));
+  const focus = $('#focus'), all = $('#all'); focus.replaceChildren(); all.replaceChildren();
+  const r = run(MAIN), sd = r >= 0 && state.show[MAIN] ? sdOf(r, d) : null, name = DOF[d].name, u = DOF[d].unit;
+  if (truth) {
+    const est = runs.map(([m, r]) => ({name: METHOD[m].name, color: COLOR[m], y: Array.from(errorOf(r, d), (e, p) => e + truth[p])})), mine = sd && est[runs.findIndex(([m]) => m === MAIN)].y;
+    card(focus, `${name} (${u}): truth and estimates`, {series: [{name: 'Truth', color: '--truth', width: 3, opacity: 0.55, y: Array.from(truth)}, ...est], areas: sd ? [{name: '95 % band', color: COLOR[MAIN], lo: mine.map((v, p) => v - BAND_Z * sd[p]), hi: mine.map((v, p) => v + BAND_Z * sd[p])}] : [], unit}, d);
+  }
+  card(focus, d === JC ? `${name} (${u})` : `${name} error (${u}), estimate minus truth`, {series: errors(d), areas: sd ? [{name: '95 % band', color: COLOR[MAIN], lo: Array.from(sd, v => -BAND_Z * v), hi: Array.from(sd, v => BAND_Z * v)}] : [], unit}, d);
+  $('#seriesNote').textContent = `${sd ? `Shaded: 95 % band of ${METHOD[MAIN].name}; in the error chart the error should stay inside it. ` : d === 'flexion_deg' || d === 'varus_deg' ? '' : 'No band: the method gives one for flexion and varus only. '}Grey bar on the frame axis: within ${NEAR_HOLD_DEG}° of a calibration hold. Click a chart to go to that frame.`;
+  for (const q of DATA.dofs) { const c = card(all, `${q.name}${q.id === JC ? '' : ' error'} (${q.unit})`, {series: errors(q.id), unit: unitOf(q.id), xName: ''}, q.id); c.classList.add('pickable'); if (q.id === d) c.classList.add('sel'); c.querySelector('h3').onclick = () => { state.dof = q.id; refresh(); }; }
+  card(all, 'Fit residual (mm), femur solid, tibia faint', {series: ['FEMUR', 'TIBIA'].map((s, i) => ({name: s === 'FEMUR' ? 'Femur' : 'Tibia', color: '--truth', opacity: i ? 0.45 : 1, y: Array.from(row(arr('rms'), i))})), unit: ' mm', xName: ''});
+  card(all, 'Tattoos seen, femur solid, tibia faint', {series: ['FEMUR', 'TIBIA'].map((s, i) => ({name: s === 'FEMUR' ? 'Femur' : 'Tibia', color: '--truth', opacity: i ? 0.45 : 1, y: tracks[s]})), digits: 0, xName: ''});
+  drawAll();
+}
+
+/* the view in the address, so that a reload or a saved link opens it again */
+let addressTimer = 0;
+function keepAddress() { clearTimeout(addressTimer); addressTimer = setTimeout(() => { if (!playing) history.replaceState(null, '', '#' + new URLSearchParams(Object.fromEntries(['body', 'motion', 'k', 'dof', 'frame', 'view', 'mag', 'tab'].map(key => [key, state[key]])))); }, 300); }
+
+function draw3d() { leg.setFrame(state.frame, activeRuns(), state.show, state.mag); leg.render(); }
+function setFrame(p) { state.frame = p; $('#seek').value = p; cursors.forEach(c => c.cursor(p)); drawValues(p); draw3d(); keepAddress(); }
+
+function motionTable() {   // every value of the motion shown, for the CSV download
+  const runs = Object.entries(activeRuns()), columns = ['frame', 'status', 'tattoos_femur', 'tattoos_tibia', 'residual_femur_mm', 'residual_tibia_mm', ...SIX.map(d => `true_${d}`)], get_ = [], round = v => fin(v) ? +v.toFixed(3) : null;
+  for (const [m, r] of runs) { for (const d of VALUES) { columns.push(`${m}_error_${d}`); const e = errorOf(r, d); get_.push(p => round(e[p])); } for (const d of ['flexion_deg', 'varus_deg']) { const sd = sdOf(r, d); if (sd) { columns.push(`${m}_sd_${d}`); get_.push(p => round(sd[p])); } } }
+  return {columns, rows: Array.from({length: frames()}, (_, p) => [p, meta.statuses[arr('status').data[p]], tracks.FEMUR[p], tracks.TIBIA[p], round(row(arr('rms'), 0)[p]), round(row(arr('rms'), 1)[p]), ...SIX.map(d => round(truthOf(d)[p])), ...get_.map(f => f(p))])};
+}
+$('#csv').onclick = () => download(`${state.body}_${state.motion}_K${state.k}.csv`, csvText(motionTable()));
+$('#picture').onclick = () => { const a = el('a', {download: `${state.body}_${state.motion}_K${state.k}_frame${state.frame}.png`}); a.href = leg.picture(); a.click(); };
+
+/* playback at 30 frames per second */
+function setPlay(on) { playing = on; $('#play').textContent = on ? 'Pause' : 'Play'; $('#play').setAttribute('aria-pressed', on); if (on) { last = null; requestAnimationFrame(tick); } }
+let last = null, late = 0;
+function tick(now) { if (!playing) return; if (last !== null) late += (now - last) / 1000 * 30 * Number($('#speed').value); last = now; const n = Math.floor(late); if (n) { late -= n; setFrame((state.frame + n) % frames()); } requestAnimationFrame(tick); }
+$('#play').onclick = () => setPlay(!playing); $('#seek').oninput = e => { setPlay(false); setFrame(Number(e.target.value)); };
+document.addEventListener('keydown', e => { if (e.target.closest('input,select,button,svg,[tabindex]')) return; const by = {ArrowLeft: -1, ArrowRight: 1}[e.key]; if (by) { setPlay(false); setFrame(Math.max(0, Math.min(frames() - 1, state.frame + by))); e.preventDefault(); } });
+
+/* texts and start */
+document.title = DATA.title; $('#title').textContent = DATA.title; DATA.labels.forEach(t => $('#labels').append(el('span', {}, t)));
+$('#lede').textContent = `${DATA.note ? DATA.note + ' ' : ''}Simulated skin on simulated bodies, dataset ${DATA.dataset}. Artefact sizes are assumed, not measured. The calibration uses the true bone poses of the simulator, so only the error of the tracking method is shown.`;
+$('#foot').append(el('p', {}, `${DATA.label}. Config ${DATA.config_hash.slice(0, 12)}. Every estimate comes from a model that never saw the body it is tested on.`), el('p', {}, 'Joint centre distance: how far the estimated femur puts the knee centre from where the true femur has it. Rotation, translations and the joint centre are a diagnostic display, not a result; hover a badge for its reporting rule.'));
+for (const id in TABS) { const b = el('button', {type: 'button', role: 'tab', 'data-tab': id}, TABS[id].name); b.onclick = () => { state.tab = id; drawTab(); keepAddress(); }; $('#tabs').append(b); }
+const H = new URLSearchParams(location.hash.slice(1)), number = (key, ok) => { const v = Number(H.get(key)); if (H.has(key) && ok(v)) state[key] = v; };
+if (H.get('body') in DATA.bodies) state.body = H.get('body'); if (motions.includes(H.get('motion'))) state.motion = H.get('motion'); if (H.get('dof') in DOF) state.dof = H.get('dof');
+if (H.get('view') in VIEWS) state.view = H.get('view'); if (H.get('tab') in TABS) state.tab = H.get('tab'); if (H.has('fit')) state.fit = H.get('fit');
+number('k', v => DATA.ks.includes(v)); number('mag', v => [1, 5, 10].includes(v)); number('frame', v => Number.isInteger(v) && v >= 0);
+leg = new LegScene($('#scene'), COLORS_3D); leg.controls.addEventListener('change', () => leg.render());
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { leg.theme(); draw3d(); });
+const ready = setBody(state.body).then(() => { document.body.dataset.ready = 'yes'; });

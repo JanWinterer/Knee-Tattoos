@@ -1,0 +1,193 @@
+"""Hand-made saved files for the explorer page: viewer files of two toy bodies and four runner folders. Every error is a
+number written here, so a test knows what the page must show. Synthetic toy numbers only.
+
+Body b0 has 4 tattoos, b1 has 6; motions exam (5 frames) and random (4 frames). K 0 to 2, but b1 has one extra hold, so
+its K = 2 is missing. The last exam frame of b0 has no estimate.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from calibrated_kabsch.core import knee_angles
+from calibrated_kabsch.core.correction.se3 import se3_exp
+from calibrated_kabsch.core.rigid_transforms import inv_T
+from calibrated_kabsch.experiments.stress import FITS, STRESSES
+from knee_viz.results import BANDS
+from knee_viz.viewers.explorer import DOFS, ExplorerInputs
+
+DATASET = 'toy_strict_c00'
+HASH = 'a' * 40
+FRAMES = {'exam': 5, 'random': 4}
+BODIES = {'b0': (4, 2), 'b1': (6, 1)}  # tattoos, extra holds
+FLEXION_ERROR = {'kabsch': 8.0, 'holds_only_0': 6.0, 'prior_A_0': 3.0, 'holds_only_1': 2.0, 'prior_A_1': 1.0}
+FLEXION_ERROR |= {'holds_only_2': 0.75, 'prior_A_2': 0.5}  # deg, every frame
+VARUS_DEG, VARUS_ERROR = 2.0, -0.25
+FEMUR_SHIFT_M = 0.003  # every estimated femur, along its own x axis: 3 mm of joint centre error
+SD_DEG = 0.4
+T_WORLD_CAM = se3_exp(np.array([0.3, -0.2, 0.5, 0.1, 0.9, 1.5]))  # any camera pose
+TETRA = np.array([[0, 0, 0], [0.02, 0, 0], [0, 0.02, 0], [0, 0, 0.02]])
+TETRA_FACES = np.array([[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]])
+STORY = '# Story\n\n## The limit\n\nThe **shared** slide.\n\n## Findings so far\n\n1. **One hold** helps.\n2. Two.\n\n## Next\n'
+
+
+def flexion(motion: str) -> np.ndarray:
+    return np.linspace(0, 80, FRAMES[motion])
+
+
+def knees(flexion_deg: np.ndarray, varus_deg: float) -> np.ndarray:
+    return np.stack([knee_angles.compose(flexion_deg=f, varus_deg=varus_deg, side='right') for f in flexion_deg])
+
+
+def motion_arrays(body: str, motion: str) -> dict:
+    """The arrays of one motion as experiments/viewer_predictions.py names them."""
+    n_tattoos, extra = BODIES[body]
+    P, true_flexion = FRAMES[motion], flexion(motion)
+    femur = np.stack([se3_exp(np.array([0.1 * p, 0.2, 0, 0, 0.05, 0.9])) for p in range(P)])
+    status = np.array(['OK'] * P, dtype=object)
+    if (body, motion) == ('b0', 'exam'):
+        status[-1] = 'TOO_FEW_MARKERS'
+    failed = status != 'OK'
+    markers = np.random.default_rng(n_tattoos).normal(0, 0.05, (P, n_tattoos, 3)) + [0, 0, 0.9]
+    markers[1, 0] = np.nan
+    out = {
+        'frames': np.arange(P),
+        'status': status.astype(str),
+        'true__FEMUR': femur,
+        'true__TIBIA': femur @ knees(true_flexion, VARUS_DEG),
+        'markers': markers,
+        'rms_mm__FEMUR': np.where(failed, np.nan, 1.25),
+        'rms_mm__TIBIA': np.where(failed, np.nan, 1.5),
+    }
+    shift = np.eye(4)
+    shift[0, 3] = FEMUR_SHIFT_M
+    for name, error in FLEXION_ERROR.items():
+        if name[-1].isdigit() and int(name[-1]) > extra:
+            continue
+        est_femur = femur @ shift
+        est_tibia = est_femur @ knees(true_flexion + error, VARUS_DEG + VARUS_ERROR)
+        est_femur[failed], est_tibia[failed] = np.nan, np.nan
+        out |= {f'{name}__FEMUR': est_femur, f'{name}__TIBIA': est_tibia}
+        out[f'{name}__flexion_err_deg'] = np.where(failed, np.nan, error)
+        out[f'{name}__varus_err_deg'] = np.where(failed, np.nan, VARUS_ERROR)
+        out[f'{name}__flags'] = np.arange(P) == (2 if name.startswith('holds') else -1)
+        if name != 'kabsch':
+            out[f'{name}__flexion_sd_deg'] = np.full(P, SD_DEG)
+            out[f'{name}__varus_sd_deg'] = np.full(P, SD_DEG)
+    return {f'{motion}__{key}': value for key, value in out.items()}
+
+
+def write_viewer_files(root: Path) -> Path:
+    predictions, mesh = root / 'predictions', root / 'mesh'
+    predictions.mkdir(parents=True)
+    mesh.mkdir()
+    index = {
+        'dataset': DATASET,
+        'config_hash': HASH,
+        'label': 'synthetic toy files',
+        'holds': [0, 1, 2],
+        'rank_holds': 1,
+        'bodies': list(BODIES),
+        'median': {'body_id': 'b0'},
+        'worst': {'body_id': 'b1'},
+    }
+    (predictions / 'predictions.json').write_text(json.dumps(index))
+    pd.DataFrame({'body_id': list(BODIES), 'rank': [1, 2]}).to_csv(predictions / 'ranking.csv', index=False)
+    for body, (n_tattoos, extra) in BODIES.items():
+        arrays = {key: a for motion in FRAMES for key, a in motion_arrays(body, motion).items()}
+        np.savez(predictions / f'{body}.npz', **arrays)
+        record = {
+            'body_id': body,
+            'config_hash': HASH,
+            'family': 'linear_rigid',
+            'mix': 'linear_rigid',
+            'fold': 0,
+            'side': 'right',
+            'motions': list(FRAMES),
+            'methods': {n: {} for n in FLEXION_ERROR if not n[-1].isdigit() or int(n[-1]) <= extra},
+            'T_world_cam': T_WORLD_CAM.tolist(),
+            'marker_segments': ['FEMUR'] * (n_tattoos // 2) + ['TIBIA'] * (n_tattoos // 2),
+            'holds': [{'nominal_deg': d, 'true_flexion_deg': d} for d in (0.0, 90.0, 30.0)[: extra + 1]],
+        }
+        (predictions / f'{body}.json').write_text(json.dumps(record))
+        for motion, P in FRAMES.items():
+            path = mesh / f'{body}__{motion}.npz'
+            skin = np.random.default_rng(P).normal(0, 0.05, (P, 6, 3)) + [0, 0.9, 0]
+            bones = {f'{b}_{k}': v for b in ('femur', 'tibia') for k, v in (('verts', TETRA), ('faces', TETRA_FACES))}
+            faces = np.array([[0, 1, 2], [3, 4, 5]])
+            np.savez(path, frames=np.arange(P), T_world_cam=T_WORLD_CAM, skin_verts=skin, skin_faces=faces, **bones)
+            path.with_suffix('.json').write_text(json.dumps({'config_hash': HASH}))
+    return root
+
+
+def runner_folder(root: Path, name: str, split: str = 'body_kfold') -> Path:
+    folder = root / name / ('c' * 40)
+    folder.mkdir(parents=True)
+    record = {'config': {'name': name, 'split': {'type': split}}, 'config_hash': 'c' * 40}
+    (folder / 'run.json').write_text(json.dumps(record))
+    return folder
+
+
+METHOD_KS = [('kabsch', 0), ('oracle_angle', 0), *((m, k) for m in ('holds_only', 'row_A') for k in (0, 1, 2))]
+
+
+def write_errors(folder: Path, datasets: dict[str, float]) -> None:
+    """errors.csv: every error of a dataset is its number, on three motions."""
+    rows = [
+        {'dataset': d, 'motion': motion, 'method': m, 'holds': k, 'flexion_deg': e, 'varus_deg': e, 'ie_deg': e}
+        for d, error in datasets.items()
+        for motion, e in (('exam', error), ('random', error), ('screw_home', 10 * error))
+        for m, k in METHOD_KS
+    ]
+    pd.DataFrame(rows).to_csv(folder / 'errors.csv', index=False)
+
+
+def write_summary(folder: Path, dataset: str) -> None:
+    rows = []
+    for family, n, rmse in (('fam_a', 10, 1.0), ('fam_b', 30, 3.0)):
+        for m, k in METHOD_KS:
+            for dof in ('flexion_deg', 'varus_deg'):
+                base = {'dataset': dataset, 'family': family, 'method': m, 'holds': k, 'dof': dof, 'n': n}
+                rows += [{**base, 'kind': 'band', 'band': b, 'rmse_abs': rmse} for b in ('all', *reversed(BANDS))]
+                cover = {'sd_kind': 'predictive', 'coverage_68': 0.7, 'coverage_95': 0.9 if family == 'fam_a' else 0.98}
+                rows.append({**base, 'kind': 'coverage', 'band': 'all', **cover})
+    pd.DataFrame(rows).to_csv(folder / 'summary.csv', index=False)
+
+
+def write_stress(folder: Path) -> None:
+    rows = [
+        {'stress': s, 'level': level, 'fit': fit, 'method': m, 'holds': k, 'dof': dof['id']}
+        | {'median_abs': 1.0 + i, 'p95_abs': 3.0 + i, 'rmse_abs': 2.0 + i, 'coverage_95': 0.9}
+        | {'n_estimated': 90, 'n_frames': 100, 'no_estimate_share': 0.1, 'n_bodies': 2}
+        for s in STRESSES
+        for i, level in enumerate((0.0, 1.0))
+        for fit in FITS
+        for m, k in METHOD_KS
+        if m != 'oracle_angle'
+        for dof in DOFS[:6]
+    ]
+    pd.DataFrame(rows).to_csv(folder / 'stress.csv', index=False)
+
+
+def write_inputs(root: Path) -> ExplorerInputs:
+    """Everything the page can show."""
+    runs = root / 'experiments'
+    e0, coverage, stress, sta_off = (runner_folder(runs, n) for n in ('e0', 'coverage', 'stress', 'sta_off'))
+    write_summary(e0, DATASET)
+    write_errors(e0, {'toy_c00': 4.0, DATASET: 5.0})
+    write_summary(coverage, DATASET)
+    write_stress(stress)
+    write_errors(sta_off, {DATASET: 5.0, 'toy_strict_sta_off': 1.0})
+    story = root / 'STORY.md'
+    story.write_text(STORY)
+    files = write_viewer_files(root / 'files')
+    return ExplorerInputs(files, e0=e0, coverage=coverage, stress=stress, sta_off=sta_off, story=story, note='Toy.')
+
+
+def true_knee(body: str, motion: str) -> np.ndarray:
+    a = motion_arrays(body, motion)
+    return inv_T(a[f'{motion}__true__FEMUR']) @ a[f'{motion}__true__TIBIA']

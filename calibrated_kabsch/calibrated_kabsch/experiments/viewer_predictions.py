@@ -1,4 +1,4 @@
-"""The files the 3D viewer reads: per body the bone poses of truth, plain Kabsch, holds only and prior plus holds with
+"""The files the explorer page reads: per body the bone poses of truth, plain Kabsch, holds only and prior plus holds with
 K extra holds, on every motion.
 
 Every body is tested in its fold (evaluate.py), so every prediction is held out. knee_viz reads only these files.
@@ -8,11 +8,12 @@ error| (deg) over every frame of the body's motions. Rank 1 improves most. The p
 (n + 1) // 2, and offers the worst, rank n.
 
 Files in <out>/ (poses in the camera frame of the shard, metres; angles in deg):
-    <body>.npz        per motion m, keys '<m>__<name>': frames; true_flexion_deg; first_pass_flexion_deg;
+    <body>.npz        per motion m, keys '<m>__<name>': frames; true_flexion_deg; first_pass_flexion_deg; status (P,)
+                      the estimator's status; rms_mm__FEMUR, rms_mm__TIBIA (P,) fit residual;
                       true__FEMUR, true__TIBIA (P, 4, 4); markers (P, N, 3), NaN where missing; and per method
                       <method>__FEMUR, <method>__TIBIA (P, 4, 4), <method>__flags (P,) True where OUT_OF_FLEX_BAND,
-                      <method>__flexion_err_deg, <method>__varus_err_deg (P,) estimate minus truth; methods
-                      kabsch, holds_only_<K>, prior_A_<K>
+                      <method>__flexion_err_deg, <method>__varus_err_deg (P,) estimate minus truth, and with holds
+                      <method>__flexion_sd_deg, <method>__varus_sd_deg (P,) predictive sd; methods kabsch, holds_only_<K>, prior_A_<K>
     <body>.json       body_id, dataset, config_hash, label, fold, family, side, motions, holds (rank, nominal,
                       true and first-pass flexion), methods (name -> method, row, K, holds used, band), marker
                       ids and segments, T_world_cam, tau per K of the fold's row A
@@ -37,17 +38,17 @@ from calibrated_kabsch.core.correction.band import OUT_OF_FLEX_BAND
 from calibrated_kabsch.core.segments import SEGMENTS
 from calibrated_kabsch.data.trial import Trial
 from calibrated_kabsch.experiments.evaluate import BodyResult, FoldResult, evaluate, kfold
-from calibrated_kabsch.learning.folds import N_FOLDS, load_fold_data
+from calibrated_kabsch.learning.folds import HOLDS, N_FOLDS, load_fold_data
 from calibrated_kabsch.learning.holds import EXTRA_HOLD_ORDER_DEG, HoldObservation
 from calibrated_kabsch.learning.labels import dataset_label, dataset_record
 
-HOLDS = (0, 1, 2, 3)  # the viewer's K selector
 RANK_HOLDS = 2  # K of the ranking
 SAVED_AS = {'kabsch': 'kabsch', 'holds_only': 'holds_only', 'row_A': 'prior_A'}  # method id -> name in the files
 INDEX_JSON = 'predictions.json'
 RANKING_CSV = 'ranking.csv'
 ERRORS = {'flexion_err_deg': 'flexion_deg', 'varus_err_deg': 'varus_deg'}
-FORMAT_VERSION = 1
+SDS = {'flexion_sd_deg': 'flexion_deg', 'varus_sd_deg': 'varus_deg'}
+FORMAT_VERSION = 2
 
 logger = logging.getLogger(__name__)
 
@@ -65,7 +66,7 @@ def marker_array(trial: Trial, frames: list[int], ids: list[int]) -> np.ndarray:
 
 def saved_runs(result: BodyResult) -> dict[str, tuple[str, int]]:
     """Name in the files -> (method id, K): Kabsch, then holds only and prior plus holds for each K."""
-    per_k = {f'{SAVED_AS[m]}_{k}': (m, k) for k in result.body.ks for m in ('holds_only', 'row_A')}
+    per_k = {f'{SAVED_AS[m]}_{k}': (m, k) for k in result.body.ks for m in SAVED_AS if m != 'kabsch'}
     return {'kabsch': ('kabsch', 0), **per_k}
 
 
@@ -77,9 +78,11 @@ def body_arrays(result: BodyResult, trials: dict[str, Trial]) -> dict[str, np.nd
         arrays[f'{motion}__frames'] = np.asarray(t.frames)
         arrays[f'{motion}__true_flexion_deg'] = t.true_angles['flexion_deg']
         arrays[f'{motion}__first_pass_flexion_deg'] = np.asarray(t.flexion_deg, dtype=float)
+        arrays[f'{motion}__status'] = np.asarray(t.status)
         arrays[f'{motion}__markers'] = marker_array(trials[motion], t.frames, sorted(trials[motion].segment_map))
         for seg in SEGMENTS:
             arrays[f'{motion}__true__{seg}'] = t.B_true[seg]
+            arrays[f'{motion}__rms_mm__{seg}'] = t.rms_mm[seg]
         for name, by_motion in runs.items():
             e = by_motion[motion]
             for seg in SEGMENTS:
@@ -87,6 +90,9 @@ def body_arrays(result: BodyResult, trials: dict[str, Trial]) -> dict[str, np.nd
             arrays[f'{motion}__{name}__flags'] = e.out_of_band
             for key, dof in ERRORS.items():
                 arrays[f'{motion}__{name}__{key}'] = np.asarray(e.errors[dof], dtype=float)
+            for key, dof in SDS.items():
+                if dof in e.predictive_sd:
+                    arrays[f'{motion}__{name}__{key}'] = e.predictive_sd[dof]
     return arrays
 
 

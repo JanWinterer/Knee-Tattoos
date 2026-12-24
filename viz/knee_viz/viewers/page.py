@@ -1,9 +1,9 @@
 """Writing a viewer page from a template in knee_viz/templates.
 
-A template loads its scripts and styles from knee_viz/static: vendor/ (three.js, d3) and shared/ (what several pages
-have in common). It gets its data as window.DATA at the /*__INLINE_DATA__*/ mark. write_page inlines all of it into
-one file that works offline. write_web writes index.html, data.json and the static files into a folder, for a web
-server; the page then fetches data.json.
+A template loads its scripts and styles from knee_viz/static: vendor/ (three.js, d3), shared/ (what several pages
+have in common) and explorer/ (the parts of the demo page). It gets its data as window.DATA at the
+/*__INLINE_DATA__*/ mark. write_page inlines all of it into one file that works offline. write_web writes index.html,
+data.json and the static files into a folder, for a web server; the page then fetches data.json.
 """
 
 from __future__ import annotations
@@ -17,8 +17,8 @@ PACKAGE = Path(__file__).resolve().parents[1]
 TEMPLATES = PACKAGE / 'templates'
 STATIC = PACKAGE / 'static'
 DATA_MARK = '/*__INLINE_DATA__*/'
-SCRIPT = re.compile(r'<script src="((?:vendor|shared)/[\w./-]+)"></script>')
-STYLE = re.compile(r'<link rel="stylesheet" href="((?:vendor|shared)/[\w./-]+)">')
+SCRIPT = re.compile(r'<script src="((?:vendor|shared|explorer)/[\w./-]+)"></script>')
+STYLE = re.compile(r'<link rel="stylesheet" href="((?:vendor|shared|explorer)/[\w./-]+)">')
 
 
 def payload_text(payload: dict) -> str:

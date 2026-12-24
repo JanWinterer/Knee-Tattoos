@@ -8,6 +8,8 @@ y up), which three.js also uses.
 from __future__ import annotations
 
 import base64
+import json
+import zlib
 from pathlib import Path
 
 import numpy as np
@@ -63,6 +65,54 @@ def mat12_list(transforms: np.ndarray) -> list:
 def flat12(transforms: np.ndarray) -> str:
     """(P, 4, 4) -> base64 float32 of the top three rows, 12 numbers per frame."""
     return b64(transforms[:, :3, :].reshape(len(transforms), 12), np.float32)
+
+
+class Pack:
+    """Many arrays in one small compressed block, for a page with a lot of data (static/explorer/unpack.js reads it).
+
+    Numbers are stored as whole steps from a middle value in 16 bits, NaN as the lowest value. The last axis is time:
+    along it only the differences are kept, low bytes and high bytes apart, which deflate compresses well.
+    """
+
+    NAN = -32768
+
+    def __init__(self) -> None:
+        self.index: dict[str, list] = {}
+        self.parts: list[bytes] = []
+        self.size = 0
+
+    def add(self, name: str, values: np.ndarray, step: float) -> None:
+        """Values to the nearest step; the step grows if the range needs more than 16 bits."""
+        values = np.asarray(values, dtype=float)
+        ok = np.isfinite(values)
+        low, high = (values[ok].min(), values[ok].max()) if ok.any() else (0.0, 0.0)
+        middle, step = (low + high) / 2, max(step, (high - low) / 65000)
+        q = np.full(values.shape, self.NAN, dtype=np.int64)
+        q[ok] = np.round((values[ok] - middle) / step)
+        self._append(name, np.diff(q, axis=-1, prepend=0), values.shape, float(step), float(middle))
+
+    def add_ints(self, name: str, values: np.ndarray) -> None:
+        """Whole numbers from 0 to 65535, exactly."""
+        values = np.asarray(values)
+        if values.size and (values.min() < 0 or values.max() > 65535):
+            raise ValueError(f'{name}: values outside 0 to 65535')
+        self._append(name, np.diff(values.astype(np.int64), axis=-1, prepend=0), values.shape, 0, 0)
+
+    def _append(self, name: str, differences: np.ndarray, shape: tuple, step: float, middle: float) -> None:
+        raw = (differences & 0xFFFF).astype('<u2').tobytes()  # differences wrap around, and so does their sum
+        self.index[name] = [self.size, list(shape), step, middle]
+        self.parts.append(raw[0::2] + raw[1::2])
+        self.size += len(raw)
+
+    def encoded(self) -> dict:
+        """{'index': name -> [offset, shape, step, middle], 'data': base64 of the deflated bytes}."""
+        return {'index': self.index, 'data': base64.b64encode(zlib.compress(b''.join(self.parts), 9)).decode()}
+
+
+def read_json(path: Path) -> dict:
+    if not path.exists():
+        raise ValueError(f'{path}: missing')
+    return json.loads(path.read_text())
 
 
 def dof_summary(errors: pd.DataFrame, statistics: tuple[str, ...] = ('median', 'p95', 'max')) -> dict:

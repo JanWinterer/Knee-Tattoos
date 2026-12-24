@@ -25,5 +25,5 @@ notes/
 .ruff_cache/
 .pytest_cache/
 
-# Viewer pages written to outputs/ (python -m knee_viz learning --out outputs/viz/...)
+# Viewer pages written to outputs/ (python -m knee_viz explorer) and experiment results
 outputs/

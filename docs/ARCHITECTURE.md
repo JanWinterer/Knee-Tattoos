@@ -40,6 +40,20 @@ An experiment config with a `stress` key disturbs the tracking of the test bodie
 noise, missing tattoos, outliers, fewer tattoos). The training data stays as it is, so the results say what happens when a
 method meets worse tracking than it was made for.
 
+## The demo page
+
+```
+experiments/viewer_predictions.py   held-out estimates of every body, every frame  \
+sim/body_view.py                    skin and bone meshes of every body              }  viewer-files -> output/.../viewer/<dataset>/
+outputs/experiments/<name>/<hash>/  the saved tables of the runner
+        |
+knee_viz/results.py                 the tables behind the tabs
+knee_viz/viewers/explorer.py        all of it as one payload, compressed per body
+templates/explorer.html + static/explorer/   app.js (selectors, values), scene.js (3D), results.js (tabs), plot.js, unpack.js
+```
+
+`python -m knee_viz explorer` writes one HTML file. A tab without saved results says "Not shown".
+
 ## Packages
 
 | Package | Holds | May import |
@@ -51,7 +65,7 @@ method meets worse tracking than it was made for.
 | `evaluation/` | error tables, knee-angle bands, change errors, coverage, policy per DOF | core, data |
 | `experiments/` | methods, configs, splits, the loop, stress tests, the runner; finished studies in `studies/` | core, data, evaluation, learning, parallel, paths |
 | `commands/` | one file per command of `python -m calibrated_kabsch` | everything above |
-| `viz/knee_viz/` | plots, pages (`viewers/`, `templates/`, `static/shared/`), one file per command | core, data, evaluation, paths |
+| `viz/knee_viz/` | plots, pages (`viewers/`, `templates/`, `static/`), one file per command | core, data, evaluation, paths |
 
 `tests/test_architecture.py` in both packages enforces the last column. Two rules follow from it: the estimator can never
 see the truth, and figures can never compute a new result.
@@ -63,6 +77,8 @@ see the truth, and figures can never compute a new result.
 | a correction method | one file in `experiments/methods/` with `METHOD = Method(name, label, fit, estimate)`, one line in its `__init__.py`; then name it in a config |
 | an experiment | one JSON in `configs/experiments/` (datasets, split, K, methods); `experiment dry-run <file>`, then `experiment run <file>` |
 | a stress test | one function and one line in `STRESSES` (`experiments/stress.py`); then name it with its levels under `stress` in a config |
+| a method on the demo page | its line in `SAVED_AS` (`experiments/viewer_predictions.py`) and in `METHODS` and `SAVED_AS` (`viz/knee_viz/viewers/explorer.py`); then `viewer-files` again |
+| a tab on the demo page | a table in `knee_viz/results.py`, a line in `result_tables` (`viewers/explorer.py`), an entry in `TABS` (`static/explorer/results.js`) |
 | a dataset variant | one JSON in `configs/datasets/` with `extends` and only what differs (e.g. `skin_scale`, `mixes`); then `generate --config <file>` |
 | a skin artefact or a recording error | one file in `sim/artefacts/` with `FAMILY`, one line in `registry.py`, one JSON in `configs/artefacts/` whose notes say ASSUMED |
 | a rigid fit | one entry in `FITTERS` (`core/segment_fit.py`); outlier handling: `core/robust/` |

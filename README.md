@@ -38,29 +38,43 @@ Using an artificial knee, create a prototype which compares skin-based marker pr
 
 ```bash
 make setup         # once: .venv and editable installs
-make demo-skel     # main demo: dashboard from the saved SKEL results, no recompute (about 2 s)
-make demo          # fallback without the SKEL licence: tiny stand-in run end to end (about 2.5 min)
+make demo-skel     # the demo, from the saved SKEL results, no recompute (about 10 s)
+make demo          # fallback without the SKEL licence: tiny stand-in run end to end (about 1 min)
 ```
 
-`make demo-skel` needs the saved strict SKEL results on the machine (`output/calibrated_kabsch/learning/skel_pop32_strict_c00`, `outputs/experiments/e0_strict*`). Without them it stops and points to `make demo`. Both open one offline page (`outputs/viz/demo_skel.html`, `outputs/viz/demo_standin.html`). Add `OPEN=` to build the page without opening the browser. Times measured on one Mac.
+Both build the same page, one offline HTML file (`outputs/viz/demo_skel.html`, `outputs/viz/demo_standin.html`), and open it. Add `OPEN=` to build it without opening the browser. Times measured on one Mac.
 
-What the page shows:
+What the page shows. The selectors at the top (body, motion, extra holds K, value, methods) drive everything below them.
 
-| Panel | Content |
+| Part | Content |
 |---|---|
-| Summary | The limit and the findings of `docs/plan/STORY.md` |
-| Learning viewer | One held-out body in 3D: truth, plain Kabsch, holds only, prior plus holds. Error panels for all six DOFs and the knee joint centre. Camera presets and PNG export |
-| Error vs K | RMSE against the number of extra holds K for all six DOFs and the joint centre, with the angle-space floor |
-| Error by knee-angle band | Flexion and varus RMSE per flexion band |
-| Coverage | How often the truth falls inside the 68 % and 95 % predictive bands, per K |
-| Old layout against strict | Flexion RMSE vs K for the old and the strict tattoo placement |
-| STA-off control | The same run with every skin-artefact model switched off |
+| Leg in 3D | True and estimated bones, skin and tattoos of one of the 32 test bodies. Playback, camera views, error drawn ×5 or ×10, picture as PNG |
+| Values at the frame | Truth, estimate and error of all six DOFs and the joint centre per method, tattoos seen, fit residual, warnings |
+| Values over time | The chosen value with its 95 % band, small charts of all others. All values of the motion as CSV |
+| Findings | The limit and the findings of `docs/plan/STORY.md` |
+| Error and holds | RMSE against K: all bodies, the chosen body, and every body side by side |
+| Knee angle | Flexion and varus RMSE per range of knee flexion |
+| Uncertainty bands | How often the truth falls inside the 68 % and 95 % bands |
+| Bad tracking | Camera noise, missing tattoos, outliers and fewer tattoos: error, frames without an estimate, and the 95 % band, for three fits |
+| No skin artefacts | The same run with every skin-artefact model switched off |
+| Tattoo placement | The first tattoo layout against the strict one |
+
+Every tab offers its numbers as a table and as CSV, and names the saved run they come from.
+
+`make demo-skel` reads saved results. On a machine with the SKEL licence and the datasets they are made with (about 35 min in all):
+
+```bash
+.venv/bin/python -m calibrated_kabsch viewer-files --dataset skel_pop32_strict_c00
+for e in e0_strict e0_strict_coverage e0_strict_sta_off stress_strict; do
+  .venv/bin/python -m calibrated_kabsch experiment run configs/experiments/$e.json
+done
+```
 
 Labels:
 - **SYNTHETIC**, **ASSUMED amplitudes**, **TRACKING-ONLY** on every page: no real leg; artefact sizes assumed, not measured; holds and the reference calibration use the true bone poses.
-- **STAND-IN DEMO** (only `make demo`): simple stand-in bodies, not SKEL. Panels this run has no data for say "Not shown", the summary included.
+- **STAND-IN DEMO** (only `make demo`): simple stand-in bodies, not SKEL. Tabs this run has no data for say "Not shown", the findings included.
 - A badge on each DOF says how far a number may be used: flexion **REPORT**, varus **QUALIFY**, internal rotation **CHANGE ONLY**, translations and the joint centre **WITHHOLD**. The headline is flexion. The joint centre and the translations are a diagnostic display, not a result.
-- **CALIB_ORACLE** marks the angle-space floor: a reference fitted with truth, never a result.
+- The **angle-space floor** (CALIB_ORACLE) is a reference fitted with the truth, never a result.
 
 ## Synthetic knee bend
 

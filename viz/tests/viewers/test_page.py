@@ -12,8 +12,8 @@ VENDOR = page.STATIC / 'vendor'
 TEMPLATES = sorted(p.name for p in page.TEMPLATES.glob('*.html'))
 
 
-def test_the_five_templates_are_there():
-    assert TEMPLATES == ['demo.html', 'learning.html', 'multi_pose.html', 'robust.html', 'skel.html']
+def test_the_templates_are_there():
+    assert TEMPLATES == ['demo.html', 'explorer.html', 'multi_pose.html', 'robust.html', 'skel.html']
 
 
 @pytest.mark.parametrize('template', TEMPLATES)
@@ -24,7 +24,10 @@ def test_template_loads_nothing_from_the_network(template):
     scripts = re.findall(r'<script src="([^"]+)"', text)
     styles = re.findall(r'<link rel="stylesheet" href="([^"]+)"', text)
     assert scripts and page.static_files(template) == scripts + styles
-    assert all(name.startswith(('vendor/', 'shared/')) and (page.STATIC / name).is_file() for name in scripts + styles)
+    assert all(
+        name.startswith(('vendor/', 'shared/', 'explorer/')) and (page.STATIC / name).is_file()
+        for name in scripts + styles
+    )
 
 
 @pytest.mark.parametrize('library', ['three', 'd3'])

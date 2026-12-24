@@ -1,0 +1,142 @@
+/* The result tabs over all test bodies. Each tab reads one saved table (viewers/explorer.py, result_tables), follows the
+   selectors of the page (state) and offers the numbers as a table and as CSV. Needs base.js and plot.js. */
+'use strict';
+const DATA = window.DATA, METHOD = Object.fromEntries(DATA.methods.map(m => [m.id, m])), DOF = Object.fromEntries(DATA.dofs.map(d => [d.id, d]));
+const COLOR = Object.fromEntries(DATA.methods.map(m => [m.id, m.color])), LINES = DATA.methods.map(m => m.id), MAIN = LINES.at(-1);
+const runK = (method, k) => method === 'kabsch' ? 0 : k;   // Kabsch takes no holds: one run, shown at every K
+const TABLES = DATA.results;
+
+/* rows of a table as objects; where: {column: value} */
+const cache = {};
+const records = name => cache[name] || (cache[name] = TABLES[name].rows.map(r => Object.fromEntries(TABLES[name].columns.map((c, i) => [c, r[i]]))));
+const pick = (name, where) => records(name).filter(r => Object.entries(where).every(([k, v]) => r[k] === v));
+const unique = (name, column) => [...new Set(records(name).map(r => r[column]))];
+
+function legend(ids, extra = []) {
+  const box = el('div', {class: 'legend'});
+  for (const id of ids) { const s = el('span'), key = el('i'); key.style.background = `var(${COLOR[id]})`; s.append(key, METHOD[id].name); box.append(s); }
+  for (const text of extra) { const s = el('span'); s.append(el('i', {class: 'ref'}), text); box.append(s); }
+  return box;
+}
+/* a chart takes the size of its card, so all are drawn once every card is on the page */
+const toDraw = [], drawAll = () => toDraw.splice(0).forEach(draw => draw());
+/* the plotted numbers, one row per series */
+function matrix(columns, series) {
+  const t = el('table', {class: 'matrix'}), head = el('tr'); head.append(el('th'), ...columns.map(c => el('th', {}, c))); t.append(head);
+  for (const s of series) { const tr = el('tr'), th = el('td'), key = el('i', {class: 'key'}); key.style.background = `var(${s.color})`; th.append(key, s.name); tr.append(th, ...s.y.map(v => el('td', {}, fin(v) ? v.toFixed(2) : '–'))); t.append(tr); }
+  return t;
+}
+function chartCard(title, spec, size = '', badge = null) {
+  const card = el('div', {class: 'card'}), h = el('h3', {}, title), box = el('div', {class: size}); if (badge) h.append(badgeOf(badge)); card.append(h, box);
+  toDraw.push(() => plot(box, {label: title, ...spec})); return card;
+}
+const BADGE = {REPORT: 'absolute errors may be reported', QUALIFY: 'absolute errors with a qualifier, and changes at matched flexion', CHANGE_ONLY: 'only changes at matched flexion may be reported', WITHHOLD: 'diagnostic display, not a result'};
+const badgeOf = dof => { const p = DOF[dof].policy; return el('span', {class: `badge ${p}`, title: `Reporting rule: ${BADGE[p]}`}, p.replace('_', ' ').toLowerCase()); };
+const shown = () => LINES.filter(m => state.show[m]);
+const max = list => extent(list, 0, 0)[1] * 1.06;
+/* the selected value if the table has it, else flexion, with a note */
+function dofFor(name, note) {
+  const have = unique(name, 'dof'); if (have.includes(state.dof)) return state.dof;
+  note.push(`This table has ${have.map(d => DOF[d].name.toLowerCase()).join(', ')} only, so flexion is shown.`); return 'flexion_deg';
+}
+/* error over K: Kabsch is one value, drawn at every K */
+function kLines(find, ks, value = 'rmse') {
+  return shown().map(m => ({name: METHOD[m].name, color: COLOR[m], points: 4, y: ks.map(k => { const r = find(m, runK(m, k)); return r ? r[value] : null; })}));
+}
+const unitOf = d => DOF[d].unit === '°' ? '°' : ' mm';
+const kAxis = ks => ({x: ks, xTicks: ks.map(k => [k, String(k)]), xName: 'extra holds K', title: i => `K = ${ks[i]}`});
+
+const TABS = {
+  findings: {name: 'Findings', build(out) {
+    if (!DATA.story) { out.append(el('p', {class: 'empty'}, 'Not shown: the written findings are about the SKEL bodies (make demo-skel), and this run does not reproduce them.')); return null; }
+    const box = el('div', {class: 'findings'}); box.innerHTML = `<p>${DATA.story.limit}</p><ol>${DATA.story.findings.map(f => `<li>${f}</li>`).join('')}</ol>`; box.append(el('p', {class: 'sub'}, 'From docs/plan/STORY.md. Its numbers use the exam and random motions; the tabs here use every motion unless they say otherwise.')); out.append(box); return null;
+  }},
+  vs_k: {name: 'Error and holds', tables: ['vs_k'], build(out) {
+    const ks = DATA.ks, d = state.dof, u = unitOf(d), k = state.k, floor = id => { const r = TABLES.floor && records('floor').find(f => f.dof === id); return r ? [{name: 'angle-space floor', y: r.rmse}] : []; };
+    out.append(legend(shown(), TABLES.floor ? ['angle-space floor: best curve over flexion, fitted with the truth (a reference, never a result)'] : []));
+    const table = body => { const rows = pick('vs_k', {body, dof: d}); return (m, k) => rows.find(r => r.method === m && r.holds === k); };
+    const all = kLines(table('all'), ks), one = kLines(table(state.body), ks), top = max([...all, ...one].flatMap(s => s.y).concat(floor(d).map(r => r.y)));
+    const top2 = el('div', {class: 'grid two'});
+    for (const [who, series, refs] of [[`all ${Object.keys(DATA.bodies).length} bodies`, all, floor(d)], [`body ${state.body}`, one, []]]) {
+      const card = chartCard(`${DOF[d].name}, RMSE (${DOF[d].unit}), ${who}`, {...kAxis(ks), series, refs, yRange: [0, top], unit: u}, '', d); card.append(matrix(ks.map(k => `K = ${k}`), series)); top2.append(card);
+    }
+    const order = Object.keys(DATA.bodies).sort((a, b) => DATA.bodies[a].rank - DATA.bodies[b].rank), rows = pick('vs_k', {dof: d});
+    const each = chartCard(`${DOF[d].name}, RMSE (${DOF[d].unit}) of every body at K = ${k}. Click a body to open it`, {x: order.map((_, i) => i), xTicks: order.map((b, i) => [i, b.split('_').pop()]), xName: `bodies, by how much the prior helps at K = ${DATA.rank_holds} (left: most)`,
+      series: shown().map(m => ({name: METHOD[m].name, color: COLOR[m], points: 5, onlyPoints: true, y: order.map(b => rows.find(r => r.body === b && r.method === m && r.holds === runK(m, k))?.rmse ?? null)})),
+      title: i => order[i], note: i => DATA.bodies[order[i]].family.replaceAll('_', ' '), pick: i => setBody(order[i]), unit: u}, 'wide');
+    each.style.gridColumn = '1/-1'; top2.append(each); out.append(top2);
+    out.append(el('p', {class: 'rowname'}, 'Every value, all bodies:'));
+    const grid = el('div', {class: 'grid four small'}); grid.style.marginTop = '10px';
+    for (const q of DATA.dofs) { const rows = pick('vs_k', {body: 'all', dof: q.id}); grid.append(chartCard(`${q.name}, RMSE (${q.unit})`, {...kAxis(ks), xName: '', series: kLines((m, k) => rows.find(r => r.method === m && r.holds === k), ks), refs: floor(q.id), unit: unitOf(q.id)}, '', q.id)); }
+    out.append(grid); return 'vs_k';
+  }},
+  bands: {name: 'Knee angle', tables: ['bands'], build(out) {
+    const names = unique('bands', 'band'), angles = b => minus(b.replace('..', ' to ')) + '°', grid = el('div', {class: 'grid two'});
+    out.append(legend(shown(), ['angle-space floor (a reference, never a result)']));
+    for (const d of unique('bands', 'dof')) {
+      const rows = pick('bands', {dof: d}), at = (m, k) => names.map(b => rows.find(r => r.method === m && r.holds === k && r.band === b)?.rmse ?? null);
+      const series = shown().map(m => ({name: METHOD[m].name, color: COLOR[m], points: 4, y: at(m, runK(m, state.k))}));
+      if (rows.some(r => r.method === 'oracle_angle')) series.push({name: 'angle-space floor', color: '--ink2', width: 1.5, dash: '6 4', y: at('oracle_angle', 0)});
+      grid.append(chartCard(`${DOF[d].name}, RMSE (°) at K = ${state.k}`, {x: names.map((_, i) => i), xTicks: names.map((b, i) => [i, angles(b)]), xName: 'true knee flexion', series, title: i => `${angles(names[i])} of flexion`, unit: '°'}, '', d));
+    }
+    out.append(grid); return 'bands';
+  }},
+  coverage: {name: 'Uncertainty bands', tables: ['coverage'], build(out) {
+    out.append(el('p', {class: 'sub'}, 'How often the true value lies inside the band the method gives. A band is honest when the share is close to its name (dashed). Too low: the method is more certain than it should be. Too high: its band is wider than needed. The number after c is the ASSUMED share of the skin slide that all bodies have in common (c00: none, c09: 90 %).'), legend(shown().filter(m => m !== 'kabsch')));
+    const ks = unique('coverage', 'holds').sort(), grid = el('div', {class: 'grid four'});
+    for (const set of unique('coverage', 'dataset')) {
+      grid.append(el('p', {class: 'rowname'}, set));
+      for (const d of ['flexion_deg', 'varus_deg']) for (const level of [95, 68]) {
+        const rows = pick('coverage', {dataset: set, dof: d}), lines = shown().filter(m => m !== 'kabsch').map(m => ({name: METHOD[m].name, color: COLOR[m], points: 4, y: ks.map(k => { const v = rows.find(r => r.method === m && r.holds === k)?.[`coverage_${level}`]; return fin(v) ? 100 * v : null; })}));
+        grid.append(chartCard(`${DOF[d].name}, inside the ${level} % band`, {...kAxis(ks), series: lines, refs: [{name: 'target', y: level}], yRange: [40, 102], unit: ' %', digits: 1}));
+      }
+    }
+    out.append(grid); return 'coverage';
+  }},
+  stress: {name: 'Bad tracking', tables: ['stress'], build(out) {
+    const note = [], d = dofFor('stress', note), ks = unique('stress', 'holds'), k = Math.min(state.k, Math.max(...ks)); if (k !== state.k) note.push(`This test ran K up to ${k}; K = ${k} is shown.`);
+    out.append(el('p', {class: 'sub'}, `The tracking of the test bodies is made worse on purpose; the prior never saw such data. The levels are test settings, not measurements of a camera. Read the error together with the share of frames without an estimate: frames that fail are not in the error.${unique('stress', 'fit').includes('plain_line_3mm') ? ' With few tattoos, one lost tattoo can leave the others almost on a line, and the plain fit can then be far off without a warning; the stricter line check refuses such a frame (tattoos less than 3 mm across).' : ''} ${note.join(' ')}`));
+    const tools = el('div', {class: 'tools'}), choose = (label, key, options) => { const f = el('div', {class: 'field'}), g = el('div', {class: 'group'}); f.append(el('span', {}, label), g); for (const [v, text] of options) { const b = el('button', {type: 'button', 'aria-pressed': state[key] === v}, text); b.onclick = () => { state[key] = v; drawTab(); }; g.append(b); } tools.append(f); };
+    const FIT = {plain: 'Plain fit', robust: 'Robust fit', plain_line_3mm: 'Plain fit, stricter line check'}; const fits = unique('stress', 'fit'); if (!fits.includes(state.fit)) state.fit = fits[0];
+    choose('Fit', 'fit', fits.map(f => [f, FIT[f] || f])); choose('Error', 'metric', [['median', 'Median'], ['p95', '95th percentile'], ['rmse', 'RMSE']]); out.append(tools, legend(shown()));
+    const NAMES = {camera_noise: ['Extra camera noise', 'mm (sd per axis)'], missing_tattoos: ['Missing tattoos', '% of sightings'], outliers: ['Tattoos 20 mm off', '% of frames'], tattoos_per_segment: ['Fewer tattoos', 'tattoos per segment']};
+    const grid = el('div', {class: 'grid four'}), tests = unique('stress', 'stress'); for (const t of tests) NAMES[t] ??= [t.replaceAll('_', ' '), 'level'];   // a new disturbance shows up without a change here
+    const all = pick('stress', {dof: d}).filter(r => r.holds === runK(r.method, k) && state.show[r.method]);
+    const top = max(all.map(r => r[state.metric])), last = max(all.map(r => 100 * r.no_estimate_share));   // the same scale for every fit
+    const cell = (test, title, value, options) => { const rows = all.filter(r => r.stress === test && r.fit === state.fit), levels = [...new Set(rows.map(r => r.level))];
+      return chartCard(title, {x: levels.map((_, i) => i), xTicks: levels.map((v, i) => [i, String(v)]), xName: NAMES[test][1], title: i => `${NAMES[test][0]}: ${levels[i]} ${NAMES[test][1]}`, series: value(rows, levels), ...options}); };
+    const byMethod = get => (rows, levels) => shown().map(m => ({name: METHOD[m].name, color: COLOR[m], points: 4, y: levels.map(v => { const r = rows.find(r => r.method === m && r.level === v); return r && fin(get(r)) ? get(r) : null; })})).filter(s => s.y.some(fin));
+    const label = {median: 'median |error|', p95: '95th percentile of |error|', rmse: 'RMSE'}[state.metric];
+    grid.append(el('p', {class: 'rowname'}, `${DOF[d].name}, ${label} (${DOF[d].unit}) at K = ${k}`)); for (const t of tests) grid.append(cell(t, NAMES[t][0], byMethod(r => r[state.metric]), {yRange: [0, top], unit: unitOf(d)}));
+    grid.append(el('p', {class: 'rowname'}, 'Frames without an estimate (%), the same for every method'));
+    for (const t of tests) grid.append(cell(t, NAMES[t][0], (rows, levels) => [{name: 'no estimate', color: '--truth', points: 4, y: levels.map(v => 100 * (rows.find(r => r.level === v)?.no_estimate_share ?? NaN))}], {yRange: [0, Math.max(last, 5)], unit: ' %', digits: 1}));
+    if (['flexion_deg', 'varus_deg'].includes(d)) { grid.append(el('p', {class: 'rowname'}, 'True value inside the 95 % band (%)')); for (const t of tests) grid.append(cell(t, NAMES[t][0], byMethod(r => fin(r.coverage_95) ? 100 * r.coverage_95 : null), {yRange: [0, 102], refs: [{name: 'target', y: 95}], unit: ' %', digits: 1})); }
+    out.append(grid); return 'stress';
+  }},
+  sta_off: {name: 'No skin artefacts', tables: ['sta_off'], build(out) {
+    const note = [], d = dofFor('sta_off', note); out.append(el('p', {class: 'sub'}, `A control: every skin-slide model switched off. The error that is left comes from the skin deformation of the SKEL body model, which all simulated bodies share. Whether real legs share such a pattern is not tested. ${note.join(' ')}`), legend(shown(), ['angle-space floor (a reference, never a result)']));
+    pairs(out, 'sta_off', d, unique('sta_off', 'dataset').sort((a, b) => a.includes('sta_off') - b.includes('sta_off')), s => s.includes('sta_off') ? 'all skin artefacts off' : 'all skin artefacts on', 'two'); return 'sta_off';
+  }},
+  layout: {name: 'Tattoo placement', tables: ['layout'], build(out) {
+    const note = [], d = dofFor('layout', note); out.append(el('p', {class: 'sub'}, `The first layout against the strict one, which keeps to the sites a surgeon could use. Exam and random motions only, because the third motion differs. c00, c05, c09: ASSUMED share of the skin slide that all bodies have in common (0, 0.5, 0.9). ${note.join(' ')}`), legend(shown(), ['angle-space floor (a reference, never a result)']));
+    const sets = unique('layout', 'dataset').sort(), isStrict = s => s.includes('_strict_'), old = sets.filter(s => !isStrict(s)), strict = sets.filter(isStrict); pairs(out, 'layout', d, [...old, ...strict], s => (isStrict(s) ? 'strict layout, ' : 'first layout, ') + s.split('_').pop(), old.length === 3 ? 'three' : 'two'); return 'layout';
+  }},
+};
+/* one chart over K per dataset, all with the same scale */
+function pairs(out, name, d, sets, title, columns) {
+  const ks = unique(name, 'holds').sort(), rows = pick(name, {dof: d}), top = max(rows.map(r => r.rmse)), grid = el('div', {class: `grid ${columns}`});
+  for (const set of sets) { const mine = rows.filter(r => r.dataset === set), floor = mine.find(r => r.method === 'oracle_angle');
+    grid.append(chartCard(`${DOF[d].name}, RMSE (${DOF[d].unit}): ${title(set)}`, {...kAxis(ks), series: kLines((m, k) => mine.find(r => r.method === m && r.holds === k), ks), refs: floor ? [{name: 'floor', y: floor.rmse}] : [], yRange: [0, top], unit: unitOf(d)}, '', d)); }
+  out.append(grid);
+}
+
+function drawTab() {
+  for (const b of $('#tabs').children) b.setAttribute('aria-selected', b.dataset.tab === state.tab);
+  const out = $('#panel'), tab = TABS[state.tab], missing = (tab.tables || []).filter(t => !TABLES[t]); out.replaceChildren();
+  if (missing.length) { out.append(el('p', {class: 'empty'}, 'Not shown: this run has no saved results for this tab.')); return; }
+  const name = tab.build(out); drawAll(); if (!name) return;
+  const table = TABLES[name], tools = el('div', {class: 'tools'}), show = el('button', {type: 'button', 'aria-pressed': state.table}, 'Show numbers'), csv = el('button', {type: 'button'}, 'Download (CSV)'), view = el('div', {class: 'table'});
+  const fill = () => { show.setAttribute('aria-pressed', state.table); view.replaceChildren(...(state.table ? [tableView(table)] : [])); };
+  show.onclick = () => { state.table = !state.table; fill(); }; csv.onclick = () => download(`${DATA.dataset}_${name}.csv`, csvText(table));
+  tools.append(show, csv, el('span', {class: 'sub'}, `Source: ${table.source}`)); out.append(tools, view); fill();
+}
