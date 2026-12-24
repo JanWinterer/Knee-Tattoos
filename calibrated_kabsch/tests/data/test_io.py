@@ -1,6 +1,9 @@
-"""Tests for data/io: marker tables and segment maps."""
+"""Tests for data/io: marker tables, segment maps and configs that extend another one."""
+
+import json
 
 import numpy as np
+import pytest
 
 from calibrated_kabsch.data import io
 
@@ -33,3 +36,28 @@ def test_write_markers_precision_and_times(tmp_path):
     io.write_markers(tmp_path / 'm.csv', pts, fps=30, times={0: 0.0, 1: 0.07}, decimals=9)
     assert io.read_markers(tmp_path / 'm.csv')[0][1][0] == 0.123456789
     assert io.read_times(tmp_path / 'm.csv')[1] == 0.07
+
+
+def write_config(folder, stem, **values):
+    path = folder / f'{stem}.json'
+    path.write_text(json.dumps(values))
+    return path
+
+
+def test_a_config_overrides_the_one_it_extends(tmp_path):
+    write_config(tmp_path, 'base', name='base', label='a', bodies=4, seed=1, noise=2)
+    write_config(tmp_path, 'middle', name='middle', label='b', extends='base', bodies=8)
+    top = write_config(tmp_path, 'top', name='top', label='c', extends='middle', side='left', noise=None)
+    assert io.read_config(top) == {'name': 'top', 'label': 'c', 'bodies': 8, 'seed': 1, 'side': 'left'}
+
+
+def test_a_config_never_takes_over_a_label(tmp_path):
+    write_config(tmp_path, 'base', name='base', label='a')
+    with pytest.raises(ValueError, match='its own name and label'):
+        io.read_config(write_config(tmp_path, 'top', name='top', extends='base'))
+
+
+def test_configs_that_extend_each_other_are_refused(tmp_path):
+    write_config(tmp_path, 'a', name='a', label='a', extends='b')
+    with pytest.raises(ValueError, match='a -> b -> a'):
+        io.read_config(write_config(tmp_path, 'b', name='b', label='b', extends='a').with_name('a.json'))

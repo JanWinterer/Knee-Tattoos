@@ -58,4 +58,4 @@ def apply(markers: Markers, params: Params, rng: np.random.Generator, context: M
     return points_dict(frames, ids, array)
 
 
-FAMILY = MarkerFamily('dropout', Params, apply, removes=True)
+FAMILY = MarkerFamily('dropout', Params, apply, removes=True, amplitudes=('rate',))

@@ -1,19 +1,11 @@
 {
   "name": "standin_demo",
+  "extends": "standin_pop64_c00",
   "label": "synthetic: stand-in bodies (not SKEL), STAND-IN DEMO, the CI and no-licence fallback (make demo), six calibration holds; ASSUMED artefact amplitudes, not measured; ASSUMED population consistency 0 (each body its own slide direction)",
-  "generator": "standin",
   "n_bodies": 16,
-  "population_seed": 0,
-  "side": "right",
   "motions": ["exam"],
-  "motion_seed": 0,
   "mixes": [
     ["linear_rigid", "nonuniform", "press", "depth_noise_d456", "dropout"],
     ["hysteresis", "nonuniform", "press", "depth_noise_d456", "dropout"]
-  ],
-  "recording_seed": 0,
-  "n_tattoos_per_segment": 8,
-  "split": {"test_fraction": 0.25, "seed": 0},
-  "hold_flexions_deg": [0, 15, 30, 60, 90, 110],
-  "population_consistency": 0.0
+  ]
 }

@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import json
-
-from calibrated_kabsch.data import dataset
+from calibrated_kabsch.data import dataset, io
 from calibrated_kabsch.paths import DATASET_CONFIGS
 
 BODIES = {'skel': 'SKEL bodies', 'standin': 'stand-in bodies (CI and no-licence fallback)'}
@@ -28,7 +26,7 @@ def explicit_consistency(name: str) -> float | None:
     path = DATASET_CONFIGS / f'{name}.json'
     if not path.exists():
         return None
-    value = json.loads(path.read_text()).get('population_consistency')
+    value = io.read_config(path).get('population_consistency')
     return None if value is None else float(value)
 
 

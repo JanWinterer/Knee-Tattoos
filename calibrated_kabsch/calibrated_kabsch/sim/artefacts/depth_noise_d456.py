@@ -65,4 +65,4 @@ def ray_noise(points: np.ndarray, draws: np.ndarray, T_markers_cam: np.ndarray, 
     return apply_T(T_markers_cam, noisy)
 
 
-FAMILY = MarkerFamily('depth_noise_d456', Params, apply)
+FAMILY = MarkerFamily('depth_noise_d456', Params, apply, amplitudes=('sigma_mm_at_reference',))

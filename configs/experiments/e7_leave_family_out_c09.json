@@ -1,27 +1,10 @@
 {
   "name": "e7_leave_family_out_c09",
   "description": "E7 generator hold-out: each skin family in turn left out of row A's training, SKEL at consistency 0.9. Row B is not defined here (no same-family train body). Synthetic, ASSUMED amplitudes and consistency, TRACKING-ONLY; written and dry-run checked in M12, not run.",
-  "datasets": [
-    "skel_pop32_c09"
-  ],
-  "split": {
-    "type": "leave_family_out",
-    "n_folds": 4
-  },
-  "ks": [
-    0,
-    1,
-    2,
-    3,
-    4,
-    5
-  ],
-  "methods": [
-    "kabsch",
-    "holds_only",
-    "row_A",
-    "oracle_floor"
-  ],
+  "datasets": ["skel_pop32_c09"],
+  "split": {"type": "leave_family_out", "n_folds": 4},
+  "ks": [0, 1, 2, 3, 4, 5],
+  "methods": ["kabsch", "holds_only", "row_A", "oracle_floor"],
   "feature_set": "knee_angle",
   "seed": 0
 }

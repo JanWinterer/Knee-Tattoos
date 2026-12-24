@@ -1,6 +1,9 @@
 """Every committed experiment config loads and passes the dry run; each dataset it names is present or has a
 config under configs/datasets/ (M12 step 5: written and dry-run checked, not run)."""
 
+import json
+from pathlib import Path
+
 import pytest
 
 from calibrated_kabsch.experiments import config as cfg
@@ -22,6 +25,16 @@ def test_the_m12_configs_are_committed():
         'e7_skel_to_standin_c09',
         'e7_amplitude_shift_x15',
     } <= names
+
+
+@pytest.mark.parametrize(
+    ('kind', 'folder', 'load'),
+    [('datasets', DATASET_CONFIGS, load_dataset_config), ('experiments', EXPERIMENT_CONFIGS, cfg.load)],
+)
+def test_config_hashes_are_the_ones_of_the_saved_results(kind, folder, load):
+    """Datasets and results in output/ and outputs/ are found by these hashes (data/config_hashes.json)."""
+    saved = json.loads((Path(__file__).parent / 'data' / 'config_hashes.json').read_text())[kind]
+    assert {name: load(folder / f'{name}.json').config_hash for name in saved} == saved
 
 
 @pytest.mark.parametrize('path', CONFIGS, ids=lambda p: p.stem)

@@ -2,6 +2,8 @@
 
 Keys (all but name, label, generator, n_bodies, motions and mixes have defaults):
 
+    extends                 optional: another config of the same folder. Its values hold unless this file gives its
+                            own (null: takes a value away); name and label are never taken over
     name                    dataset name; the default output folder is output/calibrated_kabsch/datasets/<name>/
     label                   the caveat every shard keeps; must say 'synthetic' and 'ASSUMED'
     generator               'standin' or 'skel' (SKEL needs torch, skel and the licensed models in models/skel/)
@@ -23,6 +25,8 @@ Keys (all but name, label, generator, n_bodies, motions and mixes have defaults)
     population_consistency  optional, 0 to 1, ASSUMED: sets population_consistency of every family of the mixes
                             that has one (sim/artefacts/base.py), over the family configs; above 0 the
                             dataset label (and so every shard label) says it. Absent: the family configs' values
+    skin_scale              optional factor on the amplitudes of every skin family of the mixes; 0: no skin motion
+    recording_scale         optional factor on the amplitudes of every marker family (depth noise, dropout rate)
     recording_seed          root of the shard seeds, which draw only recording noise; default 0
     n_tattoos_per_segment   default 8
     split                   {"test_fraction": 0.25, "seed": 0}: the default body split, tagged in the manifest
@@ -47,6 +51,7 @@ from pathlib import Path
 
 from calibrated_kabsch import paths
 from calibrated_kabsch.data.dataset import BODY_GENERATORS, HOLDS_MOTION, json_hash
+from calibrated_kabsch.data.io import read_config
 from calibrated_kabsch.paths import REPO
 from calibrated_kabsch.sim.artefacts.base import (
     CONSISTENCY,
@@ -58,7 +63,7 @@ from calibrated_kabsch.sim.artefacts.base import (
     with_consistency,
     with_tissue_link,
 )
-from calibrated_kabsch.sim.artefacts.registry import get_family, load_family_config, params_record
+from calibrated_kabsch.sim.artefacts.registry import get_family, load_family_config, params_record, scaled
 from calibrated_kabsch.sim.motion_presets import CALIBRATION_HOLD_FLEXIONS_DEG, PRESETS, calibration_hold_phases
 from calibrated_kabsch.sim.placement import PLACEMENT, PLACEMENT_LABEL, Placement, placement_from_dict
 from calibrated_kabsch.sim.skin_source import BONE_FIXED_LABEL, DEFAULT_SKIN_SOURCE, SKIN_SOURCES
@@ -204,11 +209,13 @@ class DatasetConfig:
         return json_hash(self.to_dict())
 
 
+SCALES = {'skin_scale': 'skin', 'recording_scale': 'markers'}  # config key -> the family kind it scales
 KEYS = {f.name for f in fields(DatasetConfig)} - {'params'} | {
     'artefact_configs',
     CONSISTENCY,
     SHARED_SLIDE,
-}  # of a config file
+    *SCALES,
+}  # of a config file, 'extends' resolved
 
 
 def family_params(names: set[str], folder: str | Path) -> dict:
@@ -234,6 +241,16 @@ def with_population_consistency(params: dict, consistency: float) -> dict:
     return {name: replace(p, **{CONSISTENCY: consistency}) if name in has else p for name, p in params.items()}
 
 
+def with_scale(params: dict, key: str, factor: float) -> dict:
+    """params with the amplitudes of every family of the key's kind (SCALES) times factor; refused if none has it."""
+    if factor < 0:
+        raise ValueError(f'{key} {factor}, expected 0 or more')
+    kind = {name for name in params if get_family(name).kind == SCALES[key]}
+    if not kind:
+        raise ValueError(f'{key} is set, but no {SCALES[key]} family is in the mixes')
+    return {name: scaled(name, p, factor) if name in kind else p for name, p in params.items()}
+
+
 def with_shared_slide(params: dict) -> dict:
     """params with shared_slide on in every slide family; refused if no family of the mixes has the switch."""
     has = {name for name, p in params.items() if SHARED_SLIDE in {f.name for f in fields(p)}}
@@ -257,6 +274,9 @@ def config_from_dict(values: dict) -> DatasetConfig:
         values['hold_flexions_deg'] = tuple(float(f) for f in values['hold_flexions_deg'])
     folder = REPO / values.pop('artefact_configs', DEFAULT_ARTEFACT_CONFIGS)
     params = family_params({name for mix in mixes for name in mix}, folder)
+    for key in SCALES:
+        if key in values:
+            params = with_scale(params, key, float(values.pop(key)))
     if values.pop(SHARED_SLIDE, False):
         params = with_shared_slide(params)
     if CONSISTENCY in values:
@@ -276,7 +296,7 @@ def load_dataset_config(path: str | Path) -> DatasetConfig:
     """The resolved DatasetConfig of configs/datasets/<name>.json."""
     path = Path(path)
     try:
-        return config_from_dict(json.loads(path.read_text()))
+        return config_from_dict(read_config(path))
     except (TypeError, ValueError) as error:
         raise ValueError(f'{path}: {error}') from error
 

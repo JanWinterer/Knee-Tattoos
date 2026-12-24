@@ -88,7 +88,8 @@ class SkinFamily:
     drivers: what the slide follows ('flexion', 'flexion_speed', 'hip', 'hand_press'). The figures plot every
     skin family against flexion, plus against the hip angle ('hip') or time ('flexion_speed', 'hand_press').
     blend(own, shared, w_own, w_shared): the coefficients w_own * own + w_shared * shared (module docstring);
-    None for a family without population_consistency."""
+    None for a family without population_consistency.
+    amplitudes: the parameters that set the size of the artefact (registry.scaled; at 0 it does nothing)."""
 
     name: str
     params: type
@@ -97,19 +98,22 @@ class SkinFamily:
     drivers: tuple[str, ...]
     kind: str = 'skin'
     blend: Callable | None = None
+    amplitudes: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
 class MarkerFamily:
     """A marker family: apply(markers, params, rng, context) -> new markers; the input is not changed.
     removes: True for a family that removes tattoos (dropout) instead of moving them; the figures then show
-    the share missing, not a position error."""
+    the share missing, not a position error.
+    amplitudes: as for a SkinFamily."""
 
     name: str
     params: type
     apply: Callable
     removes: bool = False
     kind: str = 'markers'
+    amplitudes: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

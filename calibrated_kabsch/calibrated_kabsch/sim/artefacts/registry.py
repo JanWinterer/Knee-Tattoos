@@ -11,7 +11,7 @@ A slide family with population_consistency > 0 blends in the shared population p
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, fields
+from dataclasses import asdict, fields, replace
 from pathlib import Path
 
 import numpy as np
@@ -115,6 +115,11 @@ def config_paths(path: str | Path) -> list[Path]:
     if not paths:
         raise ValueError(f'{path}: no family config (*.json)')
     return paths
+
+
+def scaled(name: str, params, factor: float):
+    """params with every amplitude of the family times factor; 0 switches the artefact off."""
+    return replace(params, **{key: getattr(params, key) * factor for key in get_family(name).amplitudes})
 
 
 def params_record(params) -> dict:

@@ -1,4 +1,4 @@
-"""Reading and writing the marker and segment-map tables.
+"""Reading and writing the marker and segment-map tables, and reading configs that extend another one.
 
 Marker tables come from marker_tracking (columns defined in marker_tracking/marker_tracking/table.py). Both
 markers_camera.csv (x_cam_m, y_cam_m, z_cam_m) and markers_world.csv (x_m, y_m, z_m) can be read.
@@ -10,6 +10,7 @@ segment_map.csv has the columns marker_id, segment (FEMUR, TIBIA or IGNORE) and 
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import numpy as np
@@ -36,6 +37,25 @@ def load_npz(path: str | Path) -> dict:
     """SKEL export as a plain dict of arrays (strings unwrapped)."""
     with np.load(path, allow_pickle=False) as z:
         return {k: (z[k].item() if z[k].dtype.kind == 'U' and z[k].ndim == 0 else z[k]) for k in z.files}
+
+
+def read_config(path: str | Path) -> dict:
+    """The values of a JSON config. With "extends": "<name>", the values of <name>.json in the same folder hold
+    unless the file gives its own; null takes a value away. It must give its own name and label, so no result carries
+    another one's."""
+    path, own, seen = Path(path), {}, []
+    while True:
+        if path.stem in seen:
+            raise ValueError(f'"extends" goes in a circle: {" -> ".join([*seen, path.stem])}')
+        seen.append(path.stem)
+        values = json.loads(path.read_text())
+        parent = values.pop('extends', None)
+        if parent is not None and not {'name', 'label'} <= set(values):
+            raise ValueError(f'{path.name} extends {parent}: it needs its own name and label')
+        own = values | own
+        if parent is None:
+            return {key: value for key, value in own.items() if value is not None}
+        path = path.with_name(f'{parent}.json')
 
 
 def _read_valid_rows(path: str | Path) -> tuple[pd.DataFrame, tuple[str, str, str]]:

@@ -1,4 +1,4 @@
-"""Dataset configs (sim/dataset_config.py): the three configs of configs/datasets/, resolution, refusals."""
+"""Dataset configs (sim/dataset_config.py): the configs of configs/datasets/, resolution, scales, refusals."""
 
 import json
 from dataclasses import asdict
@@ -8,7 +8,7 @@ import pytest
 from calibrated_kabsch.data.dataset import HOLDS_MOTION
 from calibrated_kabsch.paths import REPO
 from calibrated_kabsch.sim.artefacts.base import CONSISTENCY, CONSISTENCY_LABEL, TISSUE_LINK_LABEL
-from calibrated_kabsch.sim.artefacts.registry import load_family_config, params_record
+from calibrated_kabsch.sim.artefacts.registry import FAMILIES, load_family_config, params_record
 from calibrated_kabsch.sim.dataset_config import config_from_dict, load_dataset_config
 
 DATASETS = REPO / 'configs' / 'datasets'
@@ -115,6 +115,8 @@ def test_hold_flexions_default_to_todays_holds_and_stay_out_of_the_hash():
         ({CONSISTENCY: 1.5}, CONSISTENCY),
         ({CONSISTENCY: 0.5, 'mixes': [['press', 'dropout']]}, 'no family of the mixes has one'),
         ({'colour': 'red'}, 'unknown keys'),
+        ({'skin_scale': -1}, 'expected 0 or more'),
+        ({'recording_scale': 2, 'mixes': [['linear_rigid']]}, 'no markers family'),
         ({'label': 'synthetic stand-in'}, "must say 'synthetic' and 'ASSUMED'"),
         ({'generator': 'blender'}, 'generator'),
         ({'n_bodies': 0}, 'n_bodies'),
@@ -194,7 +196,7 @@ STA_OFF_AMPLITUDES = {
 
 
 def test_sta_off_variant_zeroes_every_amplitude_and_nothing_else():
-    """M8c STA-off diagnostic: skel_pop32_c00 with every artefact amplitude 0 (configs/artefacts_sta_off)."""
+    """skel_pop32_c00 with skin_scale and recording_scale 0: every artefact amplitude is 0."""
     config = load_dataset_config(DATASETS / 'skel_pop32_sta_off.json')
     original = load_dataset_config(DATASETS / 'skel_pop32_c00.json')
     assert config.name == 'skel_pop32_sta_off' and 'STA off' in config.label and 'synthetic' in config.label
@@ -204,3 +206,26 @@ def test_sta_off_variant_zeroes_every_amplitude_and_nothing_else():
             assert value == (0.0 if key in amplitudes else getattr(original.params[name], key)), (name, key)
     for key in ('generator', 'n_bodies', 'population_seed', 'side', 'motions', 'mixes', 'hold_flexions_deg', 'split'):
         assert getattr(config, key) == getattr(original, key), key
+
+
+def test_scales_multiply_the_amplitudes_of_their_kind_only():
+    base = config_from_dict(SMOKE).params
+    skin = config_from_dict(SMOKE | {'skin_scale': 1.5}).params
+    recording = config_from_dict(SMOKE | {'recording_scale': 2}).params
+    assert skin['hysteresis'].translation_mm == 1.5 * base['hysteresis'].translation_mm
+    assert skin['hysteresis'].tau_max_s == base['hysteresis'].tau_max_s  # a time constant, not an amplitude
+    assert (skin['dropout'], skin['depth_noise_d456']) == (base['dropout'], base['depth_noise_d456'])
+    assert recording['dropout'].rate == 2 * base['dropout'].rate
+    assert recording['linear_rigid'] == base['linear_rigid']
+
+
+def test_a_scale_of_1_keeps_the_hash():
+    scales = {'skin_scale': 1, 'recording_scale': 1}
+    assert config_from_dict(SMOKE | scales).config_hash == config_from_dict(SMOKE).config_hash
+
+
+def test_every_skin_and_marker_family_names_its_amplitudes():
+    for name, family in FAMILIES.items():
+        if family.kind != 'holds':
+            params = load_family_config(REPO / 'configs' / 'artefacts' / f'{name}.json')[1]
+            assert family.amplitudes and all(getattr(params, key) > 0 for key in family.amplitudes), name

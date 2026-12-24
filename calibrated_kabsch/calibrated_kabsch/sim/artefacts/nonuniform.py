@@ -85,4 +85,12 @@ def blend(own: dict, shared: dict, w_own: float, w_shared: float) -> dict:
     }
 
 
-FAMILY = SkinFamily('nonuniform', Params, coefficients, displacement, drivers=('flexion',), blend=blend)
+FAMILY = SkinFamily(
+    'nonuniform',
+    Params,
+    coefficients,
+    displacement,
+    drivers=('flexion',),
+    blend=blend,
+    amplitudes=('amplitude_mm_per_rad',),
+)

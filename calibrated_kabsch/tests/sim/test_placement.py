@@ -7,22 +7,7 @@ from calibrated_kabsch.paths import REPO
 from calibrated_kabsch.sim.dataset_config import config_from_dict, load_dataset_config
 from calibrated_kabsch.sim.placement import PLACEMENT_LABEL, placement_from_dict
 
-# config hashes of every dataset config committed before M13b (printed at f478f51, before sim/placement.py)
-HASHES_BEFORE_M13B = {
-    'skel_pop32': '16f8bbc3b53c4677668c3dc1787e95a4b298ff91',
-    'skel_pop32_amp15': '0f6a3f82faaa557b41e8cfa15fb272488660285f',
-    'skel_pop32_c00': 'eab526d54aba3367941c53cf781a1b4baab0b2e3',
-    'skel_pop32_c05': '76b3af104a0ea294ccb29c722c81462505ad327b',
-    'skel_pop32_c09': '56434772f7fb4789315bc02f9bfb6e8150aea695',
-    'skel_pop32_e10_bone_fixed': '6edacdff19e708f5174c148059704f09f6683595',
-    'skel_pop32_e10_shared_slide': 'd3d2993c439e1be4b24d84d298f4f59a2117cc23',
-    'skel_pop32_sta_off': 'e9d79bda769d7fddedaa115e16ce6c1168e5d7f1',
-    'smoke': 'ff7b3e7ab13bf15027b4f1a27bee73bf442525dd',
-    'standin_pop64': '8e4bfc9b97a156db95217c7f565bef5debf6004a',
-    'standin_pop64_c00': '0a2589c917e2640e09f839d341085845d634cd09',
-    'standin_pop64_c05': '88ae596cd18cca2fcc692e6f87e15e1b11c29eda',
-    'standin_pop64_c09': '51b5c9f761c9f2bc020888d59327c8b94a5ec7f0',
-}
+PLAIN = sorted(p.stem for p in (REPO / 'configs' / 'datasets').glob('*.json') if 'strict' not in p.stem)
 
 STRICT = {
     'femur': {'sector_deg': [45, 90], 'toward': 'lateral', 'distance': [80, 150], 'distance_unit': 'mm'},
@@ -39,12 +24,11 @@ def smoke_values():
     return json.loads((REPO / 'configs' / 'datasets' / 'smoke.json').read_text())
 
 
-@pytest.mark.parametrize('name', sorted(HASHES_BEFORE_M13B))
-def test_configs_without_placement_keep_their_hash(name):
+@pytest.mark.parametrize('name', PLAIN)
+def test_configs_without_placement_do_not_record_it(name):
     config = load_dataset_config(REPO / 'configs' / 'datasets' / f'{name}.json')
     assert config.placement is None
     assert 'placement' not in config.to_dict()
-    assert config.config_hash == HASHES_BEFORE_M13B[name]
 
 
 def test_placement_goes_into_the_records_hash_and_label():

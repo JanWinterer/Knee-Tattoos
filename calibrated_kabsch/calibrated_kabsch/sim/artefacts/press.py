@@ -50,4 +50,4 @@ def displacement(motion: SkinMotion, params: Params, coefficients: dict, scale: 
     return press_component(motion.npz, motion.table, config, motion.side) * scale[segment]
 
 
-FAMILY = SkinFamily('press', Params, coefficients, displacement, drivers=('hand_press',))
+FAMILY = SkinFamily('press', Params, coefficients, displacement, drivers=('hand_press',), amplitudes=('depth_mm',))

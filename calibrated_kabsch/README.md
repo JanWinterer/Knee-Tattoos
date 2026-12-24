@@ -265,6 +265,20 @@ make data-smoke     # = python -m calibrated_kabsch generate --config configs/da
 .venv/bin/python -m calibrated_kabsch generate --config configs/datasets/skel_pop32.json   # SKEL models, local only
 ```
 
+A config may extend another one and give only what differs. The name and label are always its own:
+
+```json
+{
+  "name": "skel_pop32_amp15",
+  "extends": "skel_pop32_c00",
+  "label": "synthetic: ... ASSUMED artefact amplitudes x1.5 of skel_pop32_c00 ...",
+  "skin_scale": 1.5
+}
+```
+
+`skin_scale` multiplies the amplitudes of the skin families, `recording_scale` those of the depth noise and the
+dropout; 0 switches them off.
+
 | Config | Bodies | Motions (plus one holds shard per body) | Artefact mixes, one per body in turn |
 |---|---|---|---|
 | `smoke.json` | 8 stand-in | exam, screw_home | linear_rigid, nonlinear_flexion or hysteresis; each + depth_noise_d456 + dropout |

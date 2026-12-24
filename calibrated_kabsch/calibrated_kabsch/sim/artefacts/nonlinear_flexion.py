@@ -75,4 +75,12 @@ def blend(own: dict, shared: dict, w_own: float, w_shared: float) -> dict:
     return blend_tree(own, shared, w_own, w_shared, keep=('saturation_rad',))
 
 
-FAMILY = SkinFamily('nonlinear_flexion', Params, coefficients, displacement, drivers=('flexion',), blend=blend)
+FAMILY = SkinFamily(
+    'nonlinear_flexion',
+    Params,
+    coefficients,
+    displacement,
+    drivers=('flexion',),
+    blend=blend,
+    amplitudes=('rotation_deg_per_rad', 'translation_mm_per_rad'),
+)

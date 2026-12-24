@@ -2,7 +2,6 @@
 
 import dataclasses
 import itertools
-import json
 import sys
 from pathlib import Path
 
@@ -102,10 +101,11 @@ def test_config_keys_and_labels():
 def test_committed_dataset_configs_record_neither_switch():
     """Existing data stays byte-identical: no committed config sets the M12 keys, so their records and hashes are
     as before (the smoke dataset was also regenerated before and after the change: 0 files differ, PROGRESS M12)."""
+    from calibrated_kabsch.data.io import read_config
     from calibrated_kabsch.paths import DATASET_CONFIGS
 
     for path in sorted(DATASET_CONFIGS.glob('*.json')):
-        raw = json.loads(path.read_text())
+        raw = read_config(path)
         if raw.get('skin_source', 'skel') != 'skel' or raw.get('shared_slide'):
             continue  # the E10 control configs
         record = config_from_dict(raw).to_dict()

@@ -89,4 +89,12 @@ def blend(own: dict, shared: dict, w_own: float, w_shared: float) -> dict:
     return blend_tree(own, shared, w_own, w_shared, keep=('tau_s',))
 
 
-FAMILY = SkinFamily('hysteresis', Params, coefficients, displacement, drivers=('flexion', 'flexion_speed'), blend=blend)
+FAMILY = SkinFamily(
+    'hysteresis',
+    Params,
+    coefficients,
+    displacement,
+    drivers=('flexion', 'flexion_speed'),
+    blend=blend,
+    amplitudes=('rotation_deg', 'translation_mm'),
+)
