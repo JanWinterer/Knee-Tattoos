@@ -1,6 +1,7 @@
-"""The learning viewer (M8c step 7, user 2026-12-18): one page with the median and the worst test body of a dataset.
+"""The learning viewer: one page with the median and the worst test body of a dataset.
 
-Reads only the files of python -m calibrated_kabsch learning (learning/predictions.py, sim/body_view.py):
+Reads only the files of python -m calibrated_kabsch learning (experiments/viewer_predictions.py,
+sim/body_view.py):
 <folder>/predictions/predictions.json, <body>.npz and .json, and <folder>/mesh/<body>__<motion>.npz and .json. The
 config hash must be the same in all of them. Nothing is computed again apart from moving the poses into the SKEL
 world (T_world_cam) and the error magnifier.
@@ -12,7 +13,7 @@ the frames near a hold used at this K marked. Error magnifier: each estimate's b
 drawn as B_true @ se3_exp(m * se3_log(E)), m = 1 or 10, labelled on screen. The errors in the panels are never
 magnified.
 
-M14 (user decision b, 2026-12-19): all six DOF errors and the knee joint centre error, each with its council badge
+All six DOF errors and the knee joint centre error, each with its policy badge
 (evaluation.policy; the joint centre is a translation, so WITHHOLD). Diagnostic display, not a result. The six DOF
 errors are knee_angles.decompose of the estimated minus the true knee pose inv(F) @ T, as the learning run computes
 flexion and varus (checked against its saved errors). The knee joint centre is the origin of the femur anatomical
@@ -191,7 +192,7 @@ def learning_payload(folder: str | Path) -> dict:
     return {
         'banner': BANNER,
         'label': index['label'],
-        'population_consistency': index.get('population_consistency'),  # None in files before M11
+        'population_consistency': index.get('population_consistency'),  # None in the oldest files
         'dataset': index['dataset'],
         'config_hash': index['config_hash'],
         'holds': ks,

@@ -102,7 +102,7 @@ def test_read_refuses_an_older_run_folder(result, tmp_path):
     """Without the figure inputs, a run with truth would look like one without: refuse instead."""
     pipeline.write(result, tmp_path)
     meta = json.loads((tmp_path / run_folder.RUN_JSON).read_text())
-    del meta['trial_source'], meta['format_version']  # as written before M2
+    del meta['trial_source'], meta['format_version']  # as the first version wrote it
     (tmp_path / run_folder.RUN_JSON).write_text(json.dumps(meta))
     with pytest.raises(ValueError, match='older run folder'):
         run_folder.read(tmp_path)

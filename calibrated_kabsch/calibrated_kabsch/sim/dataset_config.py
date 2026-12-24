@@ -19,8 +19,8 @@ Keys (all but name, label, generator, n_bodies, motions and mixes have defaults)
                             only the holds shards: the motion shards' data do not depend on it
     mixes                   artefact mixes, each a list of family names (sim/artefacts/). Body i gets mix
                             i mod len(mixes) in all its shards, its holds shard included, so each body has one
-                            tissue (tissue seed rule, MASTER_PLAN 5.5). Holds families are refused: they act on
-                            measured hold bone frames, which M11 makes.
+                            tissue (tissue seed rule). Holds families are refused: they act on
+                            measured hold bone frames, which no dataset has yet.
     artefact_configs        folder of the family configs, relative to the repo; default configs/artefacts
     population_consistency  optional, 0 to 1, ASSUMED: sets population_consistency of every family of the mixes
                             that has one (sim/artefacts/base.py), over the family configs; above 0 the
@@ -31,16 +31,16 @@ Keys (all but name, label, generator, n_bodies, motions and mixes have defaults)
     n_tattoos_per_segment   default 8
     split                   {"test_fraction": 0.25, "seed": 0}: the default body split, tagged in the manifest
     skin_source             'skel' (default: the skinned mesh) or 'bone_fixed' (sim/skin_source.py: every vertex
-                            carried rigidly by its bone, no skinning; E10 control 1). Out of the records at 'skel'
+                            carried rigidly by its bone, no skinning). Out of the records at 'skel'
     shared_slide            optional, true: sets shared_slide in every slide family of the mixes (every tattoo
                             site of a segment gets the same slide; base.slide_weights; E10 controls). The labels
-                            say it. Absent or false: out of the records, the data of before M12 bit for bit
+                            say it. Absent or false: out of the records, the data unchanged
     placement               optional: the strict tattoo placement rules (sim/placement.py: sectors, distance bands,
-                            two cameras, surface points, spacing; M13b). Absent: today's layout, out of the records
+                            two cameras, surface points, spacing). Absent: today's layout, out of the records
 
 The resolved config (to_dict: every value, the family parameters instead of the folder) goes into
 dataset.json, and its hash into every shard, so the hash changes with any setting that changes the data.
-Settings added after M7 stay out of it at their default (HASHED_IF_SET), so older datasets keep their bytes.
+Settings added later stay out of it at their default (HASHED_IF_SET), so older datasets keep their bytes.
 """
 
 from __future__ import annotations
@@ -71,7 +71,7 @@ from calibrated_kabsch.sim.skin_source import BONE_FIXED_LABEL, DEFAULT_SKIN_SOU
 DEFAULT_ARTEFACT_CONFIGS = 'configs/artefacts'
 SIDES = ('right', 'left')
 MIN_TATTOOS = 3  # per segment: a rigid fit needs three points
-HASHED_IF_SET = {'hold_flexions_deg': CALIBRATION_HOLD_FLEXIONS_DEG}  # added in M8c: out of to_dict at default
+HASHED_IF_SET = {'hold_flexions_deg': CALIBRATION_HOLD_FLEXIONS_DEG}  # added later: out of to_dict at default
 
 
 @dataclass(frozen=True)
@@ -192,9 +192,9 @@ class DatasetConfig:
         values['mixes'] = [list(mix) for mix in self.mixes]
         values['holds_motion'] = HOLDS_MOTION
         if values['skin_source'] == DEFAULT_SKIN_SOURCE:
-            del values['skin_source']  # added in M12: out of to_dict at its default
+            del values['skin_source']  # added later: out of to_dict at its default
         if self.placement is None:
-            del values[PLACEMENT]  # added in M13b: out of to_dict when absent
+            del values[PLACEMENT]  # added later: out of to_dict when absent
         else:
             values[PLACEMENT] = self.placement.to_dict()
         for key, default in HASHED_IF_SET.items():

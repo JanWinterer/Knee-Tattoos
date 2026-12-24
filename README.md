@@ -22,6 +22,16 @@ Explore and compare skin-based marker approaches to ground truth data (e.g. usin
 
 Using an artificial knee, create a prototype which compares skin-based marker precision to ground truth femur and tibia axes.
 
+## Where to read
+
+| To | Read |
+|---|---|
+| see the result | `make demo-skel` or `make demo` (below) |
+| understand or change the code | `docs/ARCHITECTURE.md`: data flow, packages, how to add a method, dataset or figure |
+| use the method package | `calibrated_kabsch/README.md` |
+| know what the results say | `docs/plan/STORY.md`, `docs/plan/M8C_RESULT.md` |
+| see the state of the work | `docs/plan/PROGRESS.md` (older entries: `docs/archive/`) |
+
 ## Demo
 
 > **All results are synthetic.** Simulated skin on simulated bodies, assumed artefact amplitudes, oracle calibration. Research prototype, not clinically valid.

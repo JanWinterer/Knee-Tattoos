@@ -4,7 +4,7 @@ At each hold a pointer touches the divots of each bone. A touch lands touch_nois
 per axis) off the divot, and the bone frame is refitted to the touches (core.rigid_transforms.kabsch). The
 divots are ASSUMED: four points divot_spread_mm from the frame origin, medial, lateral and anterior of it
 and one along the shaft (proximal on the femur, distal on the tibia). Every hold gets its own touches.
-MASTER_PLAN E5 asks for 0.3 to 1.0 mm; the default 0.5 mm is ASSUMED. The true frames are never changed.
+The planned range is 0.3 to 1.0 mm; the default 0.5 mm is ASSUMED. The true frames are never changed.
 """
 
 from __future__ import annotations

@@ -1,4 +1,4 @@
-"""The skin and bone meshes of one dataset body for the learning viewer (M8c step 7).
+"""The skin and bone meshes of one dataset body for the learning viewer.
 
 The shards keep only the tattoo points, so the mesh is made again the way generate.body_shards made the shard:
 the body from the population seed, its layout from frame 0 of the holds motion, the motion's 6-DOF npz (SKEL:
@@ -102,7 +102,7 @@ def body_view(config: DatasetConfig, folder: str | Path, body_id: str, motion: s
 
 
 def strict_view(config, folder: Path, manifest, shard: dict, body, body_id: str, motion: str, tmp: str):
-    """body_view for a strict-placement dataset (M13b): every motion exported, the layout re-chosen from them
+    """body_view for a strict-placement dataset: every motion exported, the layout re-chosen from them
     (shards.strict_body_layout, deterministic) and checked against the saved layout/<body_id>.npz."""
     moved = list(moved_body(config, body, tmp))
     if body.generator == 'skel':

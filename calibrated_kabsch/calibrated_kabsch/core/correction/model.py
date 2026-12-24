@@ -1,10 +1,10 @@
-"""The correction model (MASTER_PLAN 4.2): per body y = W phi(x) + e, vec(W) ~ N(mean, cov), e ~ N(0, noise).
+"""The correction model: per body y = W phi(x) + e, vec(W) ~ N(mean, cov), e ~ N(0, noise).
 
 y (6,) per segment is a twist (core/correction/se3.py: rotation vector in rad, translation part in m), phi(x)
 the basis (p,) (basis.py). Coefficients are stored component-major: vec(W) = [W[0, :], ..., W[5, :]] (6p,),
 with W (6, p). predict gives the curve's mean and how much the curve varies between bodies (cov, without the
 residual noise). correct applies it: B_hat = K @ se3_exp(mean). With a band (band.py) the curve holds its edge
-value outside the flexion range it was fitted on. M10 adds save and load, M11 the estimator hook.
+value outside the flexion range it was fitted on. store.py saves it, calibration.py applies it.
 """
 
 from __future__ import annotations
@@ -66,7 +66,7 @@ class CorrectionModel:
         return mean, cov
 
     def scaled(self, tau: float, noise_scale: float = 1.0, label: str | None = None) -> CorrectionModel:
-        """The same model with its covariance times tau (prior strength, MASTER_PLAN 5.5) and its noise times
+        """The same model with its covariance times tau (prior strength) and its noise times
         noise_scale, every segment; mean and band unchanged."""
         if not (np.isfinite(tau) and tau > 0 and np.isfinite(noise_scale) and noise_scale > 0):
             raise ValueError(f'tau {tau} and noise_scale {noise_scale} must be finite and positive')

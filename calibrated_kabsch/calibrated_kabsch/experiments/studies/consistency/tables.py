@@ -159,7 +159,7 @@ def first_clear(verdicts: pd.DataFrame, family: str = MAIN_FAMILY) -> dict:
 
 
 def sanity(verdicts: pd.DataFrame, datasets: list[str], family: str = MAIN_FAMILY) -> dict:
-    """At consistency 0 the prior must add nothing over holds only (user, 2026-12-18): no clear win of a row of
+    """At consistency 0 the prior must add nothing over holds only: no clear win of a row of
     TABLE_ROWS for the main family, on the given datasets (those with an explicit consistency of 0). Clear wins of
     the other families are listed too; they do not decide. No dataset: ok is None (no sanity row)."""
     if not datasets:

@@ -1,4 +1,4 @@
-"""The learning viewer in headless Chrome (M14 step 1): switching bodies must not leave the previous knee behind.
+"""The learning viewer in headless Chrome: switching bodies must not leave the previous knee behind.
 
 The page's #selftest switches median, worst, median and records the scene's mesh count and the renderer's live
 geometries after each switch. A hand-made payload (no dataset): a tetrahedron per bone, a small skin, 4 and 6
@@ -110,7 +110,7 @@ def test_switching_bodies_keeps_the_scene_and_the_gpu_buffers_constant(selftest)
 
 
 def test_six_dof_and_joint_centre_panels_carry_their_council_badge(selftest):
-    """M14 decision b: flexion REPORT, varus QUALIFY, IE CHANGE ONLY, translations and joint centre WITHHOLD."""
+    """Flexion REPORT, varus QUALIFY, IE CHANGE ONLY, translations and joint centre WITHHOLD."""
     badges = {p['id']: p['badge'] for p in selftest['panels']}
     assert badges == {
         'flexion': 'REPORT',
@@ -123,12 +123,12 @@ def test_six_dof_and_joint_centre_panels_carry_their_council_badge(selftest):
 
 
 def test_default_k_is_2_without_k_in_the_address(selftest):
-    """#selftest has no k=: the page starts at K = 2 (before M14, a missing k read as K = 0)."""
+    """#selftest has no k=: the page starts at K = 2."""
     assert selftest['k'] == 2
 
 
 def test_camera_presets_method_toggles_and_png_export(selftest):
-    """M14 step 4: four presets at their distances from the knee, a Show button hides a method in the scene and the
+    """Four presets at their distances from the knee, a Show button hides a method in the scene and the
     panels and stays in step with the legend checkbox, the current view exports as a PNG data URL."""
     offsets = {'oblique': (1.3, 0.2, 1.3), 'front': (0, 0.15, 1.9), 'side': (1.9, 0.15, 0), 'close': (0.33, 0.08, 0.48)}
     assert selftest['views'] == {v: pytest.approx(math.hypot(*o), abs=1e-3) for v, o in offsets.items()}

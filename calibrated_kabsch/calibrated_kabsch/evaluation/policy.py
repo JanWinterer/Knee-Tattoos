@@ -1,4 +1,4 @@
-"""Council per-DOF policy (MASTER_PLAN 1, the values in core/correction/calibration.py): which errors a DOF may be
+"""Policy per DOF (the values in core/correction/calibration.py): which errors a DOF may be
 reported with. REPORT: absolute errors. QUALIFY: absolute errors with a qualifier, plus change errors at matched
 flexion. CHANGE_ONLY: change errors at matched flexion only. WITHHOLD: nothing."""
 

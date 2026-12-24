@@ -1,4 +1,4 @@
-"""Holds only (user, 2026-12-18; MASTER_PLAN 5.5): one body's correction piecewise linear between its holds in
+"""Holds only: one body's correction piecewise linear between its holds in
 se(3) log coordinates, per component, holding the edge value outside them. No population and no prior.
 
 It predicts and corrects like CorrectionModel: predict gives the curve (N, 6) and a zero covariance (one body,

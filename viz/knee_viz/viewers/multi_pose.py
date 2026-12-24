@@ -5,7 +5,7 @@ the estimated tibia; which calibration poses each variant uses at each frame; th
 trial (against time or against flexion); how much rigid skin slide each variant's bone frame leaves in the
 pose; the calibration poses with their spread and leave-one-pose-out scores; and summary numbers.
 
-All coordinates are SKEL world (metres, y up). scripts/make_multi_pose_viewer.py makes the trials and one run
+All coordinates are SKEL world (metres, y up). scripts/studies/make_multi_pose_viewer.py makes the trials and one run
 folder per trial and variant. This module reads the run folders (calib.json, the tables), their
 diagnostics.npz (X = B @ inv(B0_used) and the slide it leaves, evaluation/diagnostics.py) and the trial
 folder named in run.json, and only turns them into the page's data.

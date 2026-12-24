@@ -1,4 +1,4 @@
-"""Artefact families for the synthetic datasets (MASTER_PLAN 6): one file per family, registered in
+"""Artefact families for the synthetic datasets: one file per family, registered in
 registry.FAMILIES, with one JSON config each in configs/artefacts/.
 
 skin (body tissue stream): linear_rigid, nonlinear_flexion, hip_driven, hysteresis, nonuniform, press.

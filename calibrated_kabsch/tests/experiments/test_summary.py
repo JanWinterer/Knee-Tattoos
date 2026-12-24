@@ -1,4 +1,4 @@
-"""summary.csv rows (M13) on a hand-made error table."""
+"""summary.csv rows on a hand-made error table."""
 
 import numpy as np
 import pandas as pd
@@ -37,7 +37,7 @@ def test_band_rows():
 
 def test_change_rows_varus_and_ie_only():
     c = summary.change_rows(errors(), tol_deg=2.0)
-    assert set(c['dof']) == {'varus_deg', 'ie_deg'}  # council: flexion is not a change DOF
+    assert set(c['dof']) == {'varus_deg', 'ie_deg'}  # policy: flexion is not a change DOF
     v = c[(c['method'] == 'row_A') & (c['dof'] == 'varus_deg')].iloc[0]
     # first-pass pairs within 2 deg: (20, 21) only -> varus 3 - 1 = 2
     assert v['n'] == 1 and v['median_abs'] == 2.0
@@ -60,7 +60,7 @@ def test_summary_has_the_three_kinds():
 
 
 def test_coverage_rows_per_sd_kind():
-    """M13b: posterior (sd_) and predictive (psd_) coverage are separate rows; a method with only a psd (holds
+    """Posterior (sd_) and predictive (psd_) coverage are separate rows; a method with only a psd (holds
     only) gets only predictive rows."""
     e = errors()
     e['psd_flexion_deg'] = np.where(e['method'] == 'row_A', 10.0, 0.5)

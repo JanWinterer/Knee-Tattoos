@@ -120,7 +120,7 @@ def test_every_figure_carries_the_labels_and_the_holds_note(tmp_path, monkeypatc
 
 
 def test_folders_from_before_step_6_are_refused(tmp_path):
-    """M8c step 6 changed what K means (extra holds besides the reference hold): older folders are not drawn."""
+    """K counts the extra holds besides the reference hold; folders from before that rule are not drawn."""
     out = fake_preview(tmp_path)
     meta = json.loads((out / PREVIEW_JSON).read_text())
     del meta['extra_hold_order_deg']

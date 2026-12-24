@@ -1,4 +1,4 @@
-"""One dataset shard: a body performing a motion with an artefact mix (M7; MASTER_PLAN 5.1 and 5.5).
+"""One dataset shard: a body performing a motion with an artefact mix.
 
 Per body (BodyLayout, taken from the rest pose, frame 0 of its holds motion):
 - tattoo sites: n skin vertices per segment, spread by farthest-point sampling over the tattoo patch region
@@ -62,7 +62,7 @@ class BodyLayout:
         In a surface layout, the vertex of the tattoo's triangle with the largest weight (a display anchor only).
     segments: FEMUR or TIBIA per tattoo. T_world_cam: the layout camera in the mesh world (SKEL axes); in a
         two-camera layout the femur camera, the frame of the markers and the truth.
-    triangles, weights: surface layout only (M13b, sim/strict_layout.py): (K, 3) skin vertex ids and barycentric
+    triangles, weights: surface layout only (sim/strict_layout.py): (K, 3) skin vertex ids and barycentric
         weights of each tattoo. None: each tattoo is its vertex.
     T_world_cams: two-camera layout only: segment -> its camera (T_world_cam is the FEMUR one).
     """

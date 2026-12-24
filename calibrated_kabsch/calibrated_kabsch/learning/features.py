@@ -1,5 +1,5 @@
-"""Features of the correction (MASTER_PLAN 4.1). M8b: the first-pass flexion only, from the Kabsch bone poses.
-M9 adds the femur rotation change (hip proxy), the body anthropometrics and the oracle variant."""
+"""Features of the correction. The first-pass flexion only, from the Kabsch bone poses.
+Candidates for more: the femur rotation change (a hip proxy) and the body anthropometrics."""
 
 from __future__ import annotations
 

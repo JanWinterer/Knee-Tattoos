@@ -1,4 +1,4 @@
-"""Where the holds come from (M11): the HoldSource protocol and the simulator source.
+"""Where the holds come from: the HoldSource protocol and the simulator source.
 
 A hold source gives the base calibration (P0 and B0 at the reference hold) and the holds (core/correction/holds.py)
 of one patient. SimulatorHoldSource reads a holds shard: its calib_poses are the holds (the first is the reference

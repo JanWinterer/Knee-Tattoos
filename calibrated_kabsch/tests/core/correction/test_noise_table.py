@@ -1,4 +1,4 @@
-"""Frame-level noise table (core/correction/noise.py, M13b): band lookup, predictive sd, round trip, refusals."""
+"""Frame-level noise table (core/correction/noise.py): band lookup, predictive sd, round trip, refusals."""
 
 import numpy as np
 import pytest

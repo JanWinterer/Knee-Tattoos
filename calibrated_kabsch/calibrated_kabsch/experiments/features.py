@@ -1,5 +1,5 @@
-"""Feature sets of the learned rows (M12 slot, E10 fills it). A feature set names what the population prior sees
-per frame besides the bone twist targets. Only knee_angle is built: the first-pass flexion, the M8c input
+"""Feature sets of the learned methods. A feature set names what the population prior sees
+per frame besides the bone twist targets. Only knee_angle is built: the first-pass flexion
 (learning/features.py first_pass_flexion). The E10 sets are named so configs can refer to them, and refused."""
 
 from __future__ import annotations

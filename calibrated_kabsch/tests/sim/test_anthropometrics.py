@@ -150,7 +150,7 @@ def test_empty_patch_region_leaves_the_thickness_absent_with_a_warning(caplog):
 
 
 def test_skel_export_without_height_has_no_height():
-    """A SKEL export made before M5 has no height_m: the measure is absent, never 0."""
+    """A SKEL export made earlier has no height_m: the measure is absent, never 0."""
     npz = standin_arrays('right', dtype=np.float64) | {'gender': np.array('male')}
     measures = anthropometrics.measure_export(npz)
     assert 'height_m' not in measures and len(measures) == len(ANTHROPOMETRICS) - 1

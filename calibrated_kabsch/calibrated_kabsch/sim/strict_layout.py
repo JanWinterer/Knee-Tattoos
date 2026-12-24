@@ -1,4 +1,4 @@
-"""The strict tattoo layout of one body (M13b): surface points that pass the placement rules (sim/placement.py).
+"""The strict tattoo layout of one body: surface points that pass the placement rules (sim/placement.py).
 
 Candidates: the centroids of a subdivision x subdivision split of every skin triangle whose three vertices belong
 to the segment's bone (skin_label, the largest SKEL skin weight), each standing for 1/subdivision^2 of its

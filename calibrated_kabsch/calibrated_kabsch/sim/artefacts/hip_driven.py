@@ -1,7 +1,7 @@
 """hip_driven: a rigid slide driven by the change of the three hip angles only, mostly on the thigh.
 
 The slide is linear in the hip angle change (hip flexion, adduction, rotation since pose 0) and does not
-follow knee flexion. The shank gets tibia_share of the thigh's amplitude. The council's point: the hip
+follow knee flexion. The shank gets tibia_share of the thigh's amplitude. The point: the hip
 angle drives the thigh STA. ASSUMED amplitudes and share.
 """
 

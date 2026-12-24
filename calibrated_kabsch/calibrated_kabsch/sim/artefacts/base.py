@@ -1,22 +1,22 @@
 """Shared parts of the artefact families: kinds, seeds, labels, the tissue link, and small helpers.
 
-Kinds (MASTER_PLAN 6):
+Kinds:
 - skin: a displacement (P, V, 3) of the skin vertices of a 6-DOF npz, in metres. The bones are never
   touched. The coefficients, the body's sliding behaviour, come from the body seed's tissue stream, so the
-  holds shard and the motion shards of one body share them (tissue seed rule, MASTER_PLAN 5.5).
+  holds shard and the motion shards of one body share them (tissue seed rule).
 - markers: recording noise on tattoo centres {frame: {id: (3,) m}}, from the shard seed.
 - holds: recording error on measured hold bone frames {segment: (K, 4, 4)}, from the shard seed.
 
 Each family gets its own child stream of the seed, so one family's draws never depend on which other
 families are on. Every amplitude is ASSUMED: a test setting, not a measured tissue or camera value.
 
-Population consistency (M8c, MASTER_PLAN 6): a slide family with population_consistency c > 0 gives a body
+Population consistency: a slide family with population_consistency c > 0 gives a body
 sqrt(1 - c) * own + sqrt(c) * a * shared. own: its coefficients from the body's tissue stream, as before.
 shared: the same family's draw from a fixed population stream (pattern_rng), the same for every body of
 every dataset. a: the body's amount (body_amount), one positive number per body from its tissue stream,
 E[a^2] = 1, so a coefficient's mean square over bodies is (1 - c) sd^2 + c shared^2: the configured sd^2 on
 average over pattern draws. The population mean is sqrt(c) E[a] shared, about 0 at c = 0. c = 0 draws nothing
-more: the coefficients of before M8c, bit for bit. Draws that are not slide directions (saturation angle,
+more: the body's own coefficients, bit for bit. Draws that are not slide directions (saturation angle,
 time constant) stay the body's own (each family's blend). ASSUMED: the shared pattern and the amount spread.
 """
 
@@ -40,13 +40,13 @@ KINDS = ('skin', 'markers', 'holds')
 TISSUE_LINK_LABEL = 'ASSUMED tissue link'
 CONSISTENCY_LABEL = 'ASSUMED population consistency'
 CONSISTENCY = 'population_consistency'  # the Params field of the slide families
-SHARED_SLIDE = 'shared_slide'  # the switch of the slide families (E10 control 2); off: not in the records
+SHARED_SLIDE = 'shared_slide'  # the switch of the slide families; off: not in the records
 SHARED_SLIDE_LABEL = 'shared slide: every tattoo site of a segment gets the same slide'
 AMOUNT_LOG_SD = 0.3  # ASSUMED: log-normal spread of the body amount a (about 0.5 to 1.7 at +-2 SD)
 PATTERN_ROOT = zlib.crc32(b'population pattern')  # root seed of the shared pattern streams
 AMOUNT_KEY = zlib.crc32(b'population amount')  # child of the body's tissue stream that draws its amount
-# Tissue link reference, metres: the average SKEL male (betas 0), from the M5 anthropometrics table in
-# docs/plan/PROGRESS.md (sim/anthropometrics.measure_export). A body this thick keeps the configured amplitude.
+# Tissue link reference, metres: the average SKEL male (betas 0), from the anthropometrics table in
+# docs/archive/PROGRESS_M0_M15.md (sim/anthropometrics.measure_export). A body this thick keeps the configured amplitude.
 TISSUE_REFERENCE_M = {'FEMUR': 0.054, 'TIBIA': 0.025}
 KNEE_BAND = STAConfig()  # the knee band of sta_field (100 mm above, 50 mm below): skin slides fade out there
 Markers = dict[int, dict[int, np.ndarray]]  # {frame: {tattoo id: (3,) metres}}
@@ -73,7 +73,7 @@ class MarkerContext:
         for trials whose markers are in the camera frame, as layout and rendered trials are.
     keep_frames: frames dropout never touches, e.g. the calibration frames.
     T_markers_cam_of: marker id -> the pose of that marker's own camera in the markers' coordinates, for a
-        two-camera layout (M13b); ids not in it use T_markers_cam. None: every marker uses T_markers_cam.
+        two-camera layout; ids not in it use T_markers_cam. None: every marker uses T_markers_cam.
     """
 
     T_markers_cam: np.ndarray = field(default_factory=lambda: np.eye(4))
@@ -127,7 +127,7 @@ class HoldFamily:
 
 
 def family_seed(kind: str, body_seed: int, shard_seed: int) -> int:
-    """The seed a family of this kind draws from (tissue seed rule, MASTER_PLAN 5.5): the body seed for a
+    """The seed a family of this kind draws from (tissue seed rule): the body seed for a
     skin family, so every shard of a body shares its tissue; the shard seed for a markers or holds family."""
     if kind not in KINDS:
         raise ValueError(f'kind {kind!r}, expected one of {KINDS}')
@@ -223,7 +223,7 @@ def shared_slide(params) -> bool:
 def slide_weights(motion: SkinMotion, params) -> dict[str, np.ndarray]:
     """skin_weights, or with the family's shared_slide on: weight exactly 1 for its own segment and 0 for the
     other at every tattoo site (motion.sites), so every tattoo of a segment gets the same rigid slide; the other
-    vertices keep their skin weights (E10 control 2, user 2026-12-19)."""
+    vertices keep their skin weights."""
     weights = skin_weights(motion)
     if not shared_slide(params):
         return weights

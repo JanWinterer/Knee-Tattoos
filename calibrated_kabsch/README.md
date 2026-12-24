@@ -146,58 +146,8 @@ In Python: `EstimatorConfig(robust=RobustConfig(...))` or `EstimatorConfig(robus
 
 ## Where things are
 
-```
-calibrated_kabsch/
-  calibrated_kabsch/       the Python package
-    core/                  the method itself
-      rigid_transforms.py    4x4 transforms and the Kabsch fit
-      knee_angles.py         T_FT to the six clinical values and back
-      segments.py            which tattoo belongs to which bone
-      segment_fit.py         fit one segment, or report why it can't
-      robust/                optional outlier gates and soft weights inside the segment fit
-      calibration/           P0 and B0, one file per calibration method
-        multi_pose/            B0 per calibration pose: modes, distances, kernels, selectors
-      estimate.py            one frame: fit both segments, then the knee pose
-      correction/            the learned post-Kabsch correction: se3.py (twists <-> transforms), basis.py
-                             (B-spline in flexion), model.py (CorrectionModel), posterior.py (fine-tune on holds)
-    data/                  turning each data source into a Trial; file formats (trial and run
-                           folders, dataset shards: dataset.py)
-    sim/                   synthetic data with known truth (incl. the 6-DOF generator: motion_table,
-                           motion_presets, skel6dof, sta_field; body populations: population,
-                           anthropometrics; artefacts/: the artefact families, one file each;
-                           datasets: dataset_config, shards, generate)
-    learning/              training side of the correction (sees truth): targets.py, features.py,
-                           fit_population.py, preview.py (the M8b learning slice)
-    evaluation/            errors against the truth; diagnostics.py: per-tattoo diagnostics of a run (the
-                           viewers' decomposition, saved as diagnostics.npz)
-    pipeline.py            one run: calibrate, estimate, score, write the run folder
-    cli.py                 python -m calibrated_kabsch
-  scripts/                 make a trial and run it
-  tests/                   same layout as the package
-```
-
-Reading order for the method: `core/estimate.py`, then the files it calls. For how a run is put
-together: `data/trial.py`, then `pipeline.py`.
-
-`core/` imports nothing from the rest of the package, so the estimator cannot see ground truth.
-`tests/test_architecture.py` enforces this and the other import rules:
-
-| Package | May import |
-|---|---|
-| core | core |
-| data | core |
-| sim | core, data |
-| evaluation | core, data |
-| learning | core, data, paths (training targets: it sees truth, `core/correction/` never does) |
-| pipeline | core, data, evaluation |
-| cli | core, data, evaluation, learning, pipeline, sim (the artefacts, generate and preview commands) |
-| knee_viz (`viz/`, separate package) | core, data, evaluation, paths |
-
-Nothing in `calibrated_kabsch` imports `knee_viz`: the figures and the 3D viewers (`viz/knee_viz/viewers/`)
-read saved run folders (`data/run_folder.py`). `viz/tests/test_architecture.py` checks the `knee_viz` side.
-
-`paths.py` (output locations) may be used by data, sim, pipeline, cli and knee_viz. Scripts may import
-anything.
+`docs/ARCHITECTURE.md`: data flow, what each package holds, the import rules, and how to add a method, dataset,
+artefact or figure. Reading order for the method: `core/estimate.py`, then the files it calls.
 
 ## Trials and runs
 
@@ -235,7 +185,7 @@ eight anthropometrics of `dataset.ANTHROPOMETRICS` on the rest pose of an export
 length, thigh and calf girth, knee width, and the tissue thickness under the tattoo patches. A stand-in body
 is measured at once; a SKEL body after its export (`population.measured`).
 
-Artefact families (`sim/artefacts/`, M6; MASTER_PLAN section 6), every amplitude ASSUMED, one JSON config
+Artefact families (`sim/artefacts/`), every amplitude ASSUMED, one JSON config
 each in `configs/artefacts/` whose every note says ASSUMED:
 
 | Kind | Families | Seed |
@@ -257,7 +207,7 @@ the body's tissue thickness over the average SKEL male's, and its label then say
 Both write to `output/calibrated_kabsch/artefacts/`. The knee_viz command runs the calibrated_kabsch one
 in its own process and draws the saved files.
 
-Datasets (M7) come from a dataset config in `configs/datasets/` (keys in `sim/dataset_config.py`):
+Datasets come from a dataset config in `configs/datasets/` (keys in `sim/dataset_config.py`):
 
 ```
 make data-smoke     # = python -m calibrated_kabsch generate --config configs/datasets/smoke.json --overwrite
@@ -294,27 +244,33 @@ frames (the 0 deg hold, or frame 0). The manifest's split tags are `body:train` 
 seeded body split) and `family:<name>` for each family of the mix, for leave-bodies-out and
 leave-family-out splits. Output: `output/calibrated_kabsch/datasets/<name>/`, plus `generate.json` (time,
 wall time, workers, git state), the one file that differs between two runs. Holds families
-(`frame_error_d0`, `hold_touch_noise`) are refused until M11 makes measured hold frames.
+(`frame_error_d0`, `hold_touch_noise`) are refused: no dataset has measured hold frames yet.
 
-The learning slice (M8b, `learning/preview.py`) is a first end-to-end version of the learned correction,
-applied offline (the estimator is unchanged); M9 to M11 harden it:
+## Learned correction
+
+`fit` trains the prior on a dataset and saves one model; `estimate` applies it to a trial with the patient's own holds;
+`experiment run` compares methods on test bodies, with a 4-fold split by body:
 
 ```
-.venv/bin/python -m knee_viz preview --body <test body of skel_pop32>            # SKEL, the main dataset
-.venv/bin/python -m knee_viz preview output/calibrated_kabsch/datasets/standin_pop64 --body standin_004
-.venv/bin/python -m calibrated_kabsch preview [--dataset <dataset folder>] --body <id>   # only the numbers
+.venv/bin/python -m calibrated_kabsch fit --dataset skel_pop32_strict_c00
+.venv/bin/python -m calibrated_kabsch estimate --trial <shard or trial> --model <model folder> --holds <holds shard> --out <folder>
+.venv/bin/python -m calibrated_kabsch experiment dry-run configs/experiments/e0_strict.json
+.venv/bin/python -m calibrated_kabsch experiment run configs/experiments/e0_strict.json
 ```
 
-SKEL bodies with the strict tattoo placement (`skel_pop32_strict_c00`, `paths.MAIN_DATASET`, M13b; `skel_pop32` before) are the default for every result and preview; the
-stand-in datasets are for tests, CI and quick checks, and their label calls them the CI and no-licence fallback.
+`preview` is the quick look at one test body: it fits on the `body:train` bodies, corrects the test body with its holds, and
+`knee_viz` draws the correction and the flexion error:
 
-It fits the correction (twist from the Kabsch bone pose to the true one, a cubic B-spline in first-pass
-flexion per segment and component) on the manifest's `body:train` bodies: ridge per body, population mean,
-Ledoit-Wolf covariance, residual noise. For each test body it fine-tunes on K of its holds (Gaussian
-posterior; K = 1, 3, 5 asked, capped at the 4 holds a body has), also from a flat prior (holds only), and
-applies `K @ se3_exp(prediction)` to the body's motion shards. Output in
-`output/calibrated_kabsch/preview/<dataset>/<body>/`: CSVs and `preview.json` (SI units), `correction.png`
-and `flexion_error.png`. Synthetic, ASSUMED amplitudes; oracle calibration and simulator holds: TRACKING-ONLY.
+```
+.venv/bin/python -m knee_viz preview --body <test body>            # the main dataset, SKEL
+.venv/bin/python -m calibrated_kabsch preview [--dataset <name>] --body <id>   # only the numbers
+```
+
+SKEL bodies with the strict tattoo placement (`skel_pop32_strict_c00`, `paths.MAIN_DATASET`) are the default. Stand-in datasets are
+for tests, CI and quick checks; their label calls them the CI and no-licence fallback. Everything is synthetic with ASSUMED
+amplitudes, oracle calibration and simulator holds: TRACKING-ONLY.
+
+## Two kinds of error
 
 When a trial has the true tattoo positions, the error is split in two by running the estimator on
 those too:
@@ -341,17 +297,3 @@ those too:
   an earlier pose is never reused.
 - SKEL world: y up, x to the subject's left, z forward. Femur and tibia are bones 1 and 2 (right leg) or
   6 and 7 (left leg).
-
-## Adding things
-
-- A different fitting method (e.g. robust weights): add it to `FITTERS` in `core/segment_fit.py`, then
-  choose it with `--fitter`.
-- A real calibration: a new file in `core/calibration/`, registered in `CALIBRATIONS` in `pipeline.py`.
-- A calibration that changes with the knee pose: a `Calibration` with `depends_on_pose = True` whose
-  `reference(seg, knee_pose)` uses the pose (see `core/calibration/multi_pose/`). The estimator then does
-  its second pass.
-- A multi-pose mode, distance, kernel or selector: one file in its folder under
-  `core/calibration/multi_pose/` and one registry entry in its `config.py`.
-- A new data source (e.g. a phantom): a module in `data/` that returns a `Trial`, plus a script.
-- A new figure: `viz/knee_viz/`. It reads the run folder (`data/run_folder.py`); if it needs a number
-  the run folder lacks, `pipeline.write` writes it.

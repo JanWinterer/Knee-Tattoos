@@ -1,7 +1,7 @@
-"""Skin sources (M12, E10 control 1): where the skin vertices come from before any skin family moves them.
+"""Skin sources: where the skin vertices come from before any skin family moves them.
 
 skel (default): skin_verts_no_sta of the 6-DOF npz, as skinned by SKEL or the stand-in (left out of the dataset
-    records, so the data made before M12 keeps its bytes).
+    records, so older data keeps its bytes).
 bone_fixed: each skin vertex keeps its rest position in one bone's anatomical frame and moves rigidly with the
     true bone: no skinning, no deformation. The rest pose is frame 0 of the body's holds motion (its BodyRest, as
     the tattoo layout). A tattoo site follows its layout segment; every other vertex the segment with the larger

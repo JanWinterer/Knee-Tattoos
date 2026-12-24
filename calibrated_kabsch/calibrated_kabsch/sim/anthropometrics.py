@@ -1,10 +1,10 @@
 """Anthropometric measures of a body on the rest pose (frame 0) of an export, stand-in or SKEL. Metres.
 
-Names: data/dataset.ANTHROPOMETRICS (MASTER_PLAN 5.5). Every preset motion starts at the rest pose, so frame 0
+Names: data/dataset.ANTHROPOMETRICS. Every preset motion starts at the rest pose, so frame 0
 of a knee-bend export, a motion export or a 6-DOF file is the standing body with the knee straight.
 
 - height_m: SKEL: the export's height_m, the highest minus the lowest skin point of the whole SKEL body at the
-  zero pose (scripts/knee_bend_export.py; absent in exports made before M5). Stand-in, a leg without a torso:
+  zero pose (scripts/knee_bend_export.py; absent in the oldest exports). Stand-in, a leg without a torso:
   the hip height divided by STANDIN_HIP_HEIGHT_RATIO (ASSUMED, see below).
 - thigh_length_m, shank_length_m: hip centre to knee centre, knee centre to ankle centre (the joints).
 - thigh_girth_m: perimeter of the convex hull of the skin cross-section halfway between hip and knee,
@@ -173,7 +173,7 @@ def measure_export(npz: dict) -> dict[str, float]:
 
     Returns:
         name -> metres, in the order of ANTHROPOMETRICS. A measure that cannot be taken is absent
-        (height_m of a SKEL export made before M5).
+        (height_m of the oldest SKEL exports).
     """
     check_rest_pose(npz)
     femur, tibia = bone_indices(str(npz['side']))

@@ -18,7 +18,7 @@ npz files are still written and checked.
 
     python run_knee_bend.py male right --motion exam --sta configs/sta_default.json --no-blender
 
-Body shape (M5): --betas-seed K [--betas-std S] or --betas b0,b1,... [--body-id NAME] export another body
+Body shape: --betas-seed K [--betas-std S] or --betas b0,b1,... [--body-id NAME] export another body
 than the average one (scripts/knee_bend_export.py). Its name (default b<K>) goes into every file name before
 the gender, e.g. output/knee_bend/knee_bend_anim_b7_female_right.npz.
 

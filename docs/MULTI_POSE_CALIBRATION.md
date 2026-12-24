@@ -1,7 +1,6 @@
 # Multi-pose calibration
 
-Code: `calibrated_kabsch/calibrated_kabsch/core/calibration/multi_pose/`. Change log:
-`docs/MULTI_POSE_CALIBRATION_CHANGES.md`.
+Code: `calibrated_kabsch/calibrated_kabsch/core/calibration/multi_pose/`.
 
 ## Why
 

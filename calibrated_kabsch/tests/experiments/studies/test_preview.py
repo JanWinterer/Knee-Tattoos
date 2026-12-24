@@ -124,7 +124,7 @@ def test_cli_reports_a_k_the_body_cannot_reach(previewed, tmp_path, capsys):
 
 
 def test_cli_defaults_to_the_main_dataset(previewed, tmp_path, monkeypatch, capsys):
-    """M8c, M13b: without --dataset the preview runs on paths.MAIN_DATASET (skel_pop32_strict_c00 outside this test)."""
+    """Without --dataset the preview runs on paths.MAIN_DATASET (skel_pop32_strict_c00 outside this test)."""
     assert paths.MAIN_DATASET.name == 'skel_pop32_strict_c00'
     folder, body, _ = previewed
     monkeypatch.setattr(paths, 'MAIN_DATASET', folder)
@@ -133,7 +133,7 @@ def test_cli_defaults_to_the_main_dataset(previewed, tmp_path, monkeypatch, caps
 
 
 def test_out_of_band_frames_are_flagged_and_summarised_both_ways(previewed):
-    """MASTER_PLAN 4.7: a method's frames outside its band carry OUT_OF_FLEX_BAND (plain Kabsch none); the
+    """A method's frames outside its band carry OUT_OF_FLEX_BAND (plain Kabsch none); the
     summary reports the errors with the flagged frames included and excluded."""
     _, _, out = previewed
     meta = json.loads((out / PREVIEW_JSON).read_text())

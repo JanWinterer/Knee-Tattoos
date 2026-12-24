@@ -1,13 +1,13 @@
-"""summary.csv of an experiment run (M13): per test and train dataset, family, method and K, every test body and
+"""summary.csv of an experiment run: per test and train dataset, family, method and K, every test body and
 motion pooled, flagged frames included. Three kinds of row:
 
 - band: median, p95 and RMSE of |error| of flexion and varus per knee-angle band of the true flexion
   (evaluation/angle_bands.py), band 'all' = the pooled numbers of table.csv;
-- change: the same of |change error| at matched first-pass flexion (evaluation/change.py) for the DOFs whose
-  council policy allows change errors (varus, IE), pairs within one body and motion;
+- change: the same of |change error| at matched first-pass flexion (evaluation/change.py) for the DOFs where
+  the policy (evaluation/policy.py) allows change errors (varus, IE), pairs within one body and motion;
 - coverage: share of frames inside the 68 and 95 % bands (evaluation/uncertainty.py), flexion and varus, per
-  sd_kind: 'posterior' (sd_*, the posterior sd alone) and 'predictive' (psd_*, posterior plus frame-level noise,
-  M13b), for methods with that sd.
+  sd_kind: 'posterior' (sd_*, the posterior sd alone) and 'predictive' (psd_*, posterior plus frame-level noise),
+  for methods with that sd.
 """
 
 from __future__ import annotations

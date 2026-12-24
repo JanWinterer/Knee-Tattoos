@@ -1,7 +1,7 @@
 PY := .venv/bin/python
 VIZ_TESTS := $(wildcard viz/tests)
 # Tests run with one BLAS thread, as the generate workers do: the test arrays are small, and waking BLAS
-# threads for them cost more than the arithmetic (Phase 2 review). CI sets the same variables.
+# threads for them cost more than the arithmetic. CI sets the same variables.
 TEST_ENV := OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
 
 .PHONY: setup lint test-fast check-fast check regression regression-record golden-record run data-smoke data-consistency data-sta-off demo demo-skel
@@ -54,14 +54,14 @@ run:
 data-smoke:
 	$(PY) -m calibrated_kabsch generate --config configs/datasets/smoke.json --overwrite
 
-# M8c consistency variants (0, 0.5, 0.9; six holds): SKEL needs the licensed models in models/skel/.
+# Consistency variants (0, 0.5, 0.9; six holds): SKEL needs the licensed models in models/skel/.
 data-consistency:
 	for c in c00 c05 c09; do \
 		$(PY) -m calibrated_kabsch generate --config configs/datasets/standin_pop64_$$c.json --overwrite || exit 1; \
 		$(PY) -m calibrated_kabsch generate --config configs/datasets/skel_pop32_$$c.json --overwrite || exit 1; \
 	done
 
-# M8c STA-off diagnostic: skel_pop32_c00 with every artefact amplitude 0 (SKEL skinning is the only Kabsch error).
+# STA-off control: skel_pop32_c00 with every artefact amplitude 0 (SKEL skinning is the only Kabsch error).
 data-sta-off:
 	$(PY) -m calibrated_kabsch generate --config configs/datasets/skel_pop32_sta_off.json --overwrite
 

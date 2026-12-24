@@ -1,5 +1,5 @@
-"""Save and load a fitted correction (M10): the residual prior of row A (residual.py) with everything the estimator
-needs to rebuild one patient's correction from the patient's holds (M11, calibration.py).
+"""Save and load a fitted correction: the residual prior of row A (residual.py) with everything the estimator
+needs to rebuild one patient's correction from the patient's holds (calibration.py).
 
 A folder with two files, as the dataset shards (arrays in npz, the rest in JSON):
 
@@ -16,7 +16,7 @@ refuses a file whose format_version this code does not read, a config_hash that 
 (the JSON was edited by hand or written by other code) and, when the caller names one, a config_hash other than
 the expected one. Floats round-trip exactly through both files, so a loaded model predicts bit for bit as saved.
 
-HIGH_RESIDUAL gate (user, 2026-12-19; ASSUMED rule): per segment, the 99th percentile of the Kabsch fit rms residual
+HIGH_RESIDUAL gate (ASSUMED rule): per segment, the 99th percentile of the Kabsch fit rms residual
 (mm) over every fitted frame of the training bodies (plain Kabsch fit, the default EstimatorConfig), stored at fit
 time. Comparing it with the rms of another fitter or robust settings is not meaningful. A frame whose rms is above the gate in any
 segment is flagged (calibration.py). Format 2 added it; format 1 files are refused (refit).
@@ -37,7 +37,7 @@ from calibrated_kabsch.core.correction.model import CorrectionModel
 from calibrated_kabsch.core.correction.noise import PredictiveNoise
 from calibrated_kabsch.core.correction.residual import ResidualPrior, Strength, as_strength
 
-FORMAT_VERSION = 3  # 2: high_residual gate (M11); 3: predictive noise (M13b)
+FORMAT_VERSION = 3  # 2: high_residual gate; 3: predictive noise
 MODEL_NPZ = 'model.npz'
 MODEL_JSON = 'model.json'
 LABELS = ('SYNTHETIC', 'ASSUMED amplitudes', 'TRACKING-ONLY')  # every model fitted on simulated data says these
@@ -65,7 +65,7 @@ class FittedCorrection:
     order they are added, K = 1 first; the reference hold (0 deg) is always used. fit: the hashed fit config.
     families, labels, label: what the model was trained on and what its results must say.
     residual_gate_mm: segment -> HIGH_RESIDUAL gate (mm, module docstring); empty: the flag is not computed.
-    noise: frame-level noise per K, DOF and knee-angle band for the predictive sd (M13b); None: posterior sd only.
+    noise: frame-level noise per K, DOF and knee-angle band for the predictive sd; None: posterior sd only.
     """
 
     prior: ResidualPrior

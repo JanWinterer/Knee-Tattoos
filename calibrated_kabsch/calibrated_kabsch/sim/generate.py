@@ -3,7 +3,7 @@
 Per body (one task of a process pool): its record (sim/population.population_body; a SKEL body is measured on
 its holds export), the holds shard (motion calibration_holds, with calib_poses) and one shard per motion of the
 config, all with the body's artefact mix (dataset_config.DatasetConfig.mix_of) and the same tattoos
-(shards.body_layout). Seeds (tissue seed rule, MASTER_PLAN 5.5): skin families take the body seed, recording
+(shards.body_layout). Seeds (tissue seed rule): skin families take the body seed, recording
 families the shard seed, shard_seed(recording_seed, body seed, motion), so every shard has its own noise.
 
 The folder (dataset.json, manifest.csv, shards/) depends only on the config and the code: generating twice
@@ -13,10 +13,10 @@ generate.json, the log, holds what differs between runs: the time, the wall time
 Workers are spawned, so a script that calls generate() needs the `if __name__ == '__main__':` guard (the
 command line has it); without it every worker fails at start and the pool keeps replacing them.
 
-Manifest split tags (for M12, which then needs no new data): 'body:train' or 'body:test' from the config's
+Manifest split tags (for the experiments, which then need no new data): 'body:train' or 'body:test' from the config's
 body split (body_split, seeded), and 'family:<name>' for every family of the shard's mix.
 
-With a placement (sim/placement.py, M13b), every motion of a body is exported before its layout is chosen (the
+With a placement (sim/placement.py), every motion of a body is exported before its layout is chosen (the
 camera check covers every frame), and layout/<body_id>.npz records the layout (strict_layout.layout_record).
 """
 

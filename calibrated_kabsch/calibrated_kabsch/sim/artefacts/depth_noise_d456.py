@@ -7,7 +7,7 @@ z the depth along the optical axis. The anchor, 1 mm at 0.65 m, is about one pix
 camera (sim/tattoo_layout.py, 1280 px, 87 deg wide, fx about 674 px) sees 0.65 / 674 m = 0.96 mm per pixel.
 The camera pose comes from MarkerContext.T_markers_cam (identity for markers in the camera frame; for
 world-frame markers, tattoo_layout.layout_camera), or per marker from MarkerContext.T_markers_cam_of in a
-two-camera layout (M13b: each tattoo's noise along its own camera's ray, the same draws).
+two-camera layout (each tattoo's noise along its own camera's ray, the same draws).
 One draw per (frame, tattoo) of the input, missing or not.
 ASSUMED: the anchor and the depth-squared law are not measured on a D456.
 """

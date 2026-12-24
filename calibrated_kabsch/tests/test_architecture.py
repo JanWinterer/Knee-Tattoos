@@ -1,4 +1,4 @@
-"""Checks that each subpackage only imports what it is allowed to (table in README.md).
+"""Checks that each subpackage only imports what it is allowed to (table in docs/ARCHITECTURE.md).
 
 core/ may import nothing else from the package, so it cannot reach ground truth.
 """
@@ -14,13 +14,13 @@ ALLOWED = {
     'data': {'core', 'data', 'paths'},
     'sim': {'core', 'data', 'sim', 'paths'},
     'evaluation': {'core', 'data', 'evaluation'},
-    # training side of the correction (M8): sees truth through data, never sim, pipeline or experiments.
-    # paths: the preview file names knee_viz reads (M8b).
+    # training side of the correction: sees truth through data, never sim, pipeline or experiments.
+    # paths: the preview file names knee_viz reads.
     'learning': {'core', 'data', 'learning', 'paths'},
     'pipeline': {'core', 'data', 'evaluation', 'paths'},
-    # methods, configs, splits and the runner (M12): the M8c code of learning, never sim or pipeline.
+    # methods, configs, splits and the runner, on top of learning, never sim or pipeline.
     'experiments': {'core', 'data', 'evaluation', 'experiments', 'learning', 'paths'},
-    'correction_run': {'core', 'data', 'paths'},  # the estimate command with the learned correction (M11)
+    'correction_run': {'core', 'data', 'paths'},  # the estimate command with the learned correction
     'paths': set(),
     # one file per command; numbers only: figures are in viz/knee_viz.
     'commands': {'commands', 'core', 'correction_run', 'data', 'experiments', 'learning', 'pipeline', 'paths', 'sim'},

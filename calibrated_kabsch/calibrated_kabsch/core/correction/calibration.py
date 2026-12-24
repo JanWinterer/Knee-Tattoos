@@ -1,10 +1,10 @@
-"""The learned correction in the estimator (M11): a calibration whose bone frame depends on the knee pose.
+"""The learned correction in the estimator: a calibration whose bone frame depends on the knee pose.
 
 calibrate_correction takes a base calibration (P0, B0 at the reference hold), a fitted correction (store.py) and
 the patient's holds. At every hold frame the base calibration gives the Kabsch bone pose K; the hold's twist is
 the mean of se3_log(inv(K) @ measured bone pose) over its fitted frames, at the mean first-pass flexion. The
 correction is the straight line through the reference hold and K extra holds plus the residual posterior under
-the K-th prior (residual.py), as row A of M8c.
+the K-th prior (residual.py), as the main method of the experiments does.
 
 In the estimator (core/estimate.py) the first pass uses B0 and gives the first-pass knee pose; reference(seg,
 knee_pose) then gives B0 @ se3_exp(c(flexion)), so the second pass gives M @ B0 @ se3_exp(c) = K @ se3_exp(c),
@@ -12,11 +12,11 @@ row A's corrected bone pose (to rounding).
 
 describe_frame gives per frame: the sd of flexion and varus, the per-DOF policy and the flags. The posterior sd
 comes from the delta method on the residual's posterior covariance (the curve's uncertainty, without the frame
-noise; holds only: 0, the holds taken as exact). A model with a predictive noise (M13b) reports the predictive sd,
+noise; holds only: 0, the holds taken as exact). A model with a predictive noise reports the predictive sd,
 sqrt(posterior variance + the noise variance of its K and knee-angle band); without one, the posterior sd. The knee pose inv(K_F E_F) K_T E_T = inv(E_F) T1 E_T depends
 only on the first-pass pose T1 and the twists, so no tattoo is needed.
 
-Flags (MASTER_PLAN 4.7; user, 2026-12-19): OUT_OF_FLEX_BAND (first-pass flexion outside the correction's band),
+Flags: OUT_OF_FLEX_BAND (first-pass flexion outside the correction's band),
 SUBSET_CHANGE (a calibration tattoo is not seen in this frame, either segment; yes or no, no share threshold),
 HIGH_RESIDUAL (a segment's Kabsch rms above the model's gate, ASSUMED rule; not computed without a gate; the gate
 is for the plain Kabsch fit, store.py),
@@ -48,7 +48,7 @@ CALIB_ORACLE = 'CALIB_ORACLE'
 FLAGS = (OUT_OF_FLEX_BAND, SUBSET_CHANGE, HIGH_RESIDUAL, CALIB_ORACLE)  # the order in the flags column
 NOT_COMPUTED = ('OUT_OF_HIP_BAND', 'DEFORM_OOD', 'STAGE_DRIFT')
 FLAG_SEPARATOR = ';'
-# council policy per DOF (MASTER_PLAN 1): flexion REPORT, varus-valgus QUALIFY, IE change only, translations WITHHOLD
+# policy per DOF, from the clinical review: flexion REPORT, varus-valgus QUALIFY, IE change only, translations WITHHOLD
 POLICY = {
     'flexion': 'REPORT',
     'varus': 'QUALIFY',
@@ -118,7 +118,7 @@ def measurement_covariance(holds: list[Hold]) -> dict[str, np.ndarray] | None:
 
 
 def dof_sd(correction, side: str, knee_poses: np.ndarray, flexion_deg) -> dict[str, np.ndarray]:
-    """CorrectionCalibration.posterior_sd for many frames at once (M13 coverage): sd (deg) of flexion and varus,
+    """CorrectionCalibration.posterior_sd for many frames at once (coverage): sd (deg) of flexion and varus,
     (N,) each, of the corrected knee poses (N, 4, 4) at their first-pass flexions (N,) deg, by the same delta
     method. correction: anything with predict(segment, flexion_deg) -> (mean (N, 6), cov (N, 6, 6))."""
     T = np.asarray(knee_poses, dtype=float).reshape(-1, 4, 4)
@@ -155,7 +155,7 @@ class CorrectionCalibration(Calibration):
     model_hash: str = ''
     model_label: str = ''
     base_label: str = ''
-    noise: PredictiveNoise | None = None  # frame-level noise of the predictive sd (M13b); None: posterior sd
+    noise: PredictiveNoise | None = None  # frame-level noise of the predictive sd; None: posterior sd
 
     @property
     def label(self) -> str:

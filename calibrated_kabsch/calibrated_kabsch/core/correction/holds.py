@@ -1,4 +1,4 @@
-"""Calibration holds (M11): still poses at which the bone pose is measured, and their place in the hold order.
+"""Calibration holds: still poses at which the bone pose is measured, and their place in the hold order.
 
 A hold is a few still frames with the tattoos seen and, per segment, a measured bone pose per frame, in the same
 coordinates as the tattoos. A simulator hold measures the true pose (data/holds.py, CALIB_ORACLE); a real one
@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-HOLD_MATCH_DEG = 2.5  # a hold is the one at a named angle when its nominal flexion is this close (as M8c)
+HOLD_MATCH_DEG = 2.5  # a hold is the one at a named angle when its nominal flexion is this close
 
 
 @dataclass(frozen=True)

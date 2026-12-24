@@ -1,4 +1,4 @@
-"""Frame-level noise of a correction's angle error (M13b): a variance (deg^2) per K, DOF and knee-angle band of the
+"""Frame-level noise of a correction's angle error: a variance (deg^2) per K, DOF and knee-angle band of the
 first-pass flexion, added to the posterior variance to give the predictive sd, sqrt(posterior + noise).
 
 The posterior sd of row A holds only the between-body curve uncertainty; the noise term holds what a flexion curve
@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 DOFS = ('flexion_deg', 'varus_deg')
-EDGES_DEG = (-5.0, 15.0, 30.0, 45.0, 60.0, 75.0, 90.0, 105.0)  # the M13 knee-angle bands (evaluation/angle_bands.py)
+EDGES_DEG = (-5.0, 15.0, 30.0, 45.0, 60.0, 75.0, 90.0, 105.0)  # the knee-angle bands (evaluation/angle_bands.py)
 
 
 def band_index(flexion_deg, edges_deg) -> np.ndarray:

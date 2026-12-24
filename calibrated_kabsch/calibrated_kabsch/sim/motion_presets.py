@@ -8,7 +8,7 @@
                 tibia rotates externally in the last 20 deg of extension
     screw_home_supine  the knee path of screw_home with the hip flexing by half the knee flexion, as in exam:
                 supine knee replacement keeps the foot on the table, so the hip flexes with the knee
-                (user, 2026-12-19); the strict-placement datasets use it in place of screw_home
+               ; the strict-placement datasets use it in place of screw_home
     random      smooth random curves for all nine angles and shifts, within amplitude limits, from a seed
     calibration_holds  still holds at 0, 30, 60 and 90 deg flexion joined by smooth moves, hip flexing by half
                 the knee flexion as in exam: the calibration poses of a multi-pose calibration

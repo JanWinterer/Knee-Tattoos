@@ -1,6 +1,6 @@
-"""Comparison figures of the dashboard (M14 step 5), drawn from saved results only.
+"""Comparison figures of the dashboard, drawn from saved results only.
 
-Inputs are the files of the M12 runner (<experiment>/<hash>/summary.csv, errors.csv, run.json) and of
+Inputs are the files of the experiment runner (<experiment>/<hash>/summary.csv, errors.csv, run.json) and of
 python -m calibrated_kabsch learning (held-out bone poses of every body, which carry all six DOFs). Every number
 comes from the fold models on their own test bodies (4-fold split by body); nothing is fitted here.
 
@@ -30,8 +30,8 @@ LEARNING_METHOD = {'kabsch': 'kabsch', 'holds_only': 'holds_only', 'prior_A': 'r
 SIX = ('flexion_deg', 'varus_deg', 'ie_deg', 'ml_mm', 'ap_mm', 'pd_mm')
 JC = 'jc_mm'
 BANDS = ('-5..15', '15..30', '30..45', '45..60', '60..75', '75..90', '90..105')
-COVERAGE_TARGET = {68: (60.0, 76.0), 95: (90.0, 98.0)}  # percent of test frames (MASTER_PLAN 9)
-OLD_VS_STRICT_MOTIONS = ('exam', 'random')  # unchanged between the layouts (M13b)
+COVERAGE_TARGET = {68: (60.0, 76.0), 95: (90.0, 98.0)}  # percent of test frames
+OLD_VS_STRICT_MOTIONS = ('exam', 'random')  # unchanged between the layouts
 DIAGNOSTIC_NOTE = 'IE, translations and joint centre: diagnostic display, not a result'
 FOOTER = 'SYNTHETIC · ASSUMED amplitudes · TRACKING-ONLY · fold models on their own test bodies (4-fold split by body)'
 
@@ -131,7 +131,7 @@ def _k_line(ax, ks, ys, method: str, marker: str = 'o', **kw) -> None:
 
 
 def six_dof_figure(index: dict, table: pd.DataFrame, floor: pd.DataFrame | None, source: str):
-    """Error vs K for the six DOFs and the joint centre distance, each panel with its council badge."""
+    """Error vs K for the six DOFs and the joint centre distance, each panel with its policy badge."""
     fig, axes = plt.subplots(2, 4, figsize=(12, 5.6), constrained_layout=False)
     fig.subplots_adjust(left=0.06, right=0.99, top=0.80, bottom=0.14, wspace=0.32, hspace=0.55)
     ks = sorted(table['holds'].unique())

@@ -1,7 +1,7 @@
 """Write off_baseline.npz: the estimator output before the robust fit existed, for test 1 ("off means identical").
 
-This script was run once, on the code before core/robust/ was added (see docs/ROBUST_FIT_CHANGES.md,
-milestone 1). It stores the input points, the calibration and the estimate_sequence output. The test feeds
+This script was run once, on the code before core/robust/ was added (docs/ROBUST_FIT.md).
+It stores the input points, the calibration and the estimate_sequence output. The test feeds
 the stored input to today's estimator with every robust part off and checks that every shared column is
 bit-identical to the stored output.
 

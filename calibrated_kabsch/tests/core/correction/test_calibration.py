@@ -166,7 +166,7 @@ def test_asked_k_must_be_usable_and_fitted():
 
 
 def test_every_frame_failing_gives_the_plain_columns():
-    """No frame reaches the second pass: no first-pass or calibration columns, as before M11."""
+    """No frame reaches the second pass: no first-pass or calibration columns, as before."""
     calib = cc.calibrate_correction(BASE, fitted(1.0), HOLDS, SEGMENT_MAP, k=1)
     df = results_table([0, 1], [estimate_frame({}, SEGMENT_MAP, calib) for _ in range(2)], 'right')
     assert 'flexion_first_pass_deg' not in df.columns and 'flags' not in df.columns
@@ -174,7 +174,7 @@ def test_every_frame_failing_gives_the_plain_columns():
 
 
 def test_dof_sd_equals_posterior_sd_per_frame():
-    """The batched delta method (M13 coverage) gives the per-frame posterior_sd for every frame."""
+    """The batched delta method (coverage) gives the per-frame posterior_sd for every frame."""
     calib = cc.calibrate_correction(BASE, fitted(1.0), HOLDS, SEGMENT_MAP, k=1)
     poses = np.stack([estimate_frame(markers_at(deg), SEGMENT_MAP, calib).T_FT_first_pass for deg in (5, 45, 100)])
     flexion = [calib.flexion(T) for T in poses]
@@ -187,7 +187,7 @@ def test_dof_sd_equals_posterior_sd_per_frame():
 
 
 def test_predictive_sd_adds_the_noise_of_its_k_and_band():
-    """M13b: with a noise, describe reports sqrt(posterior sd^2 + noise variance of its K and band); without one,
+    """With a noise, describe reports sqrt(posterior sd^2 + noise variance of its K and band); without one,
     the posterior sd as before."""
     var = {k: {'flexion_deg': np.array([1.0, 4.0]), 'varus_deg': np.array([0.25, 9.0])} for k in range(4)}
     noisy = dataclasses.replace(fitted(1.0), noise=PredictiveNoise((-90.0, -30.0, 120.0), var, 'test'))

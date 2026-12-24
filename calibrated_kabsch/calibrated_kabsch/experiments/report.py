@@ -78,7 +78,7 @@ def _ordered(part: pd.DataFrame, order: dict) -> pd.DataFrame:
 
 
 def summary_markdown(summ: pd.DataFrame, record: dict) -> str:
-    """The M13 sections of table.md: RMSE per knee-angle band, matched-flexion change errors, coverage."""
+    """Sections of table.md: RMSE per knee-angle band, matched-flexion change errors, coverage."""
     config = record['config']
     order = {m: i for i, m in enumerate(config['methods'])}
     bands = angle_bands.band_names()

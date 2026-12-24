@@ -4,7 +4,7 @@ Normally run by run_knee_bend.py. Exits with an error if a check fails.
 
 --recompute also re-runs SKEL and compares the vertices (needs the model files), with the saved betas.
 
-Check 2b (M5): prints the betas; when the export has height_m (exports from M5 on), it must lie between
+Check 2b: prints the betas; when the export has height_m (not in the oldest exports), it must lie between
 1.0 and 2.4 m, so a body shape that breaks SKEL is caught here.
 
 6-DOF mode is chosen automatically when the npz has dof_true (made by scripts/make_skel6dof.py):
@@ -108,7 +108,7 @@ shapes_ok = (
 )
 check('shapes consistent', shapes_ok, f'{P} poses, skin {Vs} verts, bones {Vb} verts')
 
-# 2b. Body shape (M5): the betas, and the standing height when the export has it
+# 2b. Body shape: the betas, and the standing height when the export has it
 betas = np.asarray(d['betas'], dtype=float)
 print(f'[INFO] betas {np.round(betas, 3).tolist()}' + (' (all 0: the average body)' if not betas.any() else ''))
 if 'height_m' in d.files:

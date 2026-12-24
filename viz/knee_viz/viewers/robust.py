@@ -6,7 +6,7 @@ robust weight and lines to where the bone and the fit would put them; the error 
 how much of the skin motion a rigid fit absorbs into the pose and how much is left as residual; a tattoo x
 frame map of weights, residuals and distance changes; and summary numbers.
 
-All coordinates are SKEL world (metres, y up). scripts/make_robust_viewer.py makes the scenario trials and
+All coordinates are SKEL world (metres, y up). scripts/studies/make_robust_viewer.py makes the scenario trials and
 one run folder per preset. This module reads the run folders, their diagnostics.npz (the decomposition,
 evaluation/diagnostics.py) and the trial folder named in run.json, and only turns them into the page's data.
 """

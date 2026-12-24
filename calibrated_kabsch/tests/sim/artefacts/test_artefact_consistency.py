@@ -1,5 +1,5 @@
-"""Population consistency of the slide families (sim/artefacts/base.py, M8c): 0 keeps the coefficients of
-before M8c bit for bit, 1 gives every body the shared pattern scaled by its amount, in between a blend that
+"""Population consistency of the slide families (sim/artefacts/base.py): 0 keeps the coefficients of
+a family without the setting bit for bit, 1 gives every body the shared pattern scaled by its amount, in between a blend that
 keeps the configured variance."""
 
 import dataclasses
@@ -81,7 +81,7 @@ def test_zero_keeps_the_coefficients_of_before(name):
 def test_zero_leaves_the_record_as_before(name):
     params = FAMILIES[name].params()
     record = params_record(params)
-    assert CONSISTENCY not in record  # so shard records and dataset hashes made before M8c stay the same
+    assert CONSISTENCY not in record  # so shard records and dataset hashes made earlier stay the same
     assert params_from_dict(name, record) == params
     assert artefact_label(params) == make_artefact(name, params, 1, 2).label
     assert CONSISTENCY_LABEL not in artefact_label(params)

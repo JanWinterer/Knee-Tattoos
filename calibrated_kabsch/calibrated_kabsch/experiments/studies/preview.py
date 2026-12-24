@@ -155,7 +155,7 @@ def summary_rows(errors: pd.DataFrame) -> pd.DataFrame:
 
 
 def train_body_ids(rows: pd.DataFrame) -> list[str]:
-    """Bodies tagged body:train in the manifest (M7 split tags)."""
+    """Bodies tagged body:train in the manifest (split tags)."""
     tagged = rows['split_tags'].str.split(';').apply(lambda tags: 'body:train' in tags)
     return sorted(rows.loc[tagged, 'body_id'].unique())
 

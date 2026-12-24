@@ -59,7 +59,7 @@ WIDE_PLACEMENT = {  # wider than the strict rules (the stand-in leg is another s
 
 
 def test_strict_layout_mesh_matches_the_shard(tmp_path):
-    """M13b step 6: a surface layout is re-chosen from every motion; its interpolated points equal the shard's."""
+    """A surface layout is re-chosen from every motion; its interpolated points equal the shard's."""
     config = config_from_dict({**TINY, 'name': 'tiny_strict_view', 'n_bodies': 1, 'placement': WIDE_PLACEMENT})
     folder = gen.generate(config, tmp_path / 'strict', workers=1)
     arrays, record = bv.body_view(config, folder, 'standin_000', 'knee_bend')

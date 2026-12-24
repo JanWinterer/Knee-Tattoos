@@ -1,4 +1,4 @@
-"""Skin sources (M12, E10 control 1): bone_fixed carries every vertex rigidly with its bone."""
+"""Skin sources: bone_fixed carries every vertex rigidly with its bone."""
 
 import dataclasses
 import itertools
@@ -99,8 +99,8 @@ def test_config_keys_and_labels():
 
 
 def test_committed_dataset_configs_record_neither_switch():
-    """Existing data stays byte-identical: no committed config sets the M12 keys, so their records and hashes are
-    as before (the smoke dataset was also regenerated before and after the change: 0 files differ, PROGRESS M12)."""
+    """Existing data stays byte-identical: no committed config sets these keys, so their records and hashes are
+    as before (the smoke dataset was also regenerated before and after the change: 0 files differ)."""
     from calibrated_kabsch.data.io import read_config
     from calibrated_kabsch.paths import DATASET_CONFIGS
 

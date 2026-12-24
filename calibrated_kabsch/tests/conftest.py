@@ -1,7 +1,7 @@
 """Shared fixtures. Run the tests from the repo root: .venv/bin/python -m pytest calibrated_kabsch/tests
 
 skel_npz_path skips the test when no SKEL export exists in output/. It prefers SKEL's average body
-(knee_bend_anim_<gender>_<side>.npz) over the population bodies of M5 (knee_bend_anim_<body>_<gender>_<side>.npz).
+(knee_bend_anim_<gender>_<side>.npz) over the population bodies (knee_bend_anim_<body>_<gender>_<side>.npz).
 skel_models skips the test without torch, skel and the licensed SKEL models (it makes its own exports).
 """
 

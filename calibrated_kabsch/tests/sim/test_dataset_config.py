@@ -38,7 +38,7 @@ def test_family_parameters_come_from_the_artefact_configs():
         assert load_family_config(REPO / 'configs' / 'artefacts' / f'{name}.json') == (name, params)
     values = config.to_dict()
     assert values['params']['hysteresis'] == params_record(config.params['hysteresis'])
-    off = {CONSISTENCY: 0.0, 'shared_slide': False}  # left out of the records at these values (M8c, M12)
+    off = {CONSISTENCY: 0.0, 'shared_slide': False}  # left out of the records at these values
     assert {**values['params']['hysteresis'], **off} == asdict(config.params['hysteresis'])
     assert values['holds_motion'] == HOLDS_MOTION
     assert 'artefact_configs' not in values  # the parameters are hashed, not where they were read from
@@ -86,7 +86,7 @@ def test_population_consistency_sets_every_slide_family():
 
 
 def test_population_consistency_zero_keeps_the_hash():
-    """Explicit 0 is the family configs' value: the same config, hash and labels as before M8c."""
+    """Explicit 0 is the family configs' value: the same config, hash and labels as before."""
     base = config_from_dict(SMOKE)
     config = config_from_dict(SMOKE | {CONSISTENCY: 0.0})
     assert config == base
@@ -156,7 +156,7 @@ def test_a_config_without_test_split_is_fine():
 
 
 def test_stand_in_configs_call_themselves_the_fallback():
-    """M8c: SKEL bodies are the main dataset; every stand-in dataset says it is the CI and no-licence fallback."""
+    """SKEL bodies are the main dataset; every stand-in dataset says it is the CI and no-licence fallback."""
     for path in sorted(DATASETS.glob('*.json')):
         config = load_dataset_config(path)
         fallback = 'CI and no-licence fallback' in config.label
@@ -166,7 +166,7 @@ def test_stand_in_configs_call_themselves_the_fallback():
 @pytest.mark.parametrize('base', ['skel_pop32', 'standin_pop64'])
 @pytest.mark.parametrize(('suffix', 'consistency'), [('c00', 0.0), ('c05', 0.5), ('c09', 0.9)])
 def test_consistency_variants(base, suffix, consistency):
-    """M8c step 4: the variants differ from their base dataset only in name, label, holds and consistency."""
+    """The variants differ from their base dataset only in name, label, holds and consistency."""
     config = load_dataset_config(DATASETS / f'{base}_{suffix}.json')
     original = load_dataset_config(DATASETS / f'{base}.json')
     assert config.name == f'{base}_{suffix}'

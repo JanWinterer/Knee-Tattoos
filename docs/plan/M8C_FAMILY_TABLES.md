@@ -2,6 +2,8 @@
 
 Synthetic: SKEL bodies, SKEL skinning; ASSUMED artefact amplitudes and ASSUMED population consistency; oracle reference-hold calibration and simulator holds: TRACKING-ONLY. The oracle floor is CALIB_ORACLE, never a result; it is a least-squares fit, so compare against it on p95 (RMSE from the next run on), not the median.
 
+The script `scripts/family_tables.py` named below was removed after this extraction (last version: tag `v0.2-xmas`).
+
 Source: `output/calibrated_kabsch/consistency/table.md` of the step 6 run at `8ecc830` (`python -m calibrated_kabsch consistency`, six datasets, K = 0 to 5). Extracted, nothing recomputed: `.venv/bin/python scripts/family_tables.py output/calibrated_kabsch/consistency/table.md --dataset skel_pop32_c00 --dataset skel_pop32_c09 --max-k 3`.
 
 Rows: holds only; row A (residual prior, all families, one tau per K); row B (residual prior, same family, one tau per K, upper bound); oracle floor (independent of K). K counts the extra holds (90, 30, 60 deg), the 0 deg reference hold is always included. Cells: median / p95 of |error| in deg, all frames, flagged included.

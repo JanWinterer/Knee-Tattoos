@@ -38,7 +38,7 @@ def test_split_run_gets_dof_and_errors(trial, tmp_path):
 
 def test_figures_equal_the_ones_drawn_from_memory(trial, tmp_path):
     """Drawn from the files, dof.png and errors.png have the same bytes as when drawn from the RunResult in
-    memory, the way calibrated_kabsch.report.write did before M2."""
+    memory, the way calibrated_kabsch.report.write did at first."""
     result = pipeline.run(trial)
     folder = pipeline.write(result, tmp_path / 'run')
     write_report(folder)

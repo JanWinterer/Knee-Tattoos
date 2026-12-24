@@ -1,4 +1,4 @@
-"""Smoke test of the learning viewer (knee_viz/viewers/learning.py, M8c step 7): the files of
+"""Smoke test of the learning viewer (knee_viz/viewers/learning.py): the files of
 python -m calibrated_kabsch learning on a tiny stand-in dataset, then the page built from them alone. No golden.
 
 Synthetic: stand-in bodies (ASSUMED amplitudes), oracle calibration and simulator holds: TRACKING-ONLY.
@@ -117,7 +117,7 @@ def test_refuses_files_of_another_config(built, tmp_path):
 
 
 def test_six_dof_errors_and_joint_centre_error_on_hand_made_poses():
-    """M14 step 3: a known tibia shift gives that DOF error only; a known femur shift moves the joint centre by it,
+    """A known tibia shift gives that DOF error only; a known femur shift moves the joint centre by it,
     in the true femur's axes; NaN frames stay NaN."""
     from scipy.spatial.transform import Rotation
 

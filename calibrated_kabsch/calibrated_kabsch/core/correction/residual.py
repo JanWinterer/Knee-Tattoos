@@ -1,4 +1,4 @@
-"""Residual on straight lines (user, 2026-12-18; MASTER_PLAN 5.5): prior plus holds = L(flexion) + r(flexion).
+"""Residual on straight lines: prior plus holds = L(flexion) + r(flexion).
 
 L is the piecewise-linear holds-only curve through the body's holds (piecewise.py: the reference hold included,
 edge value held outside). r is a learned residual: per K (extra holds besides the reference hold) a Gaussian prior
@@ -7,10 +7,10 @@ holds the residual is 0 by construction; the posterior (posterior.fine_tune) con
 
 Prior strength: tau scales the residual as a whole, covariance x tau and mean x sqrt(tau) (a residual draw times
 sqrt(tau)), and the residual noise is times noise_scale. tau = 1 is the fitted prior; tau = 0 is exactly holds
-only (no residual, and the band of the holds). Per K (user, 2026-12-18): per_k gives each K its own tau and noise
+only (no residual, and the band of the holds). Per K: per_k gives each K its own tau and noise
 scale; with per_k set, a K without one is refused.
 
-Per DOF (user, 2026-12-18): tau and the noise scale may each be 6 values, one per twist component (rx flexion,
+Per DOF: tau and the noise scale may each be 6 values, one per twist component (rx flexion,
 ry varus, rz internal rotation, tx, ty, tz; the bone's own anatomical frame): component d of a residual draw times
 sqrt(tau_d), so mean_d x sqrt(tau_d), covariance block (i, j) x sqrt(tau_i tau_j), noise (i, j) x sqrt(s_i s_j).
 tau_d = 0: component d of prior plus holds is holds only's exactly. One value is the scalar scaling above.

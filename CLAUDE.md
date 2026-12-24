@@ -4,11 +4,12 @@ Research prototype: knee kinematics (tibia relative to femur, 6 DOF) from skin t
 
 ## Where things are
 
-- `calibrated_kabsch/calibrated_kabsch/`: the method package. `core/` estimator, `data/` trials and datasets, `sim/` synthetic data, `learning/` training, `evaluation/` metrics, `experiments/` method registry and runner, `pipeline.py` one run, `cli.py`.
-- `viz/knee_viz/`: every figure, viewer, template and the Blender scene. Nothing else draws.
+- `docs/ARCHITECTURE.md`: data flow, packages, import rules, how to add things. Read it before changing the structure.
+- `calibrated_kabsch/calibrated_kabsch/`: the method package. `core/` estimator, `data/` trials, datasets and configs, `sim/` synthetic data, `learning/` training, `evaluation/` metrics, `experiments/` methods, the one evaluation loop, runner and finished studies, `commands/` one file per command, `pipeline.py` one run.
+- `viz/knee_viz/`: every figure, page, template and the Blender scene. Nothing else draws. `static/shared/` holds what several pages have in common.
 - `marker_tracking/`: ArUco tracking from video. Change only when a milestone says so.
-- `scripts/`, `run_knee_bend.py`: SKEL export (needs torch and the licensed models in `models/skel/`).
-- `configs/`: JSON configs. `docs/plan/`: the plan, milestones, progress log, demo script.
+- `scripts/`: `make_trial.py <kind>`, SKEL export (needs torch and the licensed models in `models/skel/`), `studies/` comparison scripts. `run_knee_bend.py` runs the SKEL export.
+- `configs/`: JSON configs; a dataset config may extend another one. `docs/plan/`: the plan, milestones, progress log, demo script. `docs/archive/`: old logs.
 
 ## Workflow
 
@@ -57,9 +58,10 @@ Research prototype: knee kinematics (tibia relative to femur, 6 DOF) from skin t
 ## Code style
 
 - Python 3.12, type hints on public functions, dataclasses for configs.
-- No `print` in library modules. Use `logging.getLogger(__name__)`. Prints only in CLI entry points.
-- Short docstrings: what and why, units, shapes. No narration of obvious code.
-- One file per registry variant (fitters, modes, artefact families, methods), registered in one dict.
+- No `print` in library modules. Use `logging.getLogger(__name__)`. Prints only in `commands/` and scripts.
+- Short docstrings: what and why, units, shapes. No narration of obvious code, no milestone numbers or dates (they belong in `PROGRESS.md`).
+- One file per registry variant (fitters, modes, artefact families, methods, commands), registered in one dict.
+- Config hashes and saved ids (`row_A`, `prior_A`) identify saved results. A new setting stays out of the hash at its default.
 - No new heavy dependency without a line in `PROGRESS.md` explaining why. Torch stays optional.
 
 ## Tests

@@ -14,7 +14,7 @@ CHART = {'demo': 'id="cA"', 'skel': 'id="cA"', 'robust': 'id="errors"', 'multi_p
 def test_the_page_starts_without_script_errors(name, request, tmp_path):
     payload = gp.BUILDERS[name][1](request.getfixturevalue(f'{name}_inputs'))
     out = page.write_page(tmp_path / f'{name}.html', f'{name}.html', payload)
-    dom, errors = browser.open_page(out, '', tmp_path / 'profile')
+    dom, errors = browser.open_page(out, '', tmp_path / 'profile', virtual_ms=1500)
     assert not errors
     body = dom[dom.rindex('<body') :]
     assert '<canvas' in body and 'unavailable' not in body.split('<script')[0]

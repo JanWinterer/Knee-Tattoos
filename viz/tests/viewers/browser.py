@@ -29,8 +29,11 @@ def chrome() -> str | None:
     return MAC_CHROME if Path(MAC_CHROME).exists() else None
 
 
-def open_page(page: Path, fragment: str, profile: Path, timeout_s: float = 60.0) -> tuple[str, list[str]]:
-    """The DOM of file://page#fragment after load (software WebGL, virtual time 8 s), and the page's script errors."""
+def open_page(
+    page: Path, fragment: str, profile: Path, timeout_s: float = 120.0, virtual_ms: int = 8000
+) -> tuple[str, list[str]]:
+    """The DOM of file://page#fragment after load, and the page's script errors. virtual_ms: how long the page may run;
+    a page with a render loop draws every frame of it in software, so keep it short for those."""
     binary = chrome()
     if binary is None:
         pytest.skip('no Chrome or Chromium (set CHROME)')
@@ -44,7 +47,8 @@ def open_page(page: Path, fragment: str, profile: Path, timeout_s: float = 60.0)
         '--force-prefers-reduced-motion',
         '--enable-logging=stderr',
         f'--user-data-dir={profile}',
-        '--virtual-time-budget=8000',
+        '--window-size=800,600',
+        f'--virtual-time-budget={virtual_ms}',
         '--dump-dom',
         f'{page.resolve().as_uri()}#{fragment}',
     ]
@@ -52,7 +56,7 @@ def open_page(page: Path, fragment: str, profile: Path, timeout_s: float = 60.0)
     return done.stdout, [line for line in done.stderr.splitlines() if 'CONSOLE' in line and 'Error' in line]
 
 
-def dump_dom(page: Path, fragment: str, profile: Path, timeout_s: float = 60.0) -> str:
+def dump_dom(page: Path, fragment: str, profile: Path, timeout_s: float = 120.0) -> str:
     """open_page without the errors."""
     return open_page(page, fragment, profile, timeout_s)[0]
 

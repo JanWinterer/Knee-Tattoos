@@ -1,4 +1,4 @@
-"""Frame-level noise estimate (learning/noise.py, M13b): per K, DOF and band, mean squared error minus mean
+"""Frame-level noise estimate (learning/noise.py): per K, DOF and band, mean squared error minus mean
 posterior variance, floored at 0; an empty band takes the pooled value. Synthetic, TRACKING-ONLY."""
 
 import numpy as np

@@ -3,7 +3,7 @@
 A family config (configs/artefacts/<family>.json) holds family, label, params and notes. The label and
 the note of every parameter say ASSUMED, so no amplitude can pass as measured.
 
-Seeds (tissue seed rule, MASTER_PLAN 5.5): make_artefact gives a skin family the body seed and a marker or
+Seeds (tissue seed rule): make_artefact gives a skin family the body seed and a marker or
 holds family the shard seed, so every shard of a body gets the same skin coefficients and its own noise.
 A slide family with population_consistency > 0 blends in the shared population pattern (base.py).
 """
@@ -124,7 +124,7 @@ def scaled(name: str, params, factor: float):
 
 def params_record(params) -> dict:
     """The family's settings as stored in shard records and hashed in dataset configs: asdict(params), but
-    without population_consistency at 0 and shared_slide off, so records and hashes made before M8c and M12 stay
+    without population_consistency at 0 and shared_slide off, so the records and hashes of older datasets stay
     the same."""
     values = asdict(params)
     if values.get(CONSISTENCY) == 0.0:

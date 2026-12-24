@@ -107,7 +107,7 @@ def test_needs_two_bodies():
 
 
 def test_the_prior_band_is_the_training_range():
-    """MASTER_PLAN 4.7: the prior is flagged and held flat outside the flexion range of its training rows."""
+    """The prior is flagged and held flat outside the flexion range of its training rows."""
     size = N_COMPONENTS * BASIS.size
     rows = bodies(3, np.zeros(size), 1e-4 * np.eye(size))
     model, info = fit_population(rows, BASIS)

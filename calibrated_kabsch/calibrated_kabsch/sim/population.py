@@ -1,11 +1,11 @@
 """Body populations: seeded stand-in shapes and SKEL betas, as Body records (data/dataset.py).
 
-Seeds (MASTER_PLAN 5.5):
+Seeds:
 - sample_bodies(n, generator, seed) gives body i the seed body_seed(seed, generator, i), from numpy's
   SeedSequence. A larger population starts with the same bodies, and the stand-in and SKEL populations of
   one seed share no seed.
 - A body seed feeds independent streams (body_rng): 'shape' draws the SKEL betas or the stand-in shape,
-  'tissue' the artefact coefficients (M6). So the holds shard and the motion shards of one body share the
+  'tissue' the artefact coefficients. So the holds shard and the motion shards of one body share the
   same tissue. Per-shard seeds draw only recording noise (camera noise, dropout).
 
 SKEL betas (user decision, 2026-12-17): standard normal times betas_std, clipped at +-BETAS_CLIP, seeded per

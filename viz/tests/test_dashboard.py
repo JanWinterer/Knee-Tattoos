@@ -1,4 +1,4 @@
-"""Smoke test of the dashboard (knee_viz/dashboard.py, M14 step 6): hand-made saved files (learning predictions
+"""Smoke test of the dashboard (knee_viz/dashboard.py): hand-made saved files (learning predictions
 and three runner folders), the page built from them, every panel and label present. No golden.
 
 Synthetic toy numbers only.

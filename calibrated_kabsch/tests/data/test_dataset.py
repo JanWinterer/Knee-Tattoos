@@ -217,7 +217,7 @@ def test_read_shard_refuses_another_format(standin, tmp_path):
 
 
 def test_skel_body_record_round_trips_with_betas_shape_and_anthropometrics(standin, tmp_path):
-    """The M5 bodies: SKEL gender and betas, stand-in shape parameters, anthropometrics and the body seed."""
+    """The population bodies: SKEL gender and betas, stand-in shape parameters, anthropometrics and the body seed."""
     trial, npz, _ = standin
     for body in (
         dataset.Body(
@@ -238,7 +238,7 @@ def test_skel_body_record_round_trips_with_betas_shape_and_anthropometrics(stand
 
 
 def test_body_refuses_unknown_anthropometrics():
-    """The names are fixed (dataset.ANTHROPOMETRICS, MASTER_PLAN 5.5), so M9 features can rely on them."""
+    """The names are fixed (dataset.ANTHROPOMETRICS), so features can rely on them."""
     every = dict.fromkeys(dataset.ANTHROPOMETRICS, 0.5)
     assert dataset.Body('a', 'skel', 'male', anthropometrics=every).anthropometrics == every
     with pytest.raises(ValueError, match=r"unknown anthropometrics \['thigh_circumference_m'\]"):
@@ -277,7 +277,7 @@ def test_skel_exam_fixed_hip_round_trip_is_exact(kind, tmp_path):
     if not Path(trial.extras['npz']).exists():
         pytest.skip(f'the 6-DOF file {trial.extras["npz"]} of {folder.name} is not on this machine')
     npz = io.load_npz(trial.extras['npz'])
-    measures = measure_export(npz)  # no height_m: the M3b export predates it
+    measures = measure_export(npz)  # no height_m: this old export predates it
     assert list(measures) == list(dataset.ANTHROPOMETRICS[1:])
     info = info_of_export(npz, 'skel_male_000', measures)
     table = pd.DataFrame(npz['motion_table'], columns=[str(c) for c in npz['motion_columns']])

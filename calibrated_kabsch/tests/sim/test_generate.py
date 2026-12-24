@@ -194,7 +194,7 @@ def test_smoke_twice_gives_byte_identical_shards_and_manifest(tmp_path):
     assert dataset.check_manifest(first) == []
     rows = dataset.read_manifest(first).shards
     assert len(rows) == 24 and (rows['motion'] == HOLDS_MOTION).sum() == 8
-    assert json.loads((first / gen.GENERATE_JSON).read_text())['wall_s'] < 60  # M7 acceptance (make data-smoke)
+    assert json.loads((first / gen.GENERATE_JSON).read_text())['wall_s'] < 60  # limit of make data-smoke
 
 
 @pytest.mark.slow

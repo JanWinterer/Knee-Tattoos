@@ -1,4 +1,4 @@
-"""One trial through the estimator with the learned correction (M11): python -m calibrated_kabsch estimate.
+"""One trial through the estimator with the learned correction: python -m calibrated_kabsch estimate.
 
 The holds shard gives the base calibration (oracle, at the reference hold) and the holds (data/holds.py); the saved
 model (core/correction/store.py) and K extra holds give the patient's CorrectionCalibration; the estimator runs it

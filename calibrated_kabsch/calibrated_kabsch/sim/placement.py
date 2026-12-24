@@ -1,4 +1,4 @@
-"""Tattoo placement as a dataset setting (M13b; MASTER_PLAN 9 "Strict tattoo placement", PROGRESS.md M13b).
+"""Tattoo placement as a dataset setting (rules: docs/plan/MASTER_PLAN.md 9, "Strict tattoo placement").
 
 A dataset config without a `placement` key keeps today's layout (sim/shards.body_layout: skin vertices of the
 patch region, one layout camera), and its records and hash stay as they were. With one, the layout follows the

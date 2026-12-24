@@ -1,4 +1,4 @@
-"""Change errors at matched flexion (M13, council policy: IE change only, varus-valgus qualified).
+"""Change errors at matched flexion (policy.py: IE change only, varus-valgus qualified).
 
 For two frames i < j of one trial whose first-pass flexions differ by at most tol_deg, the change error of a DOF
 is (est_j - est_i) - (true_j - true_i) = e_j - e_i: what a clinician comparing two frames at the same knee angle

@@ -1,5 +1,5 @@
 """Fit, save and load of the correction (learning/fit_model.py, commands/fit.py): a fold's model is the
-M8c row A prior, and after save and load it gives the same predictions on that fold's test bodies, bit for bit.
+row A prior of the experiments, and after save and load it gives the same predictions on that fold's test bodies, bit for bit.
 
 Synthetic: stand-in bodies (ASSUMED amplitudes), oracle calibration and simulator holds: TRACKING-ONLY.
 """

@@ -2,7 +2,7 @@
 
     make regression-record          (or: .venv/bin/python calibrated_kabsch/tests/regression/record.py)
 
-Run only when a milestone changes the estimator's results on purpose, and say so in docs/plan/PROGRESS.md.
+Run only when a change alters the estimator's results on purpose, and say so in docs/plan/PROGRESS.md.
 The references were first recorded on the Mac before any code change of the sprint.
 """
 

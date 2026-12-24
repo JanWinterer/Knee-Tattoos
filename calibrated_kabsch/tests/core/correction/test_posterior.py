@@ -36,7 +36,7 @@ def test_no_holds_is_the_prior():
 
 
 def test_equals_the_precision_form():
-    """mean' = (inv(C) + Phi^T inv(R) Phi)^-1 (inv(C) m + Phi^T inv(R) y), C' = that inverse (MASTER_PLAN 4.4)."""
+    """mean' = (inv(C) + Phi^T inv(R) Phi)^-1 (inv(C) m + Phi^T inv(R) y), C' = that inverse."""
     model, x = prior(), np.array([0.0, 30.0, 60.0])
     y = holds(x)
     post = fine_tune(model, x, y)
@@ -112,7 +112,7 @@ def test_scaled_multiplies_cov_and_noise_and_keeps_the_rest():
 
 
 def test_posterior_mean_depends_on_tau_and_noise_only_through_their_ratio():
-    """Why the noise level needs its own criterion next to tau (learning/prior_strength.py)."""
+    """Why the noise level needs its own criterion next to tau (learning/tuning.py)."""
     model, x = prior(), np.array([0.0, 90.0])
     y = holds(x)
     a, b = fine_tune(model.scaled(3.0, 2.0), x, y), fine_tune(model.scaled(1.5, 1.0), x, y)

@@ -1,6 +1,6 @@
 """The flexion band of a correction: the flexion range it was fitted on, and the OUT_OF_FLEX_BAND flag.
 
-Rule (user, 2026-12-18; MASTER_PLAN 4.7): the band is the flexion range the correction was fitted on. The
+Rule: the band is the flexion range the correction was fitted on. The
 population prior: its training rows' range. A fit on holds alone: the range of the holds used. A prior
 fine-tuned on holds: the union of both. A frame whose first-pass flexion lies outside the band (no margin) is
 flagged OUT_OF_FLEX_BAND, and the correction there holds the edge value (CorrectionModel.predict clamps to

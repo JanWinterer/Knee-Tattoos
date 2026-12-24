@@ -59,11 +59,11 @@ def test_outputs_carry_the_config_hash_and_labels(tiny_run):
     assert 'TRACKING-ONLY' in record['labels'] and any('CALIB_ORACLE' in x for x in record['labels'])
     assert record['bodies_short_of_k'] == []
     assert [f['name'] for f in record['folds']] == ['fold 0', 'fold 1', 'fold 2', 'fold 3'][: len(record['folds'])]
-    assert set(record['folds'][0]['fits']) == {'holds_only', 'row_A', 'row_B'}  # holds only: its noise (M13b)
+    assert set(record['folds'][0]['fits']) == {'holds_only', 'row_A', 'row_B'}  # holds only: its noise
     md = (out / 'table.md').read_text()
     assert config.config_hash in md and 'flexion REPORT, varus QUALIFY' in md and '| oracle_floor | 0 |' in md
     assert 'TRACKING-ONLY' in md and 'Bodies short of an asked K' in md
-    # M13: summary.csv and its table.md sections; band 'all' is the pooled RMSE of table.csv
+    # Summary.csv and its table.md sections; band 'all' is the pooled RMSE of table.csv
     assert 'RMSE per knee-angle band' in md and 'Change errors at matched flexion' in md
     assert 'Coverage of the bands' in md and '| predictive |' in md
     summ = pd.read_csv(out / 'summary.csv', float_precision='round_trip')

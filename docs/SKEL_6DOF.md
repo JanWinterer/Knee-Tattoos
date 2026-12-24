@@ -230,4 +230,4 @@ never exactly 1), random motion seed 7, the largest errors were 0.08 deg flexion
 
 ## Files
 
-See `docs/SKEL_6DOF_CHANGES.md` for every file created or modified.
+See `docs/archive/SKEL_6DOF_CHANGES.md` for every file created or modified.

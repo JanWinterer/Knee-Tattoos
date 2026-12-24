@@ -1,9 +1,9 @@
-"""Experiment config (M12): a JSON file under configs/experiments/, read into ExperimentConfig.
+"""Experiment config: a JSON file under configs/experiments/, read into ExperimentConfig.
 
 Keys: name, description, datasets (names under paths.DATASETS, or folders), split ({"type": one of SPLITS,
 "n_folds": folds of the outer split and of every inner tuning split}), ks (extra holds besides the reference hold,
 sorted, unique), methods (registry names), feature_set, seed (the outer body split; the inner tuning splits keep
-the M8c seed, learning/folds.py SPLIT_SEED). For cross_body_model and amplitude_shift, datasets is [train, test].
+learning/folds.py SPLIT_SEED). For cross_body_model and amplitude_shift, datasets is [train, test].
 config_hash: sha1 of the config as JSON with sorted keys (data/dataset.json_hash, the dataset convention), over
 every key with the defaults filled in, so two files that mean the same run share a hash.
 """

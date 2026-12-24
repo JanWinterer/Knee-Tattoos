@@ -58,12 +58,12 @@ def test_standin_bodies_are_distinct_within_the_ranges_and_measured():
 
 def test_default_standin_is_unchanged():
     """No shape and the default shape give the same arrays; the hip, knee, ankle and mesh sizes are those of
-    the stand-in before M5 (the full arrays were compared bit for bit with files written before the change)."""
+    the first stand-in (the full arrays were compared bit for bit with files written before the change)."""
     plain, shaped = standin_arrays(), standin_arrays(shape=StandinShape())
     assert list(plain) == list(shaped)
     for key in plain:
         assert plain[key].dtype == shaped[key].dtype and plain[key].tobytes() == shaped[key].tobytes(), key
-    assert plain['joints'][0, 1].tolist() == pytest.approx([-0.09, 0.90, 0.0])  # hip, as before M5
+    assert plain['joints'][0, 1].tolist() == pytest.approx([-0.09, 0.90, 0.0])  # hip, as before
     assert plain['joints'][0, 2, 1] == pytest.approx(0.48) and plain['joints'][0, 3, 1] == pytest.approx(0.08)
     assert plain['skin_verts'].shape == (46, 3906, 3) and plain['bone_verts'].shape == (46, 790, 3)
     body = population.standin_body('standin_avg', None)
@@ -101,7 +101,7 @@ def test_skel_bodies_alternate_genders_and_carry_their_seeded_betas():
 
 
 def test_body_streams_are_independent_and_reproducible():
-    """The streams differ. That the holds and motions of a body share the tissue is M6's acceptance test."""
+    """The streams differ. That the holds and motions of a body share the tissue is tested in artefacts/test_artefact_registry.py."""
     shape, tissue = population.body_rng(11, 'shape'), population.body_rng(11, 'tissue')
     a, b = shape.standard_normal(5), tissue.standard_normal(5)
     assert not np.allclose(a, b)

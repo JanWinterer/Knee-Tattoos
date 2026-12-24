@@ -3,7 +3,7 @@
 Synthetic stand-in leg, ASSUMED STA amplitudes, TRACKING-ONLY (oracle calibration). Every trial is saved and
 read back before it runs, so a viewer that reads the trial folder sees exactly the numbers the run saw. Every
 run is written to a run folder (pipeline.write). Nothing here imports a viewer: the same inputs fed the old
-calibrated_kabsch/report builders when the goldens were recorded (M3, before the move) and feed the
+calibrated_kabsch/report builders when the goldens were recorded (before the move) and feed the
 knee_viz viewers now (only the page's JSON writer, page.payload_text, is shared). The inputs are kept small so
 the golden tests stay in the fast suite.
 

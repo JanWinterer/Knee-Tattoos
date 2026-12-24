@@ -1,0 +1,90 @@
+# How the code is built
+
+One tattoo recording goes in, the pose of the tibia relative to the femur comes out, frame by frame. Everything else in
+this repository makes test data for that step, learns a correction for it, measures its error, or draws the result.
+
+## From a recording to knee angles
+
+```
+tattoo positions per frame          data/trial.py        Trial (real, rendered or simulated)
+        |
+calibration at a still pose         core/calibration/    P0: where each tattoo was, B0: where each bone was
+        |
+rigid fit per segment (Kabsch)      core/segment_fit.py  optional robust fit: core/robust/
+        |
+knee pose, first estimate           core/estimate.py     T_FT, six clinical values (core/knee_angles.py)
+        |
+learned correction (optional)       core/correction/     bone pose @ exp(correction(flexion)), with a 95 % band
+        |
+knee pose and flags per frame       pipeline.py, correction_run.py write it to a folder
+```
+
+The skin slides over the bone, so the rigid fit is wrong by an amount that grows with flexion. The correction learns this
+error from many simulated bodies (the prior) and from K extra calibration holds of the one patient.
+
+## Learning and testing the correction
+
+```
+sim/ + configs/datasets/     bodies, motions, skin artefacts     generate      -> output/.../datasets/<name>/
+learning/                    prior, tuning, noise, one model     fit           -> outputs/models/<name>/
+experiments/evaluate.py      the loop: fold -> body -> method, K
+experiments/runner.py        all methods and K of one config     experiment run -> outputs/experiments/<name>/<hash>/
+evaluation/                  error measures, bands, coverage
+viz/knee_viz/                figures and pages from saved files
+```
+
+`evaluate(folds, methods)` in `experiments/evaluate.py` is the only place where methods meet test bodies. The runner, the
+viewer files and the studies all read its results. A body is never in the training and the test part of one fold.
+
+## Packages
+
+| Package | Holds | May import |
+|---|---|---|
+| `core/` | the method: calibration, fit, knee angles, correction | core |
+| `data/` | trials, datasets, run folders, configs that extend another one | core, paths |
+| `sim/` | bodies, motions, artefacts, tattoo placement, dataset generation | core, data, paths |
+| `learning/` | what training needs: `holds.py`, `folds.py`, `fit_population.py`, `residual.py`, `tuning.py`, `noise.py`, `fit_model.py` | core, data, paths |
+| `evaluation/` | error tables, knee-angle bands, change errors, coverage, policy per DOF | core, data |
+| `experiments/` | methods, configs, splits, the loop, the runner; finished studies in `studies/` | core, data, evaluation, learning, paths |
+| `commands/` | one file per command of `python -m calibrated_kabsch` | everything above |
+| `viz/knee_viz/` | plots, pages (`viewers/`, `templates/`, `static/shared/`), one file per command | core, data, evaluation, paths |
+
+`tests/test_architecture.py` in both packages enforces the last column. Two rules follow from it: the estimator can never
+see the truth, and figures can never compute a new result.
+
+## Add something
+
+| To add | Do this |
+|---|---|
+| a correction method | one file in `experiments/methods/` with `METHOD = Method(name, label, fit, estimate)`, one line in its `__init__.py`; then name it in a config |
+| an experiment | one JSON in `configs/experiments/` (datasets, split, K, methods); `experiment dry-run <file>`, then `experiment run <file>` |
+| a dataset variant | one JSON in `configs/datasets/` with `extends` and only what differs (e.g. `skin_scale`, `mixes`); then `generate --config <file>` |
+| a skin artefact or a recording error | one file in `sim/artefacts/` with `FAMILY`, one line in `registry.py`, one JSON in `configs/artefacts/` whose notes say ASSUMED |
+| a rigid fit | one entry in `FITTERS` (`core/segment_fit.py`); outlier handling: `core/robust/` |
+| a real calibration | one file in `core/calibration/`, one entry in `CALIBRATIONS` (`pipeline.py`) |
+| a data source (phantom, OptiTrack) | one module in `data/` that returns a `Trial`, one kind in `scripts/make_trial.py` |
+| a command | one file in `commands/` with `HELP`, `add_arguments`, `run`, one line in its `__init__.py` |
+| a figure or page | `viz/knee_viz/`; it reads saved files only |
+
+New code gets tests in the mirrored folder. A new top-level package also needs a line in `tests/test_architecture.py`.
+
+## Names in saved files
+
+Saved results are found by the hash of their config, so these ids stay as they are. Pages and tables show readable names.
+
+| Id | Meaning |
+|---|---|
+| `kabsch` | rigid fit only, no correction |
+| `holds_only` | correction interpolated between the patient's K extra holds, no prior |
+| `row_A` (in viewer files `prior_A`) | the main method: prior from all artefact families plus K holds |
+| `row_B` | the same with a prior from the body's own family: an upper bound, not usable in practice |
+| `prior_spline`, `prior_spline_untuned` | earlier forms of the prior, kept for comparison |
+| `oracle_floor`, `oracle_angle` | fitted with the truth: the best any correction of this form could do, never a result |
+| K | extra calibration holds besides the reference hold at 0 deg |
+| `c00`, `c05`, `c09` | ASSUMED share of the skin slide that all bodies have in common: 0, 0.5, 0.9 |
+
+## Checks
+
+`make check-fast` while working, `make check` before a commit. `make regression` compares the estimator with recorded
+outputs, bit for bit on a Mac. Config hashes (`tests/experiments/data/config_hashes.json`) and viewer data
+(`viz/tests/viewers/golden/`) are pinned the same way.

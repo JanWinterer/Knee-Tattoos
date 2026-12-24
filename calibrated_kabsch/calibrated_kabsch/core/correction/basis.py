@@ -1,8 +1,8 @@
-"""Basis of the correction curve: a cubic B-spline in knee flexion (MASTER_PLAN 4.2).
+"""Basis of the correction curve: a cubic B-spline in knee flexion.
 
 The knots are clamped (the end knots repeat degree + 1 times), so the basis functions sum to 1 everywhere
 between the first and the last knot. A flexion outside that range is clamped to it: the curve stays flat
-beyond the knots. With knots 0, 30, 60, 90, 120 deg there are 7 functions. M9 adds the hip terms.
+beyond the knots. With knots 0, 30, 60, 90, 120 deg there are 7 functions.
 """
 
 from __future__ import annotations

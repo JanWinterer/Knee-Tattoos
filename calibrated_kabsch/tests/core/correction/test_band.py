@@ -1,4 +1,4 @@
-"""The flexion band (core/correction/band.py) and the band each fitted model carries (MASTER_PLAN 4.7):
+"""The flexion band (core/correction/band.py) and the band each fitted model carries:
 prior: its training range; holds only: the holds' range; prior + holds: the union. Outside, the edge value."""
 
 import dataclasses

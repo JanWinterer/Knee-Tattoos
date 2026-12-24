@@ -1,4 +1,4 @@
-"""Population fit of the correction (MASTER_PLAN 4.3).
+"""Population fit of the correction.
 
 1. Per training body and segment: ridge least squares of the targets y (N, 6) on the basis phi (N, p), W_b (6, p).
 2. mean: the average of vec(W_b) over the bodies.

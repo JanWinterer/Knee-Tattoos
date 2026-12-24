@@ -48,7 +48,7 @@ def test_report_explains_an_older_run_folder(runs):
     root, trial_name = runs
     run_json = root / trial_name / 'oracle' / 'run.json'
     meta = json.loads(run_json.read_text())
-    del meta['trial_source'], meta['format_version']  # as written before M2
+    del meta['trial_source'], meta['format_version']  # as the first version wrote it
     run_json.write_text(json.dumps(meta))
     with pytest.raises(SystemExit, match='run the trial again'):
         cli.main(['report', f'{trial_name}/oracle'])

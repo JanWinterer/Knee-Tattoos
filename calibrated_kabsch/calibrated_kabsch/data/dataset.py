@@ -60,8 +60,8 @@ BODY_GENERATORS = ('standin', 'skel')
 SKEL_GENDERS = ('male', 'female')
 ARTEFACT_LABEL = 'ASSUMED amplitudes, not measured'
 NO_ARTEFACT = 'none'  # family of a shard without artefacts
-HOLDS_MOTION = 'calibration_holds'  # motion of the one holds shard of every body (MASTER_PLAN 5.5)
-# Body.anthropometrics names (sim/anthropometrics.py measures them at pose 0; MASTER_PLAN 5.5). Metres.
+HOLDS_MOTION = 'calibration_holds'  # motion of the one holds shard of every body
+# Body.anthropometrics names (sim/anthropometrics.py measures them at pose 0). Metres.
 ANTHROPOMETRICS = (
     'height_m',
     'thigh_length_m',  # hip centre to knee centre
@@ -83,7 +83,7 @@ def _int_or_none(value) -> int | None:
 
 @dataclass
 class Body:
-    """One body: enough to regenerate its meshes, and the anthropometric features (M5, M9).
+    """One body: enough to regenerate its meshes, and the anthropometric features.
 
     generator: 'standin' or 'skel'. gender: 'male' or 'female' for SKEL, 'standin' for the stand-in.
     betas: SKEL shape coefficients in export order, empty for the stand-in. shape: stand-in shape
@@ -91,7 +91,7 @@ class Body:
     the pose-0 mesh, names from ANTHROPOMETRICS; a measure that was not taken is absent.
     seed: the body seed (sim/population.py), None for a fixed body. It is the root of the body's shape and
     tissue streams, so every shard of the body, its holds shard included, carries this same record and
-    the same tissue (MASTER_PLAN 5.5).
+    the same tissue.
     """
 
     body_id: str
@@ -122,7 +122,7 @@ class Body:
 
 @dataclass
 class Artefact:
-    """One artefact family applied to the shard (sim/artefacts/, M6). Every amplitude is ASSUMED."""
+    """One artefact family applied to the shard (sim/artefacts/). Every amplitude is ASSUMED."""
 
     family: str
     params: dict
@@ -442,7 +442,7 @@ def check_manifest(folder: str | Path) -> list[str]:
     distinct shard that exists and matches it (body, motion, family, seed, frame count), that every
     shard in shards/ is listed, that every body has exactly one holds shard (motion HOLDS_MOTION), and
     that all shards of one body_id carry the same body record (the holds shard of a body is linked to its
-    motion shards by body_id, MASTER_PLAN 5.5)."""
+    motion shards by body_id)."""
     folder = Path(folder)
     manifest = read_manifest(folder)
     problems = []

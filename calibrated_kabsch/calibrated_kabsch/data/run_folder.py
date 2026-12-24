@@ -19,7 +19,7 @@ the Trial nor the RunResult in memory.
 
 Format versions (run.json 'format_version'). A reader refuses a newer format, so a changed layout is never
 read as the old one:
-    1   these files. Run folders from M2 to M3b have them without the number and are read as format 1;
+    1   these files. The first run folders have them without the number and are read as format 1;
         earlier ones (no trial_source in run.json) are refused.
 """
 
@@ -76,12 +76,12 @@ class RunFolder:
     errors: dict[str, pd.DataFrame]  # source -> table; empty without truth
     truth: pd.DataFrame | None  # None without truth
     marker_errors: pd.DataFrame | None  # None without the error split
-    format_version: int  # run.json format_version; 1 for an unnumbered folder from M2 to M3b
+    format_version: int  # run.json format_version; 1 for an unnumbered folder
 
 
 def read(folder: str | Path) -> RunFolder:
     """Read the tables of a run folder written by pipeline.write. Missing optional files give None or {}.
-    Refuses a folder from before M2 and one of a newer format than FORMAT_VERSION."""
+    Refuses a folder without these files and one of a newer format than FORMAT_VERSION."""
     folder = Path(folder)
     if not (folder / RUN_JSON).exists():
         raise FileNotFoundError(f'no {RUN_JSON} in {folder}: not a run folder')
@@ -91,7 +91,7 @@ def read(folder: str | Path) -> RunFolder:
         if 'trial_source' not in meta:
             # written before truth.csv and the other figure inputs existed: missing tables would look like no truth
             raise ValueError(f'{folder} is an older run folder without the figure inputs; run the trial again')
-        version = 1  # M2 to M3b wrote format 1 without the number
+        version = 1  # the first folders have format 1 without the number
     if version > FORMAT_VERSION:
         raise ValueError(
             f'{folder}: run folder format {version}, this code reads up to {FORMAT_VERSION}; update calibrated_kabsch'

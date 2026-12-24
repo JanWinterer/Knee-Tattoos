@@ -99,7 +99,7 @@ def test_wrong_format_version_is_refused(tmp_path):
     (folder / store.MODEL_JSON).write_text(json.dumps(record))
     with pytest.raises(ValueError, match=r'format_version 4, this code reads format 3.*Refit'):
         store.load(folder)
-    for old in (1, 2):  # M10 without the HIGH_RESIDUAL gate; M11 without the predictive noise
+    for old in (1, 2):  # 1: without the HIGH_RESIDUAL gate; 2: without the predictive noise
         record['format_version'] = old
         (folder / store.MODEL_JSON).write_text(json.dumps(record))
         with pytest.raises(ValueError, match=rf'format_version {old}, this code reads format 3.*Refit'):
@@ -152,7 +152,7 @@ def test_every_k_needs_a_strength():
 
 
 def test_predictive_noise_round_trips(tmp_path):
-    """M13b: the noise of the predictive sd is saved and read back; a model without one reads back None."""
+    """The noise of the predictive sd is saved and read back; a model without one reads back None."""
     var = {k: {'flexion_deg': np.full(2, 0.5 + k), 'varus_deg': np.array([0.0, 2.0])} for k in range(6)}
     noise = PredictiveNoise((0.0, 60.0, 120.0), var, 'test noise')
     before = dataclasses.replace(fitted(), noise=noise)

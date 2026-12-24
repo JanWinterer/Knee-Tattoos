@@ -1,12 +1,12 @@
-"""Figures of the learning slice (M8b), drawn from the saved numbers of `python -m calibrated_kabsch preview`.
+"""Figures of the learning slice, drawn from the saved numbers of `python -m calibrated_kabsch preview`.
 
-Reads preview.json and the CSVs of one test body folder (calibrated_kabsch/learning/preview.py) and writes
+Reads preview.json and the CSVs of one test body folder (experiments/studies/preview.py) and writes
     correction.png      the learned correction per segment and twist component against first-pass flexion:
                         population prior mean with a 1 SD band between bodies, the prior fine-tuned on the
                         reference hold and K extra holds, the holds, and the body's true targets as dots
     flexion_error.png   flexion error over each motion: plain Kabsch, prior + K, holds only with K
-K is the preview's curve_holds, the extra holds besides the reference hold that every method gets (M8c step 6;
-3 unless fewer exist). Every figure carries the dataset's labels (synthetic, ASSUMED amplitudes) and
+K is the preview's curve_holds, the extra holds besides the reference hold that every method gets (3 unless
+fewer exist). Every figure carries the dataset's labels (synthetic, ASSUMED amplitudes) and
 TRACKING-ONLY (oracle calibration, simulator holds).
 """
 
@@ -34,7 +34,7 @@ COMPONENTS = {  # twist in the bone frame: X right, Y anterior, Z proximal; tran
 }
 MOTION_NAMES = {'exam': 'Exam', 'screw_home': 'Screw home', 'random': 'Random'}
 BASELINE = TRUTH  # neutral grey: the references (true targets, plain Kabsch), never a learned curve
-NO_DATA = '#f2f2f2'  # shade OUT_OF_FLEX_BAND regions (MASTER_PLAN 4.7), one step off the surface
+NO_DATA = '#f2f2f2'  # shade OUT_OF_FLEX_BAND regions, one step off the surface
 FLAG = 'OUT_OF_FLEX_BAND'
 WRAP = 170  # characters per label line (fontsize 7 across 10 in)
 
@@ -110,7 +110,7 @@ def add_header(fig, axes, height: float, title: str, lines: list[str]) -> None:
 
 def band_of(meta: dict, method: str) -> list[list[float]]:
     """The method's flexion band intervals (deg) from preview.json; the training range for folders written
-    before M8c step 5 (no bands)."""
+    without bands (the oldest ones)."""
     band = meta.get('bands', {}).get(method)
     return band['intervals_deg'] if band else [meta['fit']['flexion_range_deg']]
 

@@ -1,5 +1,5 @@
 """Every committed experiment config loads and passes the dry run; each dataset it names is present or has a
-config under configs/datasets/ (M12 step 5: written and dry-run checked, not run)."""
+config under configs/datasets/ (written and dry-run checked, not run)."""
 
 import json
 from pathlib import Path

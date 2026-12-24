@@ -1,6 +1,6 @@
-"""python -m knee_viz consistency: error_vs_k_<family>.png from the saved M8c step 6 results (plots/consistency.py).
+"""python -m knee_viz consistency: error_vs_k_<family>.png from the saved study results (plots/consistency.py).
 
-Hand-made table.csv and consistency.json in the format of calibrated_kabsch/learning/consistency.py.
+Hand-made table.csv and consistency.json in the format of experiments/studies/consistency/.
 """
 
 import json

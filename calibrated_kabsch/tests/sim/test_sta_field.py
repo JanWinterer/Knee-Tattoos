@@ -123,7 +123,7 @@ def test_config_json_round_trip_and_unknown_keys(tmp_path):
 
 
 def pre_m6_rigid_component(npz, table, config, side):
-    """sta_field.rigid_component as it was before M6 split it up (git show 2bcee16), kept as the reference."""
+    """sta_field.rigid_component as it was before it was split up (git show 2bcee16), kept as the reference."""
     from scipy.spatial.transform import Rotation
 
     from calibrated_kabsch.sim.skel6dof import transform_points
@@ -158,7 +158,7 @@ def pre_m6_rigid_component(npz, table, config, side):
 @pytest.mark.parametrize('side', ['right', 'left'])
 @pytest.mark.parametrize('seed', [0, 3])
 def test_rigid_component_is_the_pre_m6_code_bit_for_bit(standin_export, side, seed):
-    """M6 split the rigid slide into draw_rigid_coefficients, linear_slides and slide_displacement (shared with
+    """The rigid slide is split into draw_rigid_coefficients, linear_slides and slide_displacement (shared with
     sim/artefacts/); the output must not change by one bit, nor that of apply_sta."""
     table = motion_presets.exam(fps=2.0)
     npz = augment_to_6dof(standin_export(table, side), table, side)

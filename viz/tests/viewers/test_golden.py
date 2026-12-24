@@ -1,5 +1,5 @@
 """The four viewer payloads equal the goldens in golden/, recorded from the same inputs (golden_inputs.py) with
-the viewers of calibrated_kabsch/report at b8784c0, before M3 moved them to knee_viz and their math to
+the viewers of calibrated_kabsch/report at b8784c0, before they moved to knee_viz and their math to
 evaluation/diagnostics.py.
 
 Locally the comparison is exact: the sha256 of the payload text, and every leaf of the digest tree. With

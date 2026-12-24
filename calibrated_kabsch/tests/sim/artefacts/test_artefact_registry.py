@@ -1,5 +1,5 @@
 """The artefact registry (sim/artefacts/registry.py): one file per family in one dict, the JSON configs
-(every value ASSUMED), labels with the tissue link, and the tissue seed rule (MASTER_PLAN 5.5, M6 test)."""
+(every value ASSUMED), labels with the tissue link, and the tissue seed rule (MASTER_PLAN 5.5)."""
 
 import ast
 import json
@@ -138,7 +138,7 @@ def shard_records(body: int, shard_seed: int) -> list:
 
 
 def test_tissue_seed_rule_holds_and_motion_shards_share_the_tissue():
-    """M6 acceptance (user rule 4): the holds shard and a motion shard of one body (different shard seeds)
+    """The holds shard and a motion shard of one body (different shard seeds)
     get the same skin coefficients and different recording noise; another body with the same shard seed
     gets other coefficients."""
     body_a, body_b = body_seed(0, 'standin', 0), body_seed(0, 'standin', 1)

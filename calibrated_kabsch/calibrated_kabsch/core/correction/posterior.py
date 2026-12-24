@@ -1,4 +1,4 @@
-"""Fine-tuning from calibration holds (MASTER_PLAN 4.4): the Gaussian posterior of one body's coefficients.
+"""Fine-tuning from calibration holds: the Gaussian posterior of one body's coefficients.
 
 A hold k gives a twist y_k (6,) at a flexion x_k: the correction that takes the Kabsch bone pose to the
 measured bone pose (a simulator hold measures the true pose). With Phi the design of the holds (model.design)
@@ -6,7 +6,7 @@ and R = noise + meas_cov per hold:
 
     S = Phi C Phi^T + R,   G = C Phi^T inv(S),   mean' = mean + G (y - Phi mean),   C' = C - G Phi C.
 
-This covariance form equals the precision form of MASTER_PLAN 4.4 and also works with a singular prior
+This covariance form equals the precision form and also works with a singular prior
 covariance (coefficients no body moved). No holds: the prior. flat_prior (mean 0, cov FLAT_VARIANCE I) gives
 the holds-only fit: least squares with at least p holds, the minimum-norm interpolation with fewer.
 The posterior's flexion band (band.py) is the prior's band joined with the range of the holds; a flat prior

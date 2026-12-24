@@ -1,4 +1,4 @@
-"""Knee-angle bands for errors per flexion range (M13, user 2026-12-19): where along the arc the error sits."""
+"""Knee-angle bands for errors per flexion range: where along the arc the error sits."""
 
 from __future__ import annotations
 

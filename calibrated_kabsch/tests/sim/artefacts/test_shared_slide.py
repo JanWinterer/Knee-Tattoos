@@ -1,4 +1,4 @@
-"""The shared_slide switch of the four slide families (M12, E10 control 2)."""
+"""The shared_slide switch of the four slide families."""
 
 import dataclasses
 

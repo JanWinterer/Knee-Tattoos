@@ -124,7 +124,7 @@ def results_table(frames: list[int], results: list[PoseResult], side: str) -> pd
         first = np.stack([r.T_FT_first_pass if r.T_FT_first_pass is not None else NAN_T for r in results])
         df['flexion_first_pass_deg'] = knee_angles.decompose(first, side)['flexion_deg']
         # every frame through the second pass carries the same keys (multi-pose: its three, unchanged); with no
-        # such frame this block does not run, as before M11
+        # such frame this block does not run
         keys = list(dict.fromkeys(key for r in results for key in r.calibration_info))  # first-seen order
         for key in keys:
             df[key] = [r.calibration_info.get(key, np.nan) for r in results]

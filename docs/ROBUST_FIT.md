@@ -4,7 +4,7 @@ Step 1 of several residual reduction methods. It finds bad tattoos inside the pe
 gives them less or no say in the bone pose. Nothing else: no skin-to-bone offset model, no multi-pose
 calibration, no temporal filtering.
 
-Code: `calibrated_kabsch/calibrated_kabsch/core/robust/`. Change log: `docs/ROBUST_FIT_CHANGES.md`.
+Code: `calibrated_kabsch/calibrated_kabsch/core/robust/`.
 
 ## What it does
 

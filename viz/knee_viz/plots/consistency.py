@@ -1,4 +1,4 @@
-"""Error against K holds (M8c step 6), drawn from the saved results of python -m calibrated_kabsch consistency
+"""Error against K holds, drawn from the saved results of python -m calibrated_kabsch consistency
 (table.csv, consistency.json); nothing is computed here.
 
 One PNG per test family, error_vs_k_<family>.png in the results folder: rows flexion and varus, columns the body
@@ -7,7 +7,7 @@ prior + K holds of row A (solid), holds only (dotted, drawn on top with hollow m
 it shows as rings on the solid line) and the oracle floor (dashed, one line across all K, as it does not depend on
 K; CALIB_ORACLE, never a result). Values: RMSE of |error| (deg) over the test bodies and motions, every frame
 (flagged frames included), as table.md: the oracle is a least-squares fit, so it is compared on RMSE, not the
-median (user, 2026-12-18). Plain Kabsch is in table.md, not here: it would set the scale.
+median. Plain Kabsch is in table.md, not here: it would set the scale.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from knee_viz.style import LABELS, TEXT, TEXT_2, plt, style_axis
 ROW = 'A'  # the main, realistic row (all families)
 DOFS = ('flexion_deg', 'varus_deg')
 ORACLE = 'oracle_floor'
-STAT = 'rmse_abs'  # the plotted value (user, 2026-12-18: compare against the oracle on RMSE and p95)
+STAT = 'rmse_abs'  # the plotted value: the oracle is compared on RMSE and p95
 # Ordinal blue ramp, steps 250 to 700 of the dataviz reference palette (250 is the lightest that clears 2:1 on white)
 RAMP = ('#84b9f3', '#6aabf1', '#519ced', '#338ced', '#257de0', '#2370cd', '#1b64be', '#1757ac', '#0f4a96', '#0e3d7e')
 GENERATORS = {'skel': 'SKEL bodies', 'standin': 'stand-in bodies (CI and no-licence fallback)'}

@@ -1,4 +1,4 @@
-"""The dashboard (M14 step 5): one offline HTML page from saved results only.
+"""The dashboard: one offline HTML page from saved results only.
 
 Panels: summary (the STORY.md findings and the labels), the learning viewer (inlined as an iframe), error vs K for
 all six DOFs and the joint centre (with the angle-space floor where it exists: flexion, varus, IE), error by

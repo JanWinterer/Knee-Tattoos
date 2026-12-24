@@ -1,4 +1,4 @@
-"""Angle-space oracle floor (M13): the residual of a ridge least-squares fit, on a tiny stand-in dataset."""
+"""Angle-space oracle floor: the residual of a ridge least-squares fit, on a tiny stand-in dataset."""
 
 import numpy as np
 import pytest

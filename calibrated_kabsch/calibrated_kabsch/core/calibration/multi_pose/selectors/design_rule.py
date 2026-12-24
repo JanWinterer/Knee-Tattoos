@@ -1,4 +1,4 @@
-"""Selector 'design_rule': the rule from the design documents (IMPLEMENTATION_VERSIONS.md, v4).
+"""Selector 'design_rule': the rule from the first design of the multi-pose calibration.
 
 If the leave-one-pose-out prediction of pass_mode (default 'interp') holds, that is its mean rotation error
 is at most rotation_threshold_deg and its mean translation error at most translation_threshold_mm, use

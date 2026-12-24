@@ -1,4 +1,4 @@
-"""Strict tattoo placement on the SKEL mesh (M13b step 2), drawn from saved layout files; nothing is computed here.
+"""Strict tattoo placement on the SKEL mesh, drawn from saved layout files; nothing is computed here.
 
 A layout file (layout/<body_id>.npz, calibrated_kabsch/sim/strict_layout.layout_record) holds the pose-0 skin
 mesh, both cameras and per segment the candidate surface points, the admissible mask and the placed tattoos.

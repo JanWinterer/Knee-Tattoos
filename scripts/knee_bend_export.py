@@ -12,14 +12,14 @@ knee values are added by scripts/make_skel6dof.py):
 With --motion the npz also gets skin_w_tibia_chain, skin_w_femur (SKEL skin weights per exported skin
 vertex), motion_table and motion_columns. Without --motion the output is the same as before.
 
-Body shape (M5, calibrated_kabsch/sim/population.py): the betas default to 0, the average body.
+Body shape (calibrated_kabsch/sim/population.py): the betas default to 0, the average body.
     --betas-seed K [--betas-std S]   betas drawn from body seed K: S times standard normal, clipped at +-2.5
     --betas b0,b1,...                given betas (the rest 0, each within +-2.5), e.g. a body record's
     --body-id NAME                   goes into the default file name before the gender, e.g.
                                      knee_bend_anim_<body>_<gender>_<side>.npz (default b<K> with --betas-seed)
 The betas are saved in the npz, as before. Every export also gets height_m: the highest minus the lowest
 skin point of the whole SKEL body at the zero pose, in metres. A named body (--body-id, or b<K> from
---betas-seed) also gets body_id, which the skel viewer shows (M6); the average body's file is unchanged.
+--betas-seed) also gets body_id, which the skel viewer shows; the average body's file is unchanged.
 """
 
 import argparse

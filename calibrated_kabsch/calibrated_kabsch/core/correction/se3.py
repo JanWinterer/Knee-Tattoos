@@ -8,7 +8,7 @@ in m. se3_exp(xi) is the transform [[R, V @ rho], [0, 1]], with
 
 For a pure translation rho is the translation; for small rotations rho is close to it. Below SMALL_RAD the
 coefficients use their Taylor series. se3_log takes omega from scipy (through quaternions, stable up to and
-at th = pi) and rho = inv(V) @ t. The learned correction (MASTER_PLAN 1) lives in this space:
+at th = pi) and rho = inv(V) @ t. The learned correction lives in this space:
 B_hat = K @ se3_exp(y).
 """
 

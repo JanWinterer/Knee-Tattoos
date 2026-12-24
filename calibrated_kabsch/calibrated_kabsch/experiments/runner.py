@@ -6,7 +6,7 @@ run(config) writes outputs/experiments/<name>/<config_hash>/:
                  (deg), true_flexion_deg, sd_* (posterior sd) and psd_* (predictive sd) of flexion and varus
     table.csv    median, p95 and RMSE of |error| per train and test dataset, family, method, K and DOF
     summary.csv  per knee-angle band, change errors at matched flexion, coverage of the bands (summary.py)
-    table.md     both tables to read, with the council policy and the bodies short of a K (report.py)
+    table.md     both tables to read, with the policy per DOF and the bodies short of a K (report.py)
     run.json     config, config_hash, labels, datasets, folds with every fit record, bodies short of a K
 CSV floats have full precision: read them with pd.read_csv(..., float_precision='round_trip').
 

@@ -1,4 +1,4 @@
-"""Coverage of posterior bands (M13, E4): the share of frames whose true error lies inside the central band of a
+"""Coverage of posterior bands: the share of frames whose true error lies inside the central band of a
 Gaussian with the posterior sd. Honest bands give coverage near the nominal level on held-out bodies."""
 
 from __future__ import annotations

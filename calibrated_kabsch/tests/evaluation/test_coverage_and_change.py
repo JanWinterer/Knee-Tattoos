@@ -1,4 +1,4 @@
-"""M13 metrics on hand-made inputs: coverage, matched-flexion change errors, knee-angle bands, council policy."""
+"""Metrics on hand-made inputs: coverage, matched-flexion change errors, knee-angle bands, policy per DOF."""
 
 import numpy as np
 import pytest
