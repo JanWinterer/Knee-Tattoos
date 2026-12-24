@@ -14,11 +14,12 @@ def test_viewer_and_web_folder_are_written(skel_inputs, tmp_path):
     page = skel.write_viewer(run_dir)
     assert page == run_dir / 'viewer.html'
     text = page.read_text()
-    assert 'window.KT_DATA={' in text and '<script src=' not in text
+    assert 'window.DATA={' in text and '<script src=' not in text
     web = run_dir / 'web'
     assert json.loads((web / 'data.json').read_text()) == gp.skel_payload(skel_inputs)
     index = (web / 'index.html').read_text()
-    assert "fetch('data.json')" in index and '<script src="vendor/three/three.min.js"></script>' in index
+    assert 'window.DATA={' not in index and '<script src="vendor/three/three.min.js"></script>' in index
+    assert "fetch('data.json')" in (web / 'shared' / 'leg.js').read_text()
     assert (web / 'vendor' / 'three' / 'three.min.js').stat().st_size > 500_000
 
 

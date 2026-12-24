@@ -208,4 +208,4 @@ def write_viewer(payload: dict, out: str | Path) -> Path:
     """out/viewer.html (one file, works offline) and out/web/{index.html, data.json, vendor/}."""
     out = Path(out)
     page.write_web(out / 'web', TEMPLATE, payload)
-    return page.write_page(out / 'viewer.html', TEMPLATE, 'KT_DATA', payload)
+    return page.write_page(out / 'viewer.html', TEMPLATE, payload)

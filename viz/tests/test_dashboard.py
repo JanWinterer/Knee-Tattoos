@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from calibrated_kabsch import paths
 from knee_viz import cli, dashboard
 from knee_viz.plots import compare
 
@@ -157,7 +158,7 @@ def test_refuses_a_split_that_is_not_by_body(inputs, tmp_path):
 
 
 def test_cli_takes_the_newest_runner_folder_by_name(inputs, toy_viewer, tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr(cli.paths, 'EXPERIMENTS', inputs.e0.parents[1])
+    monkeypatch.setattr(paths, 'EXPERIMENTS', inputs.e0.parents[1])
     out = tmp_path / 'page.html'
     argv = ['dashboard', '--dataset', DATASET, '--learning', str(inputs.learning), '--e0', 'e0', '--coverage', 'cov']
     cli.main([*argv, '--sta-off', 'sta', '--story', str(inputs.story), '--out', str(out)])

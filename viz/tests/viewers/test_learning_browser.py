@@ -96,7 +96,7 @@ def toy_payload() -> dict:
 @pytest.fixture(scope='module')
 def selftest(tmp_path_factory) -> dict:
     root = tmp_path_factory.mktemp('learning_browser')
-    html = page.write_page(root / 'learning.html', learning.TEMPLATE, learning.VARIABLE, toy_payload())
+    html = page.write_page(root / 'learning.html', learning.TEMPLATE, toy_payload())
     return element_json(dump_dom(html, 'selftest', root / 'profile'), 'selftest')
 
 

@@ -79,7 +79,7 @@ def test_variants_and_modes_come_from_the_run_folders(built):
 def test_page_is_written_and_works_offline(built, tmp_path):
     payload, _ = built
     text = write_viewer(payload, tmp_path / 'page.html').read_text()
-    assert 'window.MP_DATA={' in text and '/*__INLINE_DATA__*/' not in text
+    assert 'window.DATA={' in text and '/*__INLINE_DATA__*/' not in text
     assert 'cdn.jsdelivr' not in text and '<script src=' not in text and 'fonts.googleapis' not in text
 
 

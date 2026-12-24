@@ -36,7 +36,6 @@ from knee_viz.viewers import page
 from knee_viz.viewers.payload import b64, flat12, rounded
 
 TEMPLATE = 'learning.html'
-VARIABLE = 'LEARN'
 MAGNIFY = (1, 10)
 HOLD_NEAR_DEG = 2.0  # frames whose true flexion is this close to a hold used are marked in the panels
 METHODS = {
@@ -210,4 +209,4 @@ def learning_payload(folder: str | Path) -> dict:
 
 def write_learning_viewer(folder: str | Path, out: str | Path) -> Path:
     """One self-contained HTML page (works offline)."""
-    return page.write_page(out, TEMPLATE, VARIABLE, learning_payload(folder))
+    return page.write_page(out, TEMPLATE, learning_payload(folder))

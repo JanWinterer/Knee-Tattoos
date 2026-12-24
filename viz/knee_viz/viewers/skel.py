@@ -325,4 +325,4 @@ def write_viewer(run_dir: str | Path) -> Path:
     run_dir = Path(run_dir)
     payload = build_payload(run_dir)
     page.write_web(run_dir / 'web', TEMPLATE, payload)
-    return page.write_page(run_dir / 'viewer.html', TEMPLATE, 'KT_DATA', payload)
+    return page.write_page(run_dir / 'viewer.html', TEMPLATE, payload)

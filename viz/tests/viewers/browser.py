@@ -29,8 +29,8 @@ def chrome() -> str | None:
     return MAC_CHROME if Path(MAC_CHROME).exists() else None
 
 
-def dump_dom(page: Path, fragment: str, profile: Path, timeout_s: float = 60.0) -> str:
-    """The DOM of file://page#fragment after load (software WebGL, virtual time 8 s)."""
+def open_page(page: Path, fragment: str, profile: Path, timeout_s: float = 60.0) -> tuple[str, list[str]]:
+    """The DOM of file://page#fragment after load (software WebGL, virtual time 8 s), and the page's script errors."""
     binary = chrome()
     if binary is None:
         pytest.skip('no Chrome or Chromium (set CHROME)')
@@ -41,12 +41,20 @@ def dump_dom(page: Path, fragment: str, profile: Path, timeout_s: float = 60.0) 
         '--use-angle=swiftshader',
         '--enable-unsafe-swiftshader',
         '--no-first-run',
+        '--force-prefers-reduced-motion',
+        '--enable-logging=stderr',
         f'--user-data-dir={profile}',
         '--virtual-time-budget=8000',
         '--dump-dom',
         f'{page.resolve().as_uri()}#{fragment}',
     ]
-    return subprocess.run(command, capture_output=True, text=True, timeout=timeout_s, check=True).stdout
+    done = subprocess.run(command, capture_output=True, text=True, timeout=timeout_s, check=True)
+    return done.stdout, [line for line in done.stderr.splitlines() if 'CONSOLE' in line and 'Error' in line]
+
+
+def dump_dom(page: Path, fragment: str, profile: Path, timeout_s: float = 60.0) -> str:
+    """open_page without the errors."""
+    return open_page(page, fragment, profile, timeout_s)[0]
 
 
 def element_json(dom: str, element_id: str):

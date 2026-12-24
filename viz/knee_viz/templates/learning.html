@@ -101,7 +101,7 @@ footer p{max-width:110ch;margin:0 0 6px}
 <script>/*__INLINE_DATA__*/</script>
 <script>
 'use strict';
-const D = window.LEARN, $ = id => document.getElementById(id);
+const D = window.DATA, $ = id => document.getElementById(id);
 const b64 = (s, T) => { const bin = atob(s), u = new Uint8Array(bin.length); for (let k = 0; k < bin.length; k++) u[k] = bin.charCodeAt(k); return new T(u.buffer); };
 const probe = document.createElement('i'); probe.style.display = 'none'; document.body.appendChild(probe);
 const css = n => { probe.style.color = `var(${n})`; return getComputedStyle(probe).color; };  // resolved rgb(), light or dark

@@ -63,4 +63,4 @@ def test_reason_codes_are_the_page_legend(built):
 def test_page_is_written_and_works_offline(built, tmp_path):
     payload, _ = built
     text = write_viewer(payload, tmp_path / 'robust.html').read_text()
-    assert 'window.RV_DATA={' in text and '<script src=' not in text and 'href="http' not in text
+    assert 'window.DATA={' in text and '<script src=' not in text and 'href="http' not in text

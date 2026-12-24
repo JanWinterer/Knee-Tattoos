@@ -27,7 +27,7 @@ def test_estimated_bones_are_none_where_the_frame_failed(demo_inputs):
 def test_viewer_files(demo_inputs, tmp_path):
     payload = gp.demo_payload(demo_inputs)
     page = demo.write_viewer(payload, tmp_path)
-    assert 'window.KT_DATA={' in page.read_text()
+    assert 'window.DATA={' in page.read_text()
     assert (tmp_path / 'web' / 'data.json').exists() and (
         tmp_path / 'web' / 'vendor' / 'three' / 'OrbitControls.js'
     ).exists()

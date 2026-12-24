@@ -144,7 +144,7 @@ li{margin-bottom:6px;line-height:1.4} p{line-height:1.4}
 
 def dashboard_html(inputs: DashboardInputs) -> str:
     """The page text (module docstring)."""
-    viewer = page.inline_page(learning.TEMPLATE, learning.VARIABLE, learning.learning_payload(inputs.learning))
+    viewer = page.inline_page(learning.TEMPLATE, learning.learning_payload(inputs.learning))
     if inputs.story is None:
         summary = (
             '<p class="note">Not shown: the findings of STORY.md are results on the SKEL bodies (make demo-skel); '

@@ -54,7 +54,7 @@ def test_page_builds_with_all_four_methods_and_the_labels(built, capsys):
         assert f'{which} body: {index[which]["body_id"]}, rank {index[which]["rank"]} of 6' in printed
     assert f'Wrote {page.resolve()}' in printed and f'open "{page.resolve()}"' in printed
     text = page.read_text()
-    assert 'window.LEARN=' in text and '<script src="vendor/' not in text  # one offline file, libraries inlined
+    assert 'window.DATA={' in text and '<script src="vendor/' not in text  # one offline file, libraries inlined
     payload = learning.learning_payload(files)
     for word in ('SYNTHETIC', 'ASSUMED', 'TRACKING-ONLY', 'not for clinical use'):
         assert word in payload['banner']

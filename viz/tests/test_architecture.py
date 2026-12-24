@@ -1,4 +1,4 @@
-"""knee_viz imports only calibrated_kabsch.core, .data, .evaluation and .paths, and prints only in cli.py.
+"""knee_viz imports only calibrated_kabsch.core, .data, .evaluation and .paths, and prints only in commands/.
 
 So figures draw saved numbers: they cannot run the pipeline, simulate, or reach the old report package.
 Two run-time couplings these import checks cannot see: `python -m knee_viz artefacts <config>` starts
@@ -55,8 +55,7 @@ def test_the_check_sees_forbidden_imports(tmp_path):
     assert calibrated_kabsch_parts(module) - ALLOWED == {'', 'report', 'pipeline', 'sim'}
 
 
-PRINT_ALLOWED = {'cli.py'}
-LIBRARY_MODULES = [p for p in MODULES if str(p.relative_to(PKG)) not in PRINT_ALLOWED]
+LIBRARY_MODULES = [p for p in MODULES if p.relative_to(PKG).parts[0] != 'commands']
 
 
 @pytest.mark.parametrize('path', LIBRARY_MODULES, ids=lambda p: str(p.relative_to(PKG)))

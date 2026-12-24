@@ -172,4 +172,4 @@ def build_payload(trials: list[EvaluationTrial], main_variants: list[str], label
 
 def write_viewer(payload: dict, out: str | Path) -> Path:
     """Write the page with the data and the JavaScript inlined (one file, works offline)."""
-    return page.write_page(out, TEMPLATE, 'MP_DATA', payload)
+    return page.write_page(out, TEMPLATE, payload)
