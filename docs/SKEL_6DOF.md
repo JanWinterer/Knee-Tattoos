@@ -23,7 +23,7 @@ labels repeat it.
 2. **SKEL export** (`scripts/knee_bend_export.py --motion <csv>`): SKEL is posed with the table's knee
    flexion and hip angles only, looked up by name in `pose_param_names`. The npz also gets
    `skin_w_tibia_chain`, `skin_w_femur`, `motion_table`, `motion_columns`. The stand-in
-   (`make_standin_npz.py --motion`) does the same without SKEL.
+   (`make_trial.py standin-npz --motion`) does the same without SKEL.
 3. **6-DOF correction** (`sim/skel6dof.py`, pure numpy). For each frame t, with B0 the pose-0 anatomical
    frame that `data/skel.true_bone_frames` uses:
 
@@ -56,7 +56,7 @@ With SKEL and Blender (the command from the task, run on this machine, see "Runs
 ```
 python run_knee_bend.py male right --motion exam --sta configs/sta_default.json
 python scripts/check_export.py output/skel6dof/skel6dof_exam_male_right_seed0.npz
-python calibrated_kabsch/scripts/make_skel6dof_trials.py --npz output/skel6dof/skel6dof_exam_male_right_seed0.npz
+python scripts/make_trial.py skel6dof --npz output/skel6dof/skel6dof_exam_male_right_seed0.npz
 ```
 
 `run_knee_bend.py` builds the Blender scene when it finds Blender: set `BLENDER` (it looks in `/Applications`,
@@ -64,7 +64,7 @@ not `~/Applications`). Without Blender, or with `--no-blender`, it skips that st
 still written and checked. `--motion` takes a preset name or a CSV; `--seed k` overrides the STA seed (and
 seeds the random preset).
 
-Without Blender, the pages still show SKEL (M3b): `make_skel6dof_trials.py` on the `exam_fixed_hip` npz writes
+Without Blender, the pages still show SKEL (M3b): `make_trial.py skel6dof` on the `exam_fixed_hip` npz writes
 the skel viewer for the layout run (`knee_viz report` of that run does the same), without camera images.
 `run_demo.py --layout output/skel6dof/trials/layout_skel6dof_exam_fixed_hip_male_right_seed0` puts the same
 layout trial, with simulated camera noise, into the demo viewer. `make_robust_viewer.py` and
@@ -75,20 +75,20 @@ For the rendered (Blender + marker_tracking) trial, use the exam with the hip he
 ```
 python scripts/write_motion_preset.py exam --hip-per-knee 0 --out output/skel6dof/motion/exam_fixed_hip.csv
 python run_knee_bend.py male right --motion output/skel6dof/motion/exam_fixed_hip.csv --sta configs/sta_default.json
-python calibrated_kabsch/scripts/make_rendered_trial.py --npz output/skel6dof/skel6dof_exam_fixed_hip_male_right_seed0.npz \
+python scripts/make_trial.py rendered --npz output/skel6dof/skel6dof_exam_fixed_hip_male_right_seed0.npz \
     --name skel6dof_exam_fixed_hip_male_right_seed0
 ```
 
 Without SKEL (stand-in):
 
 ```
-python calibrated_kabsch/scripts/make_standin_npz.py --motion exam
+python scripts/make_trial.py standin-npz --motion exam
 python scripts/make_skel6dof.py --npz output/skel6dof/skel_export_exam_standin_right.npz --motion exam --sta configs/sta_default.json
 python scripts/check_export.py output/skel6dof/skel6dof_exam_standin_right_seed0.npz
-python calibrated_kabsch/scripts/make_skel6dof_trials.py --npz output/skel6dof/skel6dof_exam_standin_right_seed0.npz
+python scripts/make_trial.py skel6dof --npz output/skel6dof/skel6dof_exam_standin_right_seed0.npz
 ```
 
-`make_skel6dof_trials.py` runs two trials through the existing pipeline and report: a dense trial
+`make_trial.py skel6dof` runs two trials through the existing pipeline and report: a dense trial
 (`data/skel.dense_trial`) and a layout trial (the tattoo sites and camera of `sim/tattoo_layout.py`, with
 the true tattoo centres as markers, no rendering). Outputs: `output/skel6dof/trials/` and
 `output/skel6dof/runs/`.
@@ -153,7 +153,7 @@ meaning, same mesh topology and vertex ids; geometry in float64) plus:
    needs every tattoo visible in every frame. With the exam's heel slide (hip flexion up to 45 deg) the
    thigh leaves the view: 0 to 1 thigh candidates remain. This is a limit of the layout tool, not of the
    generator. `exam()` got `hip_per_knee` (default 0.5, unchanged) and the layout and rendered trials use
-   the exam with the hip still (`exam_fixed_hip`). `make_skel6dof_trials.py` reports the failure instead
+   the exam with the hip still (`exam_fixed_hip`). `make_trial.py skel6dof` reports the failure instead
    of crashing.
 9. **Export output location.** `knee_bend_export.py --motion` writes
    `output/skel6dof/skel_export_<motion>_<gender>_<side>.npz`, so the hinge export in `output/knee_bend/`
@@ -216,7 +216,7 @@ Where the outputs are:
 - `output/skel6dof/`: export, 6-DOF npz and `.blend` files, `motion/*.csv`, `trials/`, `runs/` (dense
   and layout).
 - `output/calibrated_kabsch/trials|runs/skel6dof_exam_fixed_hip_male_right_seed0/`: the rendered trial.
-  `make_rendered_trial.py` always writes there.
+  `make_trial.py rendered` always writes there.
 
 ## Tests
 

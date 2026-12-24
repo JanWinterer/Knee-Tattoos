@@ -11,10 +11,12 @@ import pandas as pd
 import pytest
 
 from calibrated_kabsch import cli, paths
+from calibrated_kabsch.commands import consistency as consistency_command
 from calibrated_kabsch.data import dataset
 from calibrated_kabsch.experiments.studies.consistency import report, run, tables
 from calibrated_kabsch.learning import labels
 from calibrated_kabsch.learning.tuning import ALL_DOFS, NOISE_GRID, TAU_GRID
+from calibrated_kabsch.sim.dataset_config import check_config_hash
 
 
 def frame(
@@ -252,7 +254,8 @@ def test_cli_prints_the_sanity_line_only_with_an_explicit_zero(tmp_path, monkeyp
         return tmp_path
 
     state = {}
-    monkeypatch.setattr(cli, 'run_consistency', fake)
+    monkeypatch.setattr(consistency_command, 'run_consistency', fake)
+    monkeypatch.setattr(consistency_command, 'check_config_hash', lambda folder: None)
     for ok, line in ((False, 'explicit consistency 0, no clear win): FAILED'), (None, None)):
         state['ok'] = ok
         cli.main(['consistency', '--dataset', 'x', '--out', str(tmp_path)])
@@ -265,13 +268,13 @@ def test_cli_refuses_a_dataset_whose_config_hash_differs_from_its_config_file(ti
     folder = tiny
     monkeypatch.setattr(paths, 'DATASET_CONFIGS', tmp_path / 'configs')
     (tmp_path / 'configs').mkdir()
-    assert cli.check_config_hash(folder) is None  # no config file: not checked, no explicit consistency
+    assert check_config_hash(folder) is None  # no config file: not checked, no explicit consistency
     config = tmp_path / 'configs' / f'{folder.name}.json'
     config.write_text(json.dumps(tiny_config))
-    assert cli.check_config_hash(folder) == dataset.read_manifest(folder).config_hash
+    assert check_config_hash(folder) == dataset.read_manifest(folder).config_hash
     config.write_text(json.dumps({**tiny_config, 'label': tiny_config['label'] + ' (edited)'}))
     with pytest.raises(ValueError, match='config hash'):
-        cli.check_config_hash(folder)
+        check_config_hash(folder)
     with pytest.raises(SystemExit, match='config hash'):
         cli.main(['consistency', '--dataset', str(folder), '--out', str(tmp_path / 'out'), '--holds', '0'])
     assert not (tmp_path / 'out').exists()
@@ -283,7 +286,7 @@ def test_the_committed_step_6_configs_match_their_datasets():
     if not present:
         pytest.skip('no step 6 dataset in output/')
     for folder in present:
-        assert cli.check_config_hash(folder) is not None
+        assert check_config_hash(folder) is not None
 
 
 @pytest.mark.slow

@@ -44,6 +44,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from calibrated_kabsch import paths
 from calibrated_kabsch.data import io
 from calibrated_kabsch.data.trial import Trial, Truth
 
@@ -419,6 +420,21 @@ def read_manifest(folder: str | Path) -> Manifest:
     if list(shards.columns) != MANIFEST_COLUMNS:
         raise ValueError(f'{folder / MANIFEST_CSV}: columns {list(shards.columns)}, expected {MANIFEST_COLUMNS}')
     return Manifest(meta['name'], meta['generator_version'], meta['config'], shards)
+
+
+def find_dataset(name: str | Path) -> Path | None:
+    """A dataset folder, or the folder of that name under paths.DATASETS; None if neither holds a dataset."""
+    return next((f for f in (Path(name), paths.DATASETS / name) if (f / 'dataset.json').exists()), None)
+
+
+def resolve_dataset(name: str | Path) -> Path:
+    """find_dataset, refused when there is none."""
+    folder = find_dataset(name)
+    if folder is None:
+        raise FileNotFoundError(
+            f'no dataset {str(name)!r} (neither a dataset folder nor a name under {paths.DATASETS})'
+        )
+    return folder
 
 
 def check_manifest(folder: str | Path) -> list[str]:

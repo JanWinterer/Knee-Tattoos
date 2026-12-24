@@ -1,11 +1,11 @@
 """Interactive page comparing every robust fit preset on a SKEL 6-DOF trial, in five data scenarios.
 
-    python calibrated_kabsch/scripts/make_robust_viewer.py
+    python scripts/studies/make_robust_viewer.py
         [--npz output/skel6dof/skel6dof_exam_male_right_seed0.npz] [--n-per-segment 8]
         [--outlier-fraction 0.1] [--outlier-mm 20] [--seed 0] [--out <file.html>]
 
 Tattoos: n_per_segment skin vertices per segment outside the knee band, chosen as in data/skel.dense_trial
-(8 by default, as many as the layout trial of make_skel6dof_trials.py uses). Oracle calibration at frame 0
+(8 by default, as many as the layout trial of make_trial.py skel6dof uses). Oracle calibration at frame 0
 (TRACKING-ONLY). Scenarios:
 
 1. no_sta:      the skin without the STA field: only SKEL's own skinning moves skin against bone.

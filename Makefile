@@ -72,7 +72,7 @@ DEMO_NOTE := STAND-IN DEMO: stand-in bodies (not SKEL), the CI and no-licence fa
 demo:
 	$(PY) -m calibrated_kabsch generate --config configs/datasets/standin_demo.json --overwrite
 	$(PY) -m calibrated_kabsch learning --dataset output/calibrated_kabsch/datasets/standin_demo --holds 0 1 2
-	$(PY) -m calibrated_kabsch.experiments run configs/experiments/demo.json
+	$(PY) -m calibrated_kabsch experiment run configs/experiments/demo.json
 	$(PY) -m knee_viz dashboard --dataset standin_demo --e0 demo --coverage none --sta-off none --story none \
 		--note "$(DEMO_NOTE)" --out outputs/viz/demo_standin.html $(OPEN)
 

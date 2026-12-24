@@ -5,7 +5,7 @@ the estimator, not a model of real tissue.
 
 Input: an npz posed with the motion's flexion and hip angles, i.e. one of
     output/skel6dof/skel_export_<motion>_<gender>_<side>.npz   from scripts/knee_bend_export.py --motion (SKEL)
-    output/skel6dof/skel_export_<motion>_standin_<side>.npz    from calibrated_kabsch/scripts/make_standin_npz.py --motion
+    output/skel6dof/skel_export_<motion>_standin_<side>.npz    from scripts/make_trial.py standin-npz --motion
 
 Run from the repo root:
     python scripts/make_skel6dof.py --npz <export.npz> --motion exam [--sta configs/sta_default.json] [--seed 0]

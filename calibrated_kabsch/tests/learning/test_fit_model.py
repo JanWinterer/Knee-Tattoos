@@ -1,4 +1,4 @@
-"""Fit, save and load of the correction (learning/fit_model.py, learning/__main__.py, M10): a fold's model is the
+"""Fit, save and load of the correction (learning/fit_model.py, commands/fit.py): a fold's model is the
 M8c row A prior, and after save and load it gives the same predictions on that fold's test bodies, bit for bit.
 
 Synthetic: stand-in bodies (ASSUMED amplitudes), oracle calibration and simulator holds: TRACKING-ONLY.
@@ -10,10 +10,11 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from calibrated_kabsch import cli
 from calibrated_kabsch.core.correction import store
 from calibrated_kabsch.core.segments import SEGMENTS
-from calibrated_kabsch.learning import __main__ as cli
-from calibrated_kabsch.learning.fit_model import fit_model, residual_gate, resolve_dataset
+from calibrated_kabsch.data.dataset import resolve_dataset
+from calibrated_kabsch.learning.fit_model import fit_model, residual_gate
 from calibrated_kabsch.learning.folds import load_fold_data
 from calibrated_kabsch.learning.holds import prior_plus_holds
 

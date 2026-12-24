@@ -218,7 +218,7 @@ def check_input_matches_table(npz: dict, table: pd.DataFrame, side: str) -> None
     if 'skin_w_tibia_chain' not in npz:
         raise ValueError(
             'The npz has no skin_w_tibia_chain. Export it again with scripts/knee_bend_export.py '
-            '--motion (SKEL) or calibrated_kabsch/scripts/make_standin_npz.py --motion (stand-in).'
+            '--motion (SKEL) or scripts/make_trial.py standin-npz --motion (stand-in).'
         )
     n_frames = len(npz['knee_deg'])
     if n_frames != len(table):

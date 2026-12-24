@@ -1,7 +1,7 @@
 """The multi-pose calibration study: its synthetic trials and the variants it compares.
 
-Shared by calibrated_kabsch/scripts/compare_multi_pose.py (tables and figures) and
-calibrated_kabsch/scripts/make_multi_pose_viewer.py (interactive page), so both use the same data and the
+Shared by scripts/studies/compare_multi_pose.py (tables and figures) and
+scripts/studies/make_multi_pose_viewer.py (interactive page), so both use the same data and the
 same variant list. Make the data first (docs/MULTI_POSE_CALIBRATION.md, "Data").
 
 Every trial is a dense skin-vertex trial (data/skel.dense_trial, same seed, so the same skin vertices in

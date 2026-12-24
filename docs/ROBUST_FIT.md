@@ -155,7 +155,7 @@ Notes on the numbers:
 
 ## Comparison on synthetic trials
 
-`calibrated_kabsch/scripts/compare_robust.py` (outputs in `output/robust_compare/<trial>/`: `table.csv`
+`scripts/studies/compare_robust.py` (outputs in `output/robust_compare/<trial>/`: `table.csv`
 with median, p95 and max, `errors_vs_flexion.png`, `settings.json`). Stand-in mesh, exam motion
 (160 frames, stress phases at fixed flexion 0, 20 and 90 deg), 12 dense skin-vertex markers per segment,
 oracle calibration (TRACKING-ONLY), all presets with their default numbers.
@@ -241,7 +241,7 @@ What the numbers show, without judging them:
 
 ## Interactive viewer on a SKEL 6-DOF trial
 
-`calibrated_kabsch/scripts/make_robust_viewer.py` writes one HTML page,
+`scripts/studies/make_robust_viewer.py` writes one HTML page,
 `output/robust_viewer/<npz stem>/robust_viewer.html`, that runs every preset on a SKEL 6-DOF npz (default
 `output/skel6dof/skel6dof_exam_male_right_seed0.npz`, exam motion, 160 frames) in five scenarios: STA off
 (SKEL skinning only), STA on, STA + camera noise, STA + gross outliers (20 mm in 10 % of frames, test

@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from calibrated_kabsch.experiments import __main__ as cli
+from calibrated_kabsch import cli, paths
 from calibrated_kabsch.experiments import config as cfg
 from calibrated_kabsch.experiments import runner
 from calibrated_kabsch.learning.folds import load_fold_data
@@ -128,7 +128,7 @@ def test_dry_run_names_a_missing_dataset_and_its_generate_command(tmp_path, monk
     configs.mkdir(parents=True)
     (configs / 'future.json').write_text(json.dumps({'hold_flexions_deg': [0, 15, 30, 60, 90, 110]}))
     monkeypatch.setattr(runner, 'DATASET_CONFIGS', configs)
-    monkeypatch.setattr(runner, 'DATASETS', tmp_path / 'datasets')
+    monkeypatch.setattr(paths, 'DATASETS', tmp_path / 'datasets')
     check = runner.dry_run(config_for('future', ks=[0, 5]))
     assert check['ok'] and check['folds'] == []
     assert (
@@ -145,7 +145,7 @@ def test_dry_run_names_a_missing_dataset_and_its_generate_command(tmp_path, monk
 def test_dry_run_lists_the_folds_of_a_present_dataset(tiny, tmp_path, capsys):
     path = tmp_path / 'e_tiny.json'
     path.write_text(json.dumps(config_for(tiny).to_dict()))
-    assert cli.main(['dry-run', str(path)]) == 0
+    cli.main(['experiment', 'dry-run', str(path)])
     printed = capsys.readouterr().out
     assert 'fold 2: train' in printed and printed.strip().endswith('dry run ok')
 

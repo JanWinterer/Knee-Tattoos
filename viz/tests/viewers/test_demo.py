@@ -84,7 +84,7 @@ def test_simulated_scene_payload_keeps_its_defaults(demo_inputs):
 
 
 def test_run_demo_phases_follow_the_exam_preset():
-    spec = importlib.util.spec_from_file_location('run_demo', REPO / 'calibrated_kabsch' / 'scripts' / 'run_demo.py')
+    spec = importlib.util.spec_from_file_location('run_demo', REPO / 'scripts' / 'run_demo.py')
     script = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(script)
     phase, spans = script.motion_phases('exam_fixed_hip', 160, 10)

@@ -1,6 +1,6 @@
 """Compare robust fit settings on the same synthetic trials: one table and one figure per trial.
 
-    python calibrated_kabsch/scripts/compare_robust.py [--presets off,full_huber,...] [--n-per-segment 12]
+    python scripts/studies/compare_robust.py [--presets off,full_huber,...] [--n-per-segment 12]
         [--outlier-fraction 0.1] [--outlier-mm 20] [--seed 0]
 
 Trials, all on the stand-in mesh (no SKEL needed) with the exam motion, 12 dense skin-vertex markers per

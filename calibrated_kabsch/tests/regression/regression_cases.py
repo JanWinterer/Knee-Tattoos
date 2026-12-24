@@ -1,6 +1,6 @@
 """Regression cases: today's oracle and multi-pose runs on two stand-in trials, rebuilt from scratch.
 
-The cases mirror calibrated_kabsch/scripts/compare_multi_pose.py on the stand-in body (no SKEL models):
+The cases mirror scripts/studies/compare_multi_pose.py on the stand-in body (no SKEL models):
     holds         calibration_holds motion (0/30/60/90 deg), the calibration trial of the multi-pose runs
     exam          exam motion, hip flexing by half the knee flexion
     exam_fixed_hip exam motion, hip still

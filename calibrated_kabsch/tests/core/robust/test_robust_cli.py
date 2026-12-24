@@ -3,7 +3,8 @@ with rejected counts is tested in viz/tests/test_report.py."""
 
 import pytest
 
-from calibrated_kabsch import cli, pipeline
+from calibrated_kabsch import pipeline
+from calibrated_kabsch.commands import run as cli
 from calibrated_kabsch.core.estimate import EstimatorConfig
 from calibrated_kabsch.core.robust import RobustConfig
 from calibrated_kabsch.core.robust.presets import PRESETS

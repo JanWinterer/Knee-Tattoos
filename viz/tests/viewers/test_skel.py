@@ -60,7 +60,7 @@ def test_layout_payload_has_no_images_and_no_tracking_error(layout_inputs):
     scene_line, chain, skin = payload['footer']
     assert 'motion "knee_bend"' in scene_line
     assert chain.startswith('Chain: SKEL npz → tattoo sites') and 'tracking error is 0' in chain
-    assert 'all six DOF' in skin and 'make_skel6dof_trials.py' in skin
+    assert 'all six DOF' in skin and 'make_trial.py skel6dof' in skin
 
 
 def test_caption_names_the_body_when_the_npz_has_a_body_id(layout_inputs, monkeypatch):

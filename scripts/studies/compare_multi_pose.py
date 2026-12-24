@@ -1,6 +1,6 @@
 """Compare the multi-pose calibration variants: calibrate on the calibration holds, evaluate on the exam.
 
-    python calibrated_kabsch/scripts/compare_multi_pose.py [--modes reference,avg,nearest,weighted,interp,auto]
+    python scripts/studies/compare_multi_pose.py [--modes reference,avg,nearest,weighted,interp,auto]
         [--n-per-segment 8] [--robust-preset off] [--calibration-npz <npz>] [--evaluation-npz <npz> ...]
 
 Data (make them first, see docs/MULTI_POSE_CALIBRATION.md, "Data"):

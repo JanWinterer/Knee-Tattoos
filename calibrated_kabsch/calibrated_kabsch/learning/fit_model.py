@@ -28,7 +28,6 @@ from calibrated_kabsch.learning.labels import dataset_label, dataset_record
 from calibrated_kabsch.learning.noise import prior_noise
 from calibrated_kabsch.learning.targets import Targets
 from calibrated_kabsch.learning.tuning import NOISE_GRID, TAU_GRID, tune_prior, tune_prior_per_k
-from calibrated_kabsch.paths import DATASETS
 
 logger = logging.getLogger(__name__)
 
@@ -80,16 +79,6 @@ def fit_all_families(
     tag names the dataset and fold in the prior's label."""
     tuned = tuned_residual_prior(d, bodies, f'{ALL_FAMILIES_LABEL}: {tag}', ks, n_folds)
     return tuned, prior_noise(d, bodies, tuned.prior, ks, n_folds)
-
-
-def resolve_dataset(name: str | Path) -> Path:
-    """A dataset folder, or the name of one under paths.DATASETS."""
-    folder = Path(name)
-    if (folder / 'dataset.json').exists():
-        return folder
-    if (DATASETS / str(name) / 'dataset.json').exists():
-        return DATASETS / str(name)
-    raise FileNotFoundError(f'no dataset {name!r} (neither a dataset folder nor a name under {DATASETS})')
 
 
 def fit_model(

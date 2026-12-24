@@ -22,8 +22,9 @@ ALLOWED = {
     'experiments': {'core', 'data', 'evaluation', 'experiments', 'learning', 'paths'},
     'correction_run': {'core', 'data', 'paths'},  # the estimate command with the learned correction (M11)
     'paths': set(),
-    # numbers only: figures are in viz/knee_viz. sim: the artefacts command (M6) and generate (M7).
-    'cli': {'core', 'correction_run', 'data', 'evaluation', 'experiments', 'learning', 'pipeline', 'paths', 'sim'},
+    # one file per command; numbers only: figures are in viz/knee_viz.
+    'commands': {'commands', 'core', 'correction_run', 'data', 'experiments', 'learning', 'pipeline', 'paths', 'sim'},
+    'cli': {'commands'},
     '__main__': {'cli'},
     '__init__': set(),
 }
@@ -107,9 +108,8 @@ def test_core_never_mentions_truth_objects():
         assert not names & {'Truth', 'Trial'}, path
 
 
-# Entry points that may print; every other module logs (logging.getLogger(__name__)).
-PRINT_ALLOWED = {'cli.py', 'learning/__main__.py', 'experiments/__main__.py'}  # CLI entry points
-LIBRARY_MODULES = [p for p in MODULES if str(p.relative_to(PKG)) not in PRINT_ALLOWED]
+# Only the commands print; every other module logs (logging.getLogger(__name__)).
+LIBRARY_MODULES = [p for p in MODULES if layer_of(p) != 'commands']
 
 
 @pytest.mark.parametrize('path', LIBRARY_MODULES, ids=lambda p: str(p.relative_to(PKG)))

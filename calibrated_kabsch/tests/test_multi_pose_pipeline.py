@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 from calibrated_kabsch import cli, paths, pipeline
+from calibrated_kabsch.commands import run
 from calibrated_kabsch.core import knee_angles
 from calibrated_kabsch.core.calibration.multi_pose import MultiPoseCalibration, MultiPoseConfig
 from calibrated_kabsch.data import trial as trial_io
@@ -121,27 +122,27 @@ def test_trial_json_keeps_calib_poses(trial, tmp_path):
 
 
 def test_parse_frame_groups():
-    assert cli.parse_frame_groups('0-2; 10-11;7') == [[0, 1, 2], [10, 11], [7]]
+    assert run.parse_frame_groups('0-2; 10-11;7') == [[0, 1, 2], [10, 11], [7]]
     for bad in ('', '3-1', '1-2;;4', 'a-b', '1-2-3'):
         with pytest.raises(ValueError):
-            cli.parse_frame_groups(bad)
+            run.parse_frame_groups(bad)
 
 
 def test_multi_pose_flags_override_a_file(tmp_path):
-    assert cli.multi_pose_config_from_arguments() == MultiPoseConfig()
+    assert run.multi_pose_config_from_arguments() == MultiPoseConfig()
     path = MultiPoseConfig(mode='weighted', kernel_bandwidth=40.0).to_json(tmp_path / 'multi_pose.json')
-    config = cli.multi_pose_config_from_arguments(path, pose_distance='point_displacement', kernel_bandwidth=None)
+    config = run.multi_pose_config_from_arguments(path, pose_distance='point_displacement', kernel_bandwidth=None)
     assert config.mode == 'weighted' and config.kernel_bandwidth == 40.0 and config.distance == 'point_displacement'
     with pytest.raises(ValueError, match='kernel_bandwidth must be a number above 0'):
-        cli.multi_pose_config_from_arguments(kernel_bandwidth=0.0)
+        run.multi_pose_config_from_arguments(kernel_bandwidth=0.0)
     with pytest.raises(ValueError, match='unknown multi-pose flags'):
-        cli.multi_pose_config_from_arguments(bandwidth=3.0)
+        run.multi_pose_config_from_arguments(bandwidth=3.0)
 
 
 def test_run_names_keep_multi_pose_settings_apart(trial):
     def name(multi_pose, calibration_trial=None):
         config = pipeline.RunConfig(calibration='multi_pose_oracle', multi_pose=multi_pose)
-        return cli.default_run_name(config, calibration_trial)
+        return run.default_run_name(config, calibration_trial)
 
     weighted = name(MultiPoseConfig(mode='weighted'))
     assert weighted.startswith('multi_pose_oracle_weighted-flexion-gaussian-20-')
@@ -149,7 +150,7 @@ def test_run_names_keep_multi_pose_settings_apart(trial):
     assert name(MultiPoseConfig(mode='avg')) != name(MultiPoseConfig(mode='avg', loo_held_out='all'))
     assert 'calibrated-on' not in name(MultiPoseConfig())
     assert name(MultiPoseConfig(), dataclasses.replace(trial, name='holds')).endswith('_calibrated-on-holds')
-    assert cli.default_run_name(pipeline.RunConfig()) == 'oracle'  # single-pose names unchanged
+    assert run.default_run_name(pipeline.RunConfig()) == 'oracle'  # single-pose names unchanged
     for character in ' (),/':
         assert character not in weighted
 
@@ -207,7 +208,7 @@ def test_command_line_refuses_multi_pose_flags_without_multi_pose_calibration(tr
 def test_comparison_script_variants_are_valid_and_distinct():
     import importlib.util
 
-    path = paths.REPO / 'calibrated_kabsch' / 'scripts' / 'compare_multi_pose.py'
+    path = paths.REPO / 'scripts' / 'studies' / 'compare_multi_pose.py'
     spec = importlib.util.spec_from_file_location('compare_multi_pose', path)
     script = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(script)

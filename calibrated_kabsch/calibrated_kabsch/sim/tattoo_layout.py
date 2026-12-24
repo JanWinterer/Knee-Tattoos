@@ -7,7 +7,7 @@ field of view (like the D456) and sits about 0.65 m lateral and slightly anterio
 
 prepare() writes spec.json, aruco/<id>.png, segment_map.csv and scene.npz (true tattoo and bone poses)
 into the trial folder. It needs OpenCV. layout_trial() makes a Trial from them without rendering: the true
-tattoo centres are the markers (scripts/make_skel6dof_trials.py, run_demo.py --layout).
+tattoo centres are the markers (scripts/make_trial.py skel6dof, scripts/run_demo.py --layout).
 """
 
 from __future__ import annotations

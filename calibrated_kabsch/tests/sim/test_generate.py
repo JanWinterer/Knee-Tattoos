@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from calibrated_kabsch import cli
+from calibrated_kabsch import cli, pipeline
 from calibrated_kabsch.data import dataset
 from calibrated_kabsch.data.dataset import DATASET_JSON, HOLDS_MOTION, SHARDS_DIR
 from calibrated_kabsch.paths import REPO
@@ -140,7 +140,7 @@ def test_generating_again_gives_the_same_bytes_with_any_worker_count(tiny, tmp_p
     neighbour = tmp_path / 'again.partial'  # another dataset whose name ends in .partial: left alone
     neighbour.mkdir()
     (neighbour / DATASET_JSON).write_text('{}')
-    monkeypatch.setattr(cli.pipeline, 'git_commit', lambda: 'abc1234')
+    monkeypatch.setattr(pipeline, 'git_commit', lambda: 'abc1234')
     cli.main(['generate', '--config', str(config), '--out', str(tmp_path / 'again'), '--workers', '2'])
     assert 'Wrote' in capsys.readouterr().out
     again = folder_bytes(tmp_path / 'again')

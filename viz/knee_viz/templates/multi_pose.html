@@ -799,7 +799,7 @@ addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setT
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { legend3D(); dataChanged(); });
 
 $('#footer').innerHTML = ['<b>What this is.</b> A test bench: SKEL skinning plus an STA field with ASSUMED amplitudes; the bone frames of the calibration poses come from the truth (oracle, TRACKING-ONLY); tattoos = skin vertices outside the knee band. Not evidence about real tissue.',
-  ...D.notes, 'Made by calibrated_kabsch/scripts/make_multi_pose_viewer.py (viz/knee_viz/viewers/multi_pose.py). Details: docs/MULTI_POSE_CALIBRATION.md.'].map(s => `<p>${s}</p>`).join('');
+  ...D.notes, 'Made by scripts/studies/make_multi_pose_viewer.py (viz/knee_viz/viewers/multi_pose.py). Details: docs/MULTI_POSE_CALIBRATION.md.'].map(s => `<p>${s}</p>`).join('');
 buildControls();
 try { init3D(); legend3D(); } catch (err) { $('#load').textContent = '3D view unavailable: ' + err.message; }
 buildTours();

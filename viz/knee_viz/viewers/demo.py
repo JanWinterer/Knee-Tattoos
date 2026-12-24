@@ -188,7 +188,7 @@ def build_payload(run_dir: str | Path, scene: DemoScene, real: dict | None) -> d
 
 
 def load_real(run_dir: str | Path) -> dict | None:
-    """Summary of the real rigid-scene run (scripts/make_rigid_trial.py), if present."""
+    """Summary of the real rigid-scene run (scripts/make_trial.py rigid), if present."""
     p = Path(run_dir)
     if not (p / 'summary.csv').exists() or not (p / 'pair_distances.csv').exists():
         return None

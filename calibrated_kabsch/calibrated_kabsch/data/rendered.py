@@ -1,4 +1,4 @@
-"""Builds a Trial from a rendered trial folder (made by scripts/make_rendered_trial.py).
+"""Builds a Trial from a rendered trial folder (made by scripts/make_trial.py rendered).
 
 The folder holds spec.json, aruco/ and scene.npz (tattoo layout, camera and true poses, from
 sim/tattoo_layout.py), scene.blend, render/ (Blender colour and depth frames) and tracked/ (marker_tracking

@@ -52,8 +52,8 @@ synthetic data and their limits are in `docs/MULTI_POSE_CALIBRATION.md`.
 ```
 python -m calibrated_kabsch run --trial <exam> --calibration multi_pose_oracle --calibration-trial <holds> \
     --multi-pose-mode interp
-.venv/bin/python calibrated_kabsch/scripts/compare_multi_pose.py    # every variant, holds -> exam trials
-.venv/bin/python calibrated_kabsch/scripts/make_multi_pose_viewer.py # interactive page of the same comparison
+.venv/bin/python scripts/studies/compare_multi_pose.py    # every variant, holds -> exam trials
+.venv/bin/python scripts/studies/make_multi_pose_viewer.py # interactive page of the same comparison
 ```
 
 ## Setup and tests
@@ -69,26 +69,26 @@ Tests that need a SKEL export skip when there is none.
 
 ## Running it
 
-Each script makes a trial (a set of tattoo positions to test on), runs the estimator on it once and draws
+`scripts/make_trial.py <kind>` makes a trial (a set of tattoo positions to test on), runs the estimator on it once and draws
 the figures with `knee_viz`:
 
 ```
-.venv/bin/python calibrated_kabsch/scripts/make_synth_trial.py --noise-mm 1.7     # rigid synthetic motion, all 6 DOF
-.venv/bin/python calibrated_kabsch/scripts/make_dense_trial.py --npz output/knee_bend/knee_bend_anim_male_right.npz
-.venv/bin/python calibrated_kabsch/scripts/make_rendered_trial.py --npz output/knee_bend/knee_bend_anim_male_right.npz
-.venv/bin/python calibrated_kabsch/scripts/make_rigid_trial.py --markers <markers_camera.csv>
-.venv/bin/python calibrated_kabsch/scripts/run_demo.py
-.venv/bin/python calibrated_kabsch/scripts/make_standin_npz.py                     # SKEL-like npz without SKEL
+.venv/bin/python scripts/make_trial.py synth --noise-mm 1.7     # rigid synthetic motion, all 6 DOF
+.venv/bin/python scripts/make_trial.py dense --npz output/knee_bend/knee_bend_anim_male_right.npz
+.venv/bin/python scripts/make_trial.py rendered --npz output/knee_bend/knee_bend_anim_male_right.npz
+.venv/bin/python scripts/make_trial.py rigid --markers <markers_camera.csv>
+.venv/bin/python scripts/run_demo.py
+.venv/bin/python scripts/make_trial.py standin-npz                     # SKEL-like npz without SKEL
 ```
 
-- `make_synth_trial`: cylinders with rigid markers. With no noise the error must be zero.
-- `make_dense_trial`: SKEL skin vertices used directly as perfect markers.
-- `make_rendered_trial`: the full chain. Places ArUco tattoos on the SKEL skin, renders the knee bend
+- `synth`: cylinders with rigid markers. With no noise the error must be zero.
+- `dense`: SKEL skin vertices used directly as perfect markers.
+- `rendered`: the full chain. Places ArUco tattoos on the SKEL skin, renders the knee bend
   in Blender, tracks it with `marker_tracking`, then estimates. Needs Blender and OpenCV.
-- `make_rigid_trial`: a real recording of markers on one rigid object. Nothing moves, so everything it
+- `rigid`: a real recording of markers on one rigid object. Nothing moves, so everything it
   reports is camera noise.
 - `run_demo`: a simulated knee exam with made-up skin drift and a camera model, plus a 3D viewer.
-  `--layout <layout trial folder>` puts a layout trial of `make_skel6dof_trials` (SKEL or stand-in) into
+  `--layout <layout trial folder>` puts a layout trial of `make_trial.py skel6dof` (SKEL or stand-in) into
   the same viewer, with simulated camera noise on the true tattoo centres.
 
 To run the estimator again on a saved trial, for example with other settings. `run` writes the numbers
@@ -117,10 +117,10 @@ python run_knee_bend.py male right --motion exam --sta configs/sta_default.json 
 python scripts/check_export.py output/skel6dof/skel6dof_exam_male_right_seed0.npz
 
 # without SKEL, on the stand-in:
-.venv/bin/python calibrated_kabsch/scripts/make_standin_npz.py --motion exam
+.venv/bin/python scripts/make_trial.py standin-npz --motion exam
 .venv/bin/python scripts/make_skel6dof.py --npz output/skel6dof/skel_export_exam_standin_right.npz \
     --motion exam --sta configs/sta_default.json
-.venv/bin/python calibrated_kabsch/scripts/make_skel6dof_trials.py --npz output/skel6dof/skel6dof_exam_standin_right_seed0.npz
+.venv/bin/python scripts/make_trial.py skel6dof --npz output/skel6dof/skel6dof_exam_standin_right_seed0.npz
 ```
 
 Motion presets (`sim/motion_presets.py`): `knee_bend`, `exam`, `screw_home`, `random`, or any motion CSV
@@ -138,8 +138,8 @@ numbers are untuned starting values. Details, comparison on synthetic trials and
 ```
 python -m calibrated_kabsch run --trial <trial> --pregate --residual-gate --weights huber
 python -m calibrated_kabsch run --trial <trial> --robust-preset full_tukey
-.venv/bin/python calibrated_kabsch/scripts/compare_robust.py        # every preset on four stand-in trials
-.venv/bin/python calibrated_kabsch/scripts/make_robust_viewer.py     # interactive page, every preset on a SKEL 6-DOF npz
+.venv/bin/python scripts/studies/compare_robust.py        # every preset on four stand-in trials
+.venv/bin/python scripts/studies/make_robust_viewer.py     # interactive page, every preset on a SKEL 6-DOF npz
 ```
 
 In Python: `EstimatorConfig(robust=RobustConfig(...))` or `EstimatorConfig(robust=PRESETS['full_huber'])`.

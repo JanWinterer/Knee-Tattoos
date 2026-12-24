@@ -168,7 +168,7 @@ def load(folder: str | Path, expected_config_hash: str | None = None) -> FittedC
     if version != FORMAT_VERSION:
         raise ValueError(
             f'{folder / MODEL_JSON}: model format_version {version!r}, this code reads format {FORMAT_VERSION}. '
-            'Refit the model with this code (python -m calibrated_kabsch.learning fit).'
+            'Refit the model with this code (python -m calibrated_kabsch fit).'
         )
     stored, actual = record.get('config_hash'), fit_hash(record.get('fit', {}))
     if stored != actual:

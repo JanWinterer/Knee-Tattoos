@@ -859,7 +859,7 @@ addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setT
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { legend3D(); dataChanged(); });
 
 $('#footer').innerHTML = ['<b>What this is.</b> A test bench: SKEL skinning plus an STA field with ASSUMED amplitudes, oracle calibration (true bone frames at frame 0, so only the fit is tested), tattoos = skin vertices outside the knee band. Not evidence about real tissue.',
-  ...D.notes, 'Made by calibrated_kabsch/scripts/make_robust_viewer.py (viz/knee_viz/viewers/robust.py). Details: docs/ROBUST_FIT.md.'].map(s => `<p>${s}</p>`).join('');
+  ...D.notes, 'Made by scripts/studies/make_robust_viewer.py (viz/knee_viz/viewers/robust.py). Details: docs/ROBUST_FIT.md.'].map(s => `<p>${s}</p>`).join('');
 buildControls();
 // start at the first frame with a corrupted tattoo, if the start scenario has any
 if (!S.fromHash) { const sc = scData(S.sc); for (let t = 0; t < N && !S.t; t++) for (let k = 0; k < K; k++) if (at(sc.corrupted, t, k)) { S.t = t; break; } }

@@ -1,10 +1,10 @@
 {
- "payload_sha256": "56164104fbf98a38d18741f0939fc7c3e1c81bfe416fedaafb6802b375698274",
+ "payload_sha256": "bf7d7894e4ce55ea4aeeaffdbc5a0de834f7365aa49ff8277292fcd4098d8cca",
  "tree": {
   "label": "TRACKING-ONLY (oracle calibration) \u00b7 STAND-IN mesh (not SKEL), right knee \u00b7 rendered in Blender, tracked by marker_tracking \u00b7 skin drift = stand-in blend skinning, not real soft tissue",
   "lede": "Tattoos on a stand-in mesh (not SKEL) leg, rendered in Blender as colour and depth, tracked by marker_tracking, and turned into the pose of the tibia relative to the femur, pose by pose. The leg is a stand-in mesh, not SKEL.",
   "footer": {
-   "sha256": "7b23a4f83b286002e980ae9dc2d7234b370d54a70139b8263fcbcbd1884dd4d9",
+   "sha256": "50de14cc493243f658a1879cc81715c309a3f48d49c13c6b607719693359bf45",
    "size": 3
   },
   "side": "right",

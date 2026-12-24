@@ -45,7 +45,7 @@ def latest(folder: Path) -> Path:
     runs = sorted(folder.glob('*/run.json'), key=lambda p: p.stat().st_mtime)
     if not runs:
         raise ValueError(
-            f'{folder}: no runner output (<hash>/run.json); run python -m calibrated_kabsch.experiments run'
+            f'{folder}: no runner output (<hash>/run.json); run python -m calibrated_kabsch experiment run'
         )
     return runs[-1].parent
 

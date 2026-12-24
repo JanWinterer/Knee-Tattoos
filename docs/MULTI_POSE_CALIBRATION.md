@@ -169,7 +169,7 @@ slides differently at the same knee pose. That is the hip mismatch case.
 
 ## Results on synthetic data
 
-`calibrated_kabsch/scripts/compare_multi_pose.py`. Calibration on the holds trial; dense skin-vertex
+`scripts/studies/compare_multi_pose.py`. Calibration on the holds trial; dense skin-vertex
 trials, 8 markers per segment; robust fit off; 160 exam frames, all OK. |error| median / max per value,
 deg or mm. All 29 variants are in `output/multi_pose_compare/<trial>/table.csv`, with figures. These are
 tests of the method on SKEL skinning plus an ASSUMED STA field, not evidence about real tissue, and there
@@ -227,7 +227,7 @@ What this shows, and what it does not:
 ## Interactive viewer
 
 ```
-.venv/bin/python calibrated_kabsch/scripts/make_multi_pose_viewer.py   # -> output/multi_pose_viewer/multi_pose_viewer.html
+.venv/bin/python scripts/studies/make_multi_pose_viewer.py   # -> output/multi_pose_viewer/multi_pose_viewer.html
 ```
 
 One self-contained page (about 9 MB, plus about 0.9 MB of inlined three.js and d3; it works offline), with the

@@ -37,18 +37,10 @@ from calibrated_kabsch.experiments.summary import summary
 from calibrated_kabsch.learning.folds import load_fold_data
 from calibrated_kabsch.learning.holds import EXTRA_HOLD_ORDER_DEG, HOLD_MATCH_DEG
 from calibrated_kabsch.learning.labels import dataset_record, run_label
-from calibrated_kabsch.paths import DATASET_CONFIGS, DATASETS, EXPERIMENTS
+from calibrated_kabsch.paths import DATASET_CONFIGS, EXPERIMENTS
 
 FILES = ('errors.csv', 'table.csv', 'summary.csv', 'table.md', 'run.json')
 LABELS = ('SYNTHETIC', 'ASSUMED artefact amplitudes', 'TRACKING-ONLY')
-
-
-def resolve(name: str) -> Path | None:
-    """A dataset folder, or the folder of that name under paths.DATASETS; None if neither holds a dataset."""
-    for folder in (Path(name), DATASETS / name):
-        if (folder / 'dataset.json').exists():
-            return folder
-    return None
 
 
 def assignments(config: ExperimentConfig, rows: dict[str, pd.DataFrame]) -> list[splits.Assignment]:
@@ -74,7 +66,7 @@ def dry_run(config: ExperimentConfig) -> dict:
     """Everything the run would do, nothing fitted: {'ok', 'problems', 'datasets', 'folds', 'lines'}."""
     problems, found, records = [], {}, []
     for name in config.datasets:
-        folder = resolve(name)
+        folder = dataset.find_dataset(name)
         config_file = DATASET_CONFIGS / f'{name}.json'
         record = {'name': name, 'folder': None if folder is None else str(folder)}
         if folder is not None:
@@ -182,10 +174,12 @@ def fold_record(result: FoldResult) -> dict:
 def run(config: ExperimentConfig, root: str | Path = EXPERIMENTS, command: str = '', git: dict | None = None) -> Path:
     """Run the config and write FILES to <root>/<name>/<config_hash>/; returns that folder."""
     start = time.time()
-    folders = {name: resolve(name) for name in config.datasets}
+    folders = {name: dataset.find_dataset(name) for name in config.datasets}
     missing = [n for n, f in folders.items() if f is None]
     if missing:
-        raise FileNotFoundError(f'datasets not found: {missing} (dry-run names the configs that generate them)')
+        raise FileNotFoundError(
+            f'datasets not found: {missing} (experiment dry-run names the configs that generate them)'
+        )
     data = {n: load_fold_data(f, config.split.n_folds) for n, f in folders.items()}
     records = {d.manifest.name: dataset_record(d.manifest) for d in data.values()}
     folds = make_folds(

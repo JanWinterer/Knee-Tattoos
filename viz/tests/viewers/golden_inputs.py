@@ -136,7 +136,7 @@ def demo_inputs(root: Path) -> DemoInputs:
 
 
 def fake_rendered_folder(npz_path: Path, folder: Path, n_per_segment: int = 4, seed: int = 0) -> Path:
-    """A rendered trial folder as make_rendered_trial.py leaves it, with the Blender and tracking steps faked.
+    """A rendered trial folder as make_trial.py rendered leaves it, with the Blender and tracking steps faked.
 
     tattoo_layout.prepare places the tattoos and camera. render/ gets camera.json, markers.json,
     ground_truth.csv (true centres projected with the pinhole model) and flat grey colour frames; tracked/
@@ -199,7 +199,7 @@ def skel_inputs(root: Path) -> SkelInputs:
         'right', root / 'knee_bend_anim_standin_right.npz', motion=short_knee_bend(), compressed=False
     )
     folder = fake_rendered_folder(npz, root / 'standin_right')
-    rendered.build_trial(folder)  # writes the trial files, as make_rendered_trial.py does
+    rendered.build_trial(folder)  # writes the trial files, as make_trial.py rendered does
     trial = trial_io.load(folder)
     result = pipeline.run(trial)
     return SkelInputs(folder, trial, result, pipeline.write(result, folder / 'runs' / 'oracle', trial_folder=folder))

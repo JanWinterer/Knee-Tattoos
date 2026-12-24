@@ -2,7 +2,7 @@
 
 Stand-in: the exam_fixed_hip motion (hip still) on the stand-in body, made 6-DOF with the default STA field
 (seed 0), dense skin-vertex trial with 12 tattoos per segment, as in tests/regression/regression_cases.py.
-SKEL: the local exam_fixed_hip trials of make_skel6dof_trials.py; those tests skip without SKEL exports.
+SKEL: the local exam_fixed_hip trials of make_trial.py skel6dof; those tests skip without SKEL exports.
 Labels: synthetic, ASSUMED STA amplitudes.
 """
 

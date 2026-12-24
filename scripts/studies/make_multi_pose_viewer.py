@@ -1,7 +1,7 @@
 """Interactive page comparing the multi-pose calibration variants: calibrated on the calibration holds,
 evaluated on the exam (hip as in the holds), the exam with the hip still, and the holds themselves.
 
-    python calibrated_kabsch/scripts/make_multi_pose_viewer.py [--n-per-segment 8] [--robust-preset off]
+    python scripts/studies/make_multi_pose_viewer.py [--n-per-segment 8] [--robust-preset off]
         [--out <file.html>]
 
 Trials and variants come from sim/multi_pose_study.py, like in compare_multi_pose.py, so the page and

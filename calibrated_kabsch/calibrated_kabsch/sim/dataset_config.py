@@ -45,6 +45,7 @@ import json
 from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
 
+from calibrated_kabsch import paths
 from calibrated_kabsch.data.dataset import BODY_GENERATORS, HOLDS_MOTION, json_hash
 from calibrated_kabsch.paths import REPO
 from calibrated_kabsch.sim.artefacts.base import (
@@ -278,3 +279,20 @@ def load_dataset_config(path: str | Path) -> DatasetConfig:
         return config_from_dict(json.loads(path.read_text()))
     except (TypeError, ValueError) as error:
         raise ValueError(f'{path}: {error}') from error
+
+
+def check_config_hash(folder: str | Path) -> str | None:
+    """The config hash of configs/datasets/<name>.json, checked against the one the dataset was made with (its
+    dataset.json); a mismatch is refused. None without a config file."""
+    folder = Path(folder)
+    path = paths.DATASET_CONFIGS / f'{folder.name}.json'
+    if not path.exists():
+        return None
+    stored = json.loads((folder / 'dataset.json').read_text())['config_hash']
+    resolved = load_dataset_config(path).config_hash
+    if resolved != stored:
+        raise ValueError(
+            f'{folder}: config hash {stored[:12]} in dataset.json, but {path} resolves to {resolved[:12]}; '
+            'regenerate the dataset or restore its config'
+        )
+    return resolved
