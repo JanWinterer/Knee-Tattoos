@@ -26,7 +26,7 @@ import numpy as np
 import pandas as pd
 
 from calibrated_kabsch.core.correction.calibration import POLICY
-from calibrated_kabsch.data import dataset
+from calibrated_kabsch.data import dataset, io
 from calibrated_kabsch.experiments import splits, stress_tables
 from calibrated_kabsch.experiments.config import ExperimentConfig
 from calibrated_kabsch.experiments.evaluate import FoldResult, as_recorded, evaluate, make_folds
@@ -78,7 +78,7 @@ def dry_run(config: ExperimentConfig) -> dict:
             hold_angles = manifest.config.get('hold_flexions_deg')
             record['bodies'] = int(manifest.shards['body_id'].nunique())
         elif config_file.exists():
-            hold_angles = json.loads(config_file.read_text()).get('hold_flexions_deg')
+            hold_angles = io.read_config(config_file).get('hold_flexions_deg')
             record['generate'] = (
                 f'python -m calibrated_kabsch generate --config {config_file.relative_to(DATASET_CONFIGS.parents[1])}'
             )

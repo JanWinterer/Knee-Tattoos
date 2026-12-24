@@ -42,6 +42,13 @@ def run_record(folder: Path) -> dict:
     return record
 
 
+def check_dataset(folder: Path, dataset: str) -> None:
+    """Refuses a run that does not include this dataset, so a page never shows results of other bodies as its own."""
+    names = [Path(d).name for d in run_record(folder)['config']['datasets']]
+    if dataset not in names:
+        raise ValueError(f'{folder}: a run on {", ".join(names)}, the page shows {dataset}; give another run or none')
+
+
 def source_line(folder: Path) -> str:
     record = run_record(folder)
     return f'{record["config"]["name"]} ({record["config_hash"][:12]})'

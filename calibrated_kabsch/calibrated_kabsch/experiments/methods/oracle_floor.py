@@ -47,4 +47,4 @@ def estimate(state, body: EvalBody) -> list[Estimate]:
     return [replace(e, band=None) for e in apply(oracle_floor(body.targets), body, 'oracle_floor', 0)]
 
 
-METHOD = Method('oracle_floor', LABEL, no_fit, estimate, oracle=True)
+METHOD = Method('oracle_floor', LABEL, no_fit, estimate, oracle=True, uses_holds=False)

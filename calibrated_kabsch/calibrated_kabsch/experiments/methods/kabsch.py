@@ -9,4 +9,4 @@ def estimate(state, body: EvalBody):
     return apply(None, body, 'kabsch', 0)
 
 
-METHOD = Method('kabsch', 'plain Kabsch (oracle reference-hold calibration)', no_fit, estimate)
+METHOD = Method('kabsch', 'plain Kabsch (oracle reference-hold calibration)', no_fit, estimate, uses_holds=False)

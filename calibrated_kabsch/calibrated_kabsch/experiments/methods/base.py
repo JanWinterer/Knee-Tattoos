@@ -56,6 +56,7 @@ class EvalBody:
     order: list[HoldObservation]
     ks: tuple[int, ...]
     tags: dict = field(default_factory=dict)  # extra columns of its rows, e.g. the stress test
+    lost_ks: tuple[int, ...] = ()  # K it reaches normally, but not in this version
 
     @property
     def extra_holds(self) -> int:
@@ -158,7 +159,8 @@ def apply_prior(prior: Prior, body: EvalBody, method: str, noise: PredictiveNois
 class Method:
     """A registry entry. name: the id used in configs and saved files. fit(fold) -> (state, record), the record ready
     for JSON. estimate(state, body) -> one Estimate per K and motion. oracle: uses the test body's truth, a reference
-    and never a result. same_family: needs training bodies of each test body's family."""
+    and never a result. same_family: needs training bodies of each test body's family. uses_holds: one Estimate per K of
+    the body, otherwise a single one with holds 0."""
 
     name: str
     label: str
@@ -166,6 +168,7 @@ class Method:
     estimate: Callable[[object, EvalBody], list[Estimate]]
     oracle: bool = False
     same_family: bool = False
+    uses_holds: bool = True
 
 
 def no_fit(fold: Fold) -> tuple[None, dict]:

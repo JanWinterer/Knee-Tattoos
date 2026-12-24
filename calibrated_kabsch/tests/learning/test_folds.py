@@ -1,5 +1,7 @@
 """The split by body (learning/folds.py)."""
 
+from dataclasses import replace
+
 import pandas as pd
 import pytest
 
@@ -35,3 +37,12 @@ def test_loading_some_bodies_leaves_the_split_unchanged(tiny):
     some = folds.load_fold_data(tiny, bodies=every.bodies[:2])
     assert some.bodies == every.bodies[:2] and some.fold_of == every.fold_of
     assert set(some.tuning_bodies(some.bodies)) == set(some.bodies)
+
+
+@pytest.mark.slow
+def test_a_dataset_too_small_to_split_can_still_be_loaded(tiny):
+    d = folds.load_fold_data(tiny)
+    lonely = replace(d, rows=d.rows[d.rows['body_id'] == d.bodies[0]])  # one body of its mix
+    assert lonely.bodies == d.bodies
+    with pytest.raises(ValueError, match='at least 2'):
+        _ = lonely.fold_of

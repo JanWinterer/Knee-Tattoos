@@ -124,10 +124,11 @@ def write_viewer_files(root: Path) -> Path:
     return root
 
 
-def runner_folder(root: Path, name: str, split: str = 'body_kfold') -> Path:
+def runner_folder(root: Path, name: str, split: str = 'body_kfold', datasets: tuple = (DATASET,)) -> Path:
     folder = root / name / ('c' * 40)
     folder.mkdir(parents=True)
-    record = {'config': {'name': name, 'split': {'type': split}}, 'config_hash': 'c' * 40}
+    config = {'name': name, 'split': {'type': split}, 'datasets': list(datasets)}
+    record = {'config': config, 'config_hash': 'c' * 40}
     (folder / 'run.json').write_text(json.dumps(record))
     return folder
 

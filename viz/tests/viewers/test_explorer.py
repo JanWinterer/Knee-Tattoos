@@ -98,6 +98,9 @@ def test_a_run_without_other_results_still_has_its_error_table(inputs):
 
 
 def test_refuses_files_that_do_not_belong_together(inputs, tmp_path):
+    other = ef.runner_folder(tmp_path, 'other', datasets=('toy_strict_c05',))
+    with pytest.raises(ValueError, match='a run on toy_strict_c05'):
+        explorer.explorer_payload(explorer.ExplorerInputs(inputs.files, stress=other))
     with pytest.raises(ValueError, match='missing'):
         explorer.explorer_payload(explorer.ExplorerInputs(tmp_path / 'nothing'))
     other_mesh = shutil.copytree(inputs.files, tmp_path / 'other_mesh')

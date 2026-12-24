@@ -126,7 +126,9 @@ def test_leave_family_out_cross_body_model_and_amplitude_shift_run(tiny, tiny_tw
 def test_dry_run_names_a_missing_dataset_and_its_generate_command(tmp_path, monkeypatch):
     configs = tmp_path / 'configs' / 'datasets'
     configs.mkdir(parents=True)
-    (configs / 'future.json').write_text(json.dumps({'hold_flexions_deg': [0, 15, 30, 60, 90, 110]}))
+    (configs / 'base.json').write_text(json.dumps({'hold_flexions_deg': [0, 15, 30, 60, 90, 110]}))
+    future = {'name': 'future', 'label': 'synthetic', 'extends': 'base'}  # the holds are in the config it extends
+    (configs / 'future.json').write_text(json.dumps(future))
     monkeypatch.setattr(runner, 'DATASET_CONFIGS', configs)
     monkeypatch.setattr(paths, 'DATASETS', tmp_path / 'datasets')
     check = runner.dry_run(config_for('future', ks=[0, 5]))

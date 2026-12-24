@@ -58,4 +58,4 @@ def estimate(state, body: EvalBody) -> list[Estimate]:
     ]
 
 
-METHOD = Method('oracle_angle', LABEL, no_fit, estimate, oracle=True)
+METHOD = Method('oracle_angle', LABEL, no_fit, estimate, oracle=True, uses_holds=False)

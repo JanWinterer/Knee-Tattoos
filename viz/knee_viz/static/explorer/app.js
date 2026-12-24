@@ -46,13 +46,15 @@ function mark() {
 }
 function toggle(what) { state.show[what] = !state.show[what]; refresh(what in METHOD); }
 $('#body').onchange = e => setBody(e.target.value); $('#dof').onchange = e => { state.dof = e.target.value; refresh(); };
-const step = by => setBody(names[(names.indexOf(state.body) + by + names.length) % names.length]);
+const step = by => setBody(names[(names.indexOf(wanted) + by + names.length) % names.length]);
 $('#prev').onclick = () => step(-1); $('#next').onclick = () => step(1);
 
 /* one body */
+let wanted = null;   // the body asked for last: unpacking takes a moment, and a newer choice must win
 async function setBody(id) {
-  const target = DATA.bodies[id]; if (!opened.has(id)) opened.set(id, await openBody(target.pack)); else { const g = opened.get(id); opened.delete(id); opened.set(id, g); }
+  wanted = id; const target = DATA.bodies[id]; if (!opened.has(id)) opened.set(id, await openBody(target.pack)); else { const g = opened.get(id); opened.delete(id); opened.set(id, g); }
   if (opened.size > 4) opened.delete(opened.keys().next().value);
+  if (wanted !== id) return;
   state.body = id; meta = target; get = opened.get(id); if (!(state.motion in meta.frames)) state.motion = Object.keys(meta.frames)[0];
   setMotion(state.motion);
 }

@@ -10,8 +10,11 @@ from calibrated_kabsch.core.segment_fit import fit_segment_with_info
 from calibrated_kabsch.data.dataset import HOLDS_MOTION
 from calibrated_kabsch.data.trial import Trial
 from calibrated_kabsch.experiments import config as cfg
-from calibrated_kabsch.experiments import runner
-from calibrated_kabsch.experiments.stress import FITS, STRESSES, Condition, StressConfig, disturbed
+from calibrated_kabsch.experiments import runner, stress
+from calibrated_kabsch.experiments.evaluate import evaluate, kfold
+from calibrated_kabsch.experiments.stress import FITS, STRESSES, Condition, Stress, StressConfig, disturbed
+from calibrated_kabsch.experiments.stress_tables import frame_errors
+from calibrated_kabsch.learning.folds import load_fold_data
 
 SEGMENT_MAP = {m: ('FEMUR' if m < 8 else 'TIBIA', True) for m in range(16)}
 N_FRAMES = 200
@@ -59,6 +62,13 @@ def test_outliers_move_one_or_two_tattoos_per_segment_by_20_mm(trial):
         assert set(segment.sum(axis=1)) == {0, 1, 2}
 
 
+def test_outliers_are_the_same_ones_at_every_level(trial):
+    few, many = (shift_mm(trial, change(trial, 'outliers', x)) for x in (5.0, 25.0))
+    hit = np.linalg.norm(few, axis=1) > 1e-6
+    assert 0 < hit.sum() < (np.linalg.norm(many, axis=1) > 1e-6).sum()
+    np.testing.assert_array_equal(many[hit], few[hit])
+
+
 def test_fewer_tattoos_keep_the_first_of_each_segment(trial):
     few = change(trial, 'tattoos_per_segment', 3.0)
     assert all(set(points) == {0, 1, 2, 8, 9, 10} for points in few.markers.values())
@@ -97,7 +107,7 @@ def test_a_line_of_tattoos_is_refused_by_the_stricter_check_only():
     assert status['plain'] == 'OK' and status['plain_line_3mm'] == 'COLLINEAR'
 
 
-STRESS = {'levels': {'missing_tattoos': [0, 60], 'tattoos_per_segment': [8, 3]}, 'fits': ['plain', 'robust']}
+STRESS = {'levels': {'missing_tattoos': [0, 60], 'tattoos_per_segment': [4, 3]}, 'fits': ['plain', 'robust']}  # tiny: 4
 RAW = {
     'name': 'e_stress',
     'datasets': ['skel_pop32_c00'],
@@ -154,7 +164,7 @@ def test_the_undisturbed_level_reproduces_the_normal_run(runs):
     stressed, plain = runs
     errors = read(plain, 'errors.csv')
     table = read(stressed, 'stress.csv')
-    for name, level in (('missing_tattoos', 0), ('tattoos_per_segment', 8)):
+    for name, level in (('missing_tattoos', 0), ('tattoos_per_segment', 4)):
         rows = table[(table['stress'] == name) & (table['level'] == level) & (table['fit'] == 'plain')]
         for dof in ('flexion_deg', 'varus_deg', 'ie_deg'):
             want = errors.groupby(['method', 'holds'])[dof].apply(lambda e: np.sqrt(np.mean(np.square(e.dropna()))))
@@ -177,3 +187,42 @@ def test_files_labels_and_the_share_without_an_estimate(runs):
     assert bodies['body_id'].nunique() == 6 and (table['n_bodies'] == 6).all()
     pooled = bodies.groupby(['stress', 'level', 'fit', 'method', 'holds', 'dof'])['n_estimated'].sum()
     assert pooled.sum() == table['n_estimated'].sum()
+
+
+@pytest.mark.slow
+def test_a_lost_hold_costs_its_k_and_changes_no_other(tiny, monkeypatch):
+    """Without a usable 30 deg hold (the second extra one) K = 1 stays as it was, and K = 2 and 3 have no estimate
+    instead of moving on to the next hold. Without the reference hold nothing is left: Kabsch is calibrated on it."""
+    d = load_fold_data(tiny)
+    indices = {d.trials[b][HOLDS_MOTION].name: [h.index for h in d.orders[b]] for b in d.bodies}
+
+    def lose(trial, rank, rng):
+        if trial.name not in indices:
+            return trial.markers  # a motion
+        gone = set(trial.calib_poses[indices[trial.name][int(rank)]])
+        return {f: {} if f in gone else trial.markers[f] for f in trial.frames}
+
+    monkeypatch.setitem(stress.STRESSES, 'lose', Stress('Lost hold', 'rank', None, True, lose))
+    monkeypatch.setattr(stress, 'check_layout', lambda *a: None)
+    ks = (0, 1, 2, 3)
+    bodies = stress.stressed_bodies(d, StressConfig({'lose': [-1, 2, 0]}, ['plain']), ks, seed=0, workers=1)
+    assert {b.lost_ks for v in bodies.values() for b in v if b.tags['stress'] and b.tags['level'] == 2} == {(2, 3)}
+    folds = evaluate(kfold(d, ks)[:1], ('kabsch', 'holds_only', 'row_A'), lambda fold, body_id: bodies[body_id])
+    errors = pd.concat([frame_errors(fold) for fold in folds])
+    seen = errors.groupby(['stress', 'level', 'method', 'holds'])['flexion_deg'].agg(['count', 'size'])
+    assert (seen['size'] == seen['size'].iloc[0]).all()  # every K has every frame, with or without an estimate
+    for method in ('holds_only', 'row_A'):
+        assert (seen.loc[('lose', 2.0, method), 'count'] > 0).tolist() == [True, True, False, False]
+        assert (seen.loc[('lose', 0.0, method), 'count'] == 0).all()
+        usual, now = (errors[(errors['stress'] == s) & (errors['level'] == x)] for s, x in (('', 0.0), ('lose', 2.0)))
+        one = [e[(e['method'] == method) & (e['holds'] == 1)]['flexion_deg'].to_numpy() for e in (usual, now)]
+        np.testing.assert_array_equal(*one)
+    assert seen.loc[('lose', 2.0, 'kabsch', 0), 'count'] == seen.loc[('', 0.0, 'kabsch', 0), 'count'] > 0
+    assert seen.loc[('lose', 0.0, 'kabsch', 0), 'count'] == 0
+
+
+@pytest.mark.slow
+def test_the_first_level_must_be_the_number_of_tattoos_the_dataset_has(tiny):
+    d = load_fold_data(tiny)
+    with pytest.raises(ValueError, match="starts at 8, but .* has {'FEMUR': 4, 'TIBIA': 4}"):
+        stress.stressed_bodies(d, StressConfig({'tattoos_per_segment': [8, 3]}, ['plain']), (0,), seed=0, workers=1)

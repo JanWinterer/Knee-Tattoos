@@ -69,6 +69,13 @@ def test_only_splits_by_body_are_shown(tmp_path):
         results.source_line(folder)
 
 
+def test_a_run_on_other_bodies_is_refused(tmp_path):
+    folder = ef.runner_folder(tmp_path, 'other', datasets=('toy_strict_c05', '/data/toy_strict_c09'))
+    results.check_dataset(folder, 'toy_strict_c09')
+    with pytest.raises(ValueError, match='a run on toy_strict_c05, toy_strict_c09, the page shows toy_strict_c00'):
+        results.check_dataset(folder, ef.DATASET)
+
+
 def test_latest_is_the_newest_run(tmp_path):
     for i, name in enumerate(('new', 'old')):
         (tmp_path / name).mkdir()

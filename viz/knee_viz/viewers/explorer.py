@@ -213,7 +213,10 @@ def table_payload(table: pd.DataFrame, source: str) -> dict:
 
 
 def result_tables(inputs: ExplorerInputs, dataset: str, vs_k: pd.DataFrame) -> dict:
-    """Tab id -> table, or None where this run has no such result."""
+    """Tab id -> table, or None where this run has no such result. Every run must include the dataset of the page."""
+    for folder in (inputs.e0, inputs.coverage, inputs.stress, inputs.sta_off):
+        if folder is not None:
+            results.check_dataset(folder, dataset)
     out = dict.fromkeys(('floor', 'bands', 'coverage', 'stress', 'sta_off', 'layout'))
     out['vs_k'] = table_payload(vs_k, f'viewer files {inputs.files.name}, every body and motion')
     if inputs.e0 is not None:

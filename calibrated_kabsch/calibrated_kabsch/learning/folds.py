@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 
 import numpy as np
@@ -91,7 +92,7 @@ class FoldData:
     folder: Path
     manifest: dataset.Manifest
     rows: pd.DataFrame
-    fold_of: dict[str, int]
+    n_folds: int
     family_of: dict[str, str]
     trials: dict[str, dict[str, Trial]]
     targets: dict[str, dict[str, Targets]]
@@ -102,6 +103,11 @@ class FoldData:
     @property
     def bodies(self) -> list[str]:
         return sorted(self.trials)
+
+    @cached_property
+    def fold_of(self) -> dict[str, int]:
+        """Body id -> test fold. Made when asked for: a dataset too small to split can still be loaded."""
+        return fold_split(self.rows, self.n_folds)
 
     def tuning_bodies(self, bodies: list[str]) -> dict[str, TuningBody]:
         """What the inner cross-validation needs of these training bodies, and of no other body."""
@@ -132,7 +138,7 @@ def load_fold_data(folder: str | Path, n_folds: int = N_FOLDS, bodies: list[str]
         folder=folder,
         manifest=manifest,
         rows=rows,
-        fold_of=fold_split(rows, n_folds),
+        n_folds=n_folds,
         family_of={b: skin_family(m) for b, m in mix_of.items()},
         trials=trials,
         targets=targets,

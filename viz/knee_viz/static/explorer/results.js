@@ -108,8 +108,10 @@ const TABS = {
     const byMethod = get => (rows, levels) => shown().map(m => ({name: METHOD[m].name, color: COLOR[m], points: 4, y: levels.map(v => { const r = rows.find(r => r.method === m && r.level === v); return r && fin(get(r)) ? get(r) : null; })})).filter(s => s.y.some(fin));
     const label = {median: 'median |error|', p95: '95th percentile of |error|', rmse: 'RMSE'}[state.metric];
     grid.append(el('p', {class: 'rowname'}, `${DOF[d].name}, ${label} (${DOF[d].unit}) at K = ${k}`)); for (const t of tests) grid.append(cell(t, NAMES[t][0], byMethod(r => r[state.metric]), {yRange: [0, top], unit: unitOf(d)}));
-    grid.append(el('p', {class: 'rowname'}, 'Frames without an estimate (%), the same for every method'));
-    for (const t of tests) grid.append(cell(t, NAMES[t][0], (rows, levels) => [{name: 'no estimate', color: '--truth', points: 4, y: levels.map(v => 100 * (rows.find(r => r.level === v)?.no_estimate_share ?? NaN))}], {yRange: [0, Math.max(last, 5)], unit: ' %', digits: 1}));
+    const share = r => 100 * r.no_estimate_share, shares = {}; for (const r of all) (shares[`${r.fit} ${r.stress} ${r.level}`] ??= new Set()).add(r.no_estimate_share);
+    const same = Object.values(shares).every(s => s.size === 1);   // not when a method lost a calibration hold
+    grid.append(el('p', {class: 'rowname'}, `Frames without an estimate (%)${same ? ', the same for every method' : ''}`));
+    for (const t of tests) grid.append(cell(t, NAMES[t][0], !same ? byMethod(share) : (rows, levels) => [{name: 'no estimate', color: '--truth', points: 4, y: levels.map(v => 100 * (rows.find(r => r.level === v)?.no_estimate_share ?? NaN))}], {yRange: [0, Math.max(last, 5)], unit: ' %', digits: 1}));
     if (['flexion_deg', 'varus_deg'].includes(d)) { grid.append(el('p', {class: 'rowname'}, 'True value inside the 95 % band (%)')); for (const t of tests) grid.append(cell(t, NAMES[t][0], byMethod(r => fin(r.coverage_95) ? 100 * r.coverage_95 : null), {yRange: [0, 102], refs: [{name: 'target', y: 95}], unit: ' %', digits: 1})); }
     out.append(grid); return 'stress';
   }},

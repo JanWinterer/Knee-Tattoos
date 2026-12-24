@@ -5,11 +5,14 @@ Every level is a test setting, not a measurement of a camera. An experiment conf
 
     "stress": {"levels": {"camera_noise": [0, 1, 2, 4]}, "fits": ["plain", "robust"]}
 
-levels: per disturbance, the undisturbed level first. fits: names of FITS, the estimator settings for the test bodies'
+levels: per disturbance, the undisturbed level first (tattoos per segment: the number the dataset has). fits: names of FITS, the estimator settings for the test bodies'
 motions and holds; the priors are always trained with the plain fit.
 
 The random draws of a body, motion and disturbance are the same at every level: a tattoo missing at 10 % is also missing
-at 25 %, and the noise only grows.
+at 25 %, a frame with outliers at 5 % has the same ones at 10 %, and the noise only grows.
+
+K keeps its meaning under disturbance: the reference hold and the first K extra holds of the undisturbed body. If one of
+them has no usable frame left, that K has no estimate, and its frames count as such.
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ import logging
 import zlib
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
+from itertools import takewhile
 
 import numpy as np
 
@@ -30,7 +34,7 @@ from calibrated_kabsch.data.outliers import Markers, add_gross_outliers
 from calibrated_kabsch.data.trial import Trial
 from calibrated_kabsch.experiments.methods.base import EvalBody, make_eval_body
 from calibrated_kabsch.learning.folds import FoldData, body_targets
-from calibrated_kabsch.learning.holds import hold_observations, hold_order
+from calibrated_kabsch.learning.holds import hold_observations
 
 OUTLIER_MM = 20.0
 MAX_WORKERS = 6
@@ -41,11 +45,12 @@ logger = logging.getLogger(__name__)
 @dataclass(frozen=True)
 class Stress:
     """A registry entry. disturb(trial, level, rng) -> the disturbed markers; undisturbed: the level that changes
-    nothing; on_holds: the calibration holds are disturbed too, not only the motions."""
+    nothing, None if that depends on the dataset; on_holds: the calibration holds are disturbed too, not only the
+    motions."""
 
     label: str
     unit: str
-    undisturbed: float
+    undisturbed: float | None
     on_holds: bool
     disturb: Callable[[Trial, float, np.random.Generator], Markers]
 
@@ -68,7 +73,9 @@ def missing_tattoos(trial: Trial, percent: float, rng: np.random.Generator) -> M
 
 def outliers(trial: Trial, percent: float, rng: np.random.Generator) -> Markers:
     """In this share of the frames one or two tattoos per segment jump OUTLIER_MM in a random direction."""
-    return add_gross_outliers(trial.markers, trial.segment_map, percent / 100.0, OUTLIER_MM, rng, skip_frames=[])[0]
+    everywhere, _ = add_gross_outliers(trial.markers, trial.segment_map, 1.0, OUTLIER_MM, rng, skip_frames=[])
+    hit = set(rng.permutation(trial.frames)[: round(percent / 100.0 * len(trial.frames))].tolist())
+    return {f: everywhere[f] if f in hit else trial.markers[f] for f in trial.frames}
 
 
 def tattoos_per_segment(trial: Trial, number: float, rng: np.random.Generator) -> Markers:
@@ -84,7 +91,7 @@ STRESSES: dict[str, Stress] = {
     'camera_noise': Stress('Extra camera noise', 'mm sd per axis', 0, True, camera_noise),
     'missing_tattoos': Stress('Missing tattoos', '% of sightings', 0, False, missing_tattoos),
     'outliers': Stress(f'Outliers ({OUTLIER_MM:g} mm)', '% of frames', 0, False, outliers),
-    'tattoos_per_segment': Stress('Tattoos per segment', 'tattoos', 8, True, tattoos_per_segment),
+    'tattoos_per_segment': Stress('Tattoos per segment', 'tattoos', None, True, tattoos_per_segment),
 }
 
 
@@ -116,10 +123,11 @@ class StressConfig:
         if unknown := set(self.levels) - set(STRESSES):
             raise ValueError(f'stress levels {sorted(unknown)}; known: {list(STRESSES)}')
         for name, levels in self.levels.items():
-            if not levels or levels[0] != STRESSES[name].undisturbed or len(set(levels)) != len(levels):
+            first = STRESSES[name].undisturbed
+            if not levels or first not in (None, levels[0]) or len(set(levels)) != len(levels):
                 raise ValueError(
-                    f'stress levels of {name}: each once, first the undisturbed level '
-                    f'{STRESSES[name].undisturbed:g}, got {levels}'
+                    f'stress levels of {name}: each once, first the undisturbed level'
+                    f'{"" if first is None else f" {first:g}"}, got {levels}'
                 )
         if not self.levels:
             raise ValueError(f'stress levels: at least one of {list(STRESSES)}')
@@ -164,6 +172,7 @@ class BodyTask:
     body_id: str
     family: str
     trials: dict[str, Trial]
+    hold_indices: list[int]  # its holds in order, undisturbed
     conditions: list[Condition]
     ks: tuple[int, ...]
     seed: int
@@ -175,18 +184,35 @@ def stressed_body(task: BodyTask) -> tuple[str, list[EvalBody]]:
     for c in task.conditions:
         trials = {motion: disturbed(t, c, task.body_id, motion, task.seed) for motion, t in task.trials.items()}
         targets = body_targets(trials, FITS[c.fit].estimator)
-        order = hold_order(hold_observations(trials[HOLDS_MOTION], targets[HOLDS_MOTION]))
+        usable = {h.index: h for h in hold_observations(trials[HOLDS_MOTION], targets[HOLDS_MOTION])}
+        order = [usable[i] for i in takewhile(usable.__contains__, task.hold_indices)]
         tags = {'stress': c.stress, 'level': c.level, 'fit': c.fit}
-        out.append(make_eval_body(task.body_id, task.family, targets, order, task.ks, tags))
+        body = make_eval_body(task.body_id, task.family, targets, order, task.ks, tags)
+        lost = tuple(k for k in task.ks if len(order) <= k < len(task.hold_indices))
+        out.append(replace(body, lost_ks=lost))
     return task.body_id, out
+
+
+def check_layout(d: FoldData, config: StressConfig) -> None:
+    """The undisturbed level of tattoos_per_segment must be the number the dataset has, or its rows lie."""
+    if 'tattoos_per_segment' not in config.levels:
+        return
+    said = config.levels['tattoos_per_segment'][0]
+    for body_id in d.bodies:
+        segments = [s for s, _ in d.trials[body_id][HOLDS_MOTION].segment_map.values()]
+        if any(segments.count(seg) != said for seg in SEGMENTS):
+            found = {seg: segments.count(seg) for seg in SEGMENTS}
+            raise ValueError(f'tattoos_per_segment starts at {said:g}, but {body_id} has {found}')
 
 
 def stressed_bodies(
     d: FoldData, config: StressConfig, ks: tuple[int, ...], seed: int, workers: int | None = None
 ) -> dict[str, list[EvalBody]]:
     """body id -> the body under every condition, for every body of a dataset."""
+    check_layout(d, config)
     conditions = config.conditions()
-    tasks = [BodyTask(b, d.family_of[b], d.trials[b], conditions, tuple(ks), seed) for b in d.bodies]
+    holds = {b: [h.index for h in d.orders[b]] for b in d.bodies}
+    tasks = [BodyTask(b, d.family_of[b], d.trials[b], holds[b], conditions, tuple(ks), seed) for b in d.bodies]
     workers = workers or parallel.default_workers(MAX_WORKERS)
     logger.info('%d bodies under %d conditions, %d workers', len(tasks), len(conditions), workers)
     results: Iterator = (

@@ -19,10 +19,12 @@ STEPS = """
     values: cells('#values tbody tr'), tracking: cells('#tracking tbody tr'), methods: cells('#values thead tr')[0].slice(2), focus: document.querySelectorAll('#focus .line').length, areas: document.querySelectorAll('#focus .area').length, meshes: leg.count().meshes, geometries: leg.count().geometries}; out.steps.push(s); return s; };
   try {
     await ready; look('start');
+    const slow = setBody('b1'); await setBody('b0'); await slow; out.newest = state.body;   // b0 is open already, b1 is not
+    $('#next').click(); $('#next').click(); out.twice = wanted; await setBody('b0');
     press('#k', '1'); setFrame(2); look('K 1, frame 2');
     setFrame(4); look('no estimate');
     await setBody('b1'); setFrame(1); look('other body');
-    press('#k', '2'); look('K above its holds');
+    press('#k', '2'); look('K above its holds'); out.frozen = leg.bones.row_A.FEMUR.visible;
     press('#motion', 'Random'); press('#k', '0'); setFrame(3); look('other motion');
     press('#methods', 'Kabsch'); look('without Kabsch'); out.hidden = leg.bones.kabsch.FEMUR.visible; press('#methods', 'Kabsch');
     press('#magnify', '×10'); const at = o => new THREE.Vector3().setFromMatrixPosition(o.matrix), b = leg.bones; out.magnified = at(b.kabsch.FEMUR).distanceTo(at(b.truth.FEMUR));
@@ -95,6 +97,7 @@ def test_a_frame_without_an_estimate_says_so(used):
 
 def test_a_k_above_the_holds_of_a_body_is_left_out(used):
     step = used['K above its holds']
+    assert used['frozen'] is False  # its bones leave the 3D view
     assert step['methods'] == ['Kabsch'] and step['info'] == 'This body has only 1 extra holds, fewer than K = 2.'
 
 
@@ -102,6 +105,10 @@ def test_switching_bodies_leaves_nothing_behind(used):
     """One skin, one ball per tattoo, truth and three methods with two bones each; four shapes on the graphics card."""
     counts = [(used[s]['meshes'], used[s]['geometries']) for s in ('start', 'other body', 'back')]
     assert counts == [(1 + 4 + 8, 4), (1 + 6 + 8, 4), (1 + 4 + 8, 4)]
+
+
+def test_the_body_chosen_last_is_shown(used):
+    assert used['newest'] == 'b0' and used['twice'] == 'b0'  # next twice, of two bodies
 
 
 def test_methods_can_be_hidden_everywhere(used):

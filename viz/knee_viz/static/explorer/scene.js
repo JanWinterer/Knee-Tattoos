@@ -50,7 +50,7 @@ class LegScene {
     const rot = k => R.data[(9 * lead + k) * P + p], pos = k => t.data[(3 * lead + k) * P + p];
     return Number.isFinite(rot(0)) ? mat4([rot(0), rot(1), rot(2), pos(0), rot(3), rot(4), rot(5), pos(1), rot(6), rot(7), rot(8), pos(2)]) : null;
   }
-  /* runs: method id -> run index; shown: what is visible; factor: error magnifier (1: as estimated) */
+  /* runs: method id -> run index, a method without an estimate at this K is left out and not drawn; shown: what is visible; factor: error magnifier (1: as estimated) */
   setFrame(p, runs, shown, factor) {
     const skin = this.m('skin'), V = skin.shape[0], xyz = this.skin.geometry.attributes.position;
     this.skin.visible = shown.skin; this.tattoos.visible = shown.tattoos;
@@ -59,7 +59,7 @@ class LegScene {
     this.tattoos.children.forEach((o, n) => { const at = c => dots.data[(3 * n + c) * dots.P + p]; o.visible = Number.isFinite(at(0)); if (o.visible) o.position.set(at(0), at(1), at(2)); });
     ['FEMUR', 'TIBIA'].forEach((seg, s) => {
       const truth = this.pose(null, s, p), t = this.bones.truth[seg]; t.visible = shown.truth; t.matrix.copy(truth);
-      for (const id in runs) { const o = this.bones[id][seg], T = this.pose(runs[id], s, p); o.visible = shown[id] && T !== null; if (T) o.matrix.copy(factor === 1 ? T : exaggerated(truth, T, factor)); }
+      for (const id in this.bones) { if (id === 'truth') continue; const o = this.bones[id][seg], T = id in runs ? this.pose(runs[id], s, p) : null; o.visible = shown[id] && T !== null; if (T) o.matrix.copy(factor === 1 ? T : exaggerated(truth, T, factor)); }
     });
   }
   setView(name, p) {   // around the true knee at frame p; lateral is -x for a right leg

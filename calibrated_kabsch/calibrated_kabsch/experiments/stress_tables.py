@@ -8,6 +8,8 @@ predictive band (flexion and varus, methods with a band). The undisturbed level 
 
 from __future__ import annotations
 
+from itertools import product
+
 import numpy as np
 import pandas as pd
 
@@ -16,6 +18,7 @@ from calibrated_kabsch.core.knee_angles import DOF
 from calibrated_kabsch.evaluation.error_table import error_stats, n_finite
 from calibrated_kabsch.evaluation.uncertainty import coverage
 from calibrated_kabsch.experiments.evaluate import FoldResult
+from calibrated_kabsch.experiments.methods import METHODS
 from calibrated_kabsch.experiments.stress import FITS, STRESSES, StressConfig
 
 GROUP = ['stress', 'level', 'fit', 'method', 'holds']
@@ -23,14 +26,19 @@ STRESS_LABEL = 'disturbance levels are test settings, not measurements'
 
 
 def frame_errors(result: FoldResult) -> pd.DataFrame:
-    """Per frame: the condition, body, method, K, the error of every DOF and the predictive sd."""
+    """Per frame: the condition, body, method, K, the error of every DOF and the predictive sd. A K the body lost under
+    the condition has every frame, without an estimate."""
     parts = []
     for r in result.bodies:
+        body = {**r.body.tags, 'body_id': r.body.body_id, 'family': r.body.family}
         for e in (e for part in r.estimates.values() for e in part):
             nan = np.full(len(e.targets.frames), np.nan)
             columns = {**e.errors, **{f'psd_{dof}': e.predictive_sd.get(dof, nan) for dof in SD_DOFS}}
-            source = {'body_id': r.body.body_id, 'family': r.body.family, 'method': e.method, 'holds': e.holds}
-            parts.append(pd.DataFrame(columns).assign(**r.body.tags, **source, motion=e.motion))
+            parts.append(pd.DataFrame(columns).assign(**body, method=e.method, holds=e.holds, motion=e.motion))
+        for method, k in product((m for m in r.estimates if METHODS[m].uses_holds), r.body.lost_ks):
+            for motion, t in r.body.targets.items():
+                nothing = dict.fromkeys([*DOF, *(f'psd_{dof}' for dof in SD_DOFS)], np.full(len(t.frames), np.nan))
+                parts.append(pd.DataFrame(nothing).assign(**body, method=method, holds=k, motion=motion))
     return pd.concat(parts, ignore_index=True)
 
 
