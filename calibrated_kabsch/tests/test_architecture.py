@@ -12,16 +12,17 @@ PKG = Path(__file__).resolve().parents[1] / 'calibrated_kabsch'
 ALLOWED = {
     'core': {'core'},
     'data': {'core', 'data', 'paths'},
-    'sim': {'core', 'data', 'sim', 'paths'},
+    'sim': {'core', 'data', 'parallel', 'sim', 'paths'},
     'evaluation': {'core', 'data', 'evaluation'},
     # training side of the correction: sees truth through data, never sim, pipeline or experiments.
     # paths: the preview file names knee_viz reads.
     'learning': {'core', 'data', 'learning', 'paths'},
     'pipeline': {'core', 'data', 'evaluation', 'paths'},
     # methods, configs, splits and the runner, on top of learning, never sim or pipeline.
-    'experiments': {'core', 'data', 'evaluation', 'experiments', 'learning', 'paths'},
+    'experiments': {'core', 'data', 'evaluation', 'experiments', 'learning', 'parallel', 'paths'},
     'correction_run': {'core', 'data', 'paths'},  # the estimate command with the learned correction
     'paths': set(),
+    'parallel': set(),  # the process pool
     # one file per command; numbers only: figures are in viz/knee_viz.
     'commands': {'commands', 'core', 'correction_run', 'data', 'experiments', 'learning', 'pipeline', 'paths', 'sim'},
     'cli': {'commands'},

@@ -8,7 +8,7 @@ families the shard seed, shard_seed(recording_seed, body seed, motion), so every
 
 The folder (dataset.json, manifest.csv, shards/) depends only on the config and the code: generating twice
 gives the same bytes, whatever the number of workers. Each worker runs numpy (and torch, for SKEL exports)
-on one thread (SINGLE_THREAD), which also keeps parallel workers from oversubscribing the cores.
+on one thread (parallel.py).
 generate.json, the log, holds what differs between runs: the time, the wall time, workers, git state.
 Workers are spawned, so a script that calls generate() needs the `if __name__ == '__main__':` guard (the
 command line has it); without it every worker fails at start and the pool keeps replacing them.
@@ -24,14 +24,11 @@ from __future__ import annotations
 
 import json
 import logging
-import multiprocessing
-import os
 import shutil
 import tempfile
 import time
 import zlib
 from collections.abc import Iterator
-from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -39,6 +36,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from calibrated_kabsch import parallel
 from calibrated_kabsch.data.dataset import (
     DATASET_JSON,
     HOLDS_MOTION,
@@ -62,10 +60,6 @@ from calibrated_kabsch.sim.strict_layout import layout_record
 GENERATOR_VERSION = 'generate 1.0'
 GENERATE_JSON = 'generate.json'
 LAYOUT_DIR = 'layout'  # strict placement only: layout/<body_id>.npz (strict_layout.layout_record)
-SINGLE_THREAD = {
-    name: '1' for name in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS')
-}
-
 logger = logging.getLogger(__name__)
 
 
@@ -168,37 +162,19 @@ def write_shards(config: DatasetConfig, folder: Path, workers: int, git_commit: 
     return rows
 
 
-@contextmanager
-def environment(values: dict[str, str]) -> Iterator[None]:
-    """Set environment variables for the block (child processes started in it inherit them)."""
-    before = {name: os.environ.get(name) for name in values}
-    os.environ.update(values)
-    try:
-        yield
-    finally:
-        for name, value in before.items():
-            if value is None:
-                os.environ.pop(name, None)
-            else:
-                os.environ[name] = value
-
-
 def run_tasks(tasks: list[BodyTask], workers: int) -> list[dict]:
     """The manifest rows of every task, from a pool of single-threaded spawned workers."""
-    with environment(SINGLE_THREAD):
-        pool = multiprocessing.get_context('spawn').Pool(min(workers, len(tasks)))  # starts every worker now
     rows = []
-    with pool:
-        for done, body_rows in enumerate(pool.imap_unordered(body_shards, tasks), start=1):
-            rows += body_rows
-            logger.info('%d/%d bodies done', done, len(tasks))
+    for done, body_rows in enumerate(parallel.map_unordered(body_shards, tasks, workers), start=1):
+        rows += body_rows
+        logger.info('%d/%d bodies done', done, len(tasks))
     return rows
 
 
 def default_workers(generator: str) -> int:
     """Pool size: one per core, at most 8; at most 2 for SKEL, whose exports each peak at about 3.5 GB of
     memory (exam motion, 160 frames, measured with /usr/bin/time -l)."""
-    return max(1, min(os.cpu_count() or 1, 2 if generator == 'skel' else 8))
+    return parallel.default_workers(2 if generator == 'skel' else 8)
 
 
 def generate(

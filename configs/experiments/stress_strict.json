@@ -1,0 +1,19 @@
+{
+  "name": "stress_strict",
+  "description": "How much bad tracking the method takes. skel_pop32_strict_c00, 4-fold split by body, seed 0, K 0 to 2. Priors are trained on the undisturbed data; only the test bodies are disturbed, on top of the depth noise and dropout the dataset already has. Synthetic, ASSUMED amplitudes and consistency, TRACKING-ONLY; the disturbance levels are test settings, not measurements.",
+  "datasets": ["skel_pop32_strict_c00"],
+  "split": {"type": "body_kfold", "n_folds": 4},
+  "ks": [0, 1, 2],
+  "methods": ["kabsch", "holds_only", "row_A"],
+  "feature_set": "knee_angle",
+  "seed": 0,
+  "stress": {
+    "levels": {
+      "camera_noise": [0, 1, 2, 4],
+      "missing_tattoos": [0, 10, 25, 50],
+      "outliers": [0, 5, 10, 25],
+      "tattoos_per_segment": [8, 6, 4, 3]
+    },
+    "fits": ["plain", "robust", "plain_line_3mm"]
+  }
+}

@@ -258,6 +258,13 @@ wall time, workers, git state), the one file that differs between two runs. Hold
 .venv/bin/python -m calibrated_kabsch experiment run configs/experiments/e0_strict.json
 ```
 
+A config with a `stress` key disturbs the tracking of the test bodies and writes `stress.csv`: error, share of frames
+without an estimate and band coverage per disturbance, level, fit, method and K. The levels are test settings, not measurements:
+
+```
+.venv/bin/python -m calibrated_kabsch experiment run configs/experiments/stress_strict.json   # about 7 min, 6 workers
+```
+
 `preview` is the quick look at one test body: it fits on the `body:train` bodies, corrects the test body with its holds, and
 `knee_viz` draws the correction and the flexion error:
 

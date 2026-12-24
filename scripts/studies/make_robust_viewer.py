@@ -33,10 +33,11 @@ from calibrated_kabsch.core.estimate import EstimatorConfig
 from calibrated_kabsch.core.robust.presets import PRESETS
 from calibrated_kabsch.data import io
 from calibrated_kabsch.data import trial as trial_io
+from calibrated_kabsch.data.outliers import add_gross_outliers
 from calibrated_kabsch.data.skel import dense_trial, marker_vertex_indices, markers_from_vertices
 from calibrated_kabsch.data.trial import Trial
 from calibrated_kabsch.paths import REPO
-from calibrated_kabsch.sim.marker_corruption import add_camera_noise, add_gross_outliers
+from calibrated_kabsch.sim.marker_corruption import add_camera_noise
 from calibrated_kabsch.sim.motion_presets import EXAM_PHASES
 from knee_viz.viewers.robust import Scenario, build_payload, write_viewer
 

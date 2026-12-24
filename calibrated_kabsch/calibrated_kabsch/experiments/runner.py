@@ -8,6 +8,7 @@ run(config) writes outputs/experiments/<name>/<config_hash>/:
     summary.csv  per knee-angle band, change errors at matched flexion, coverage of the bands (summary.py)
     table.md     both tables to read, with the policy per DOF and the bodies short of a K (report.py)
     run.json     config, config_hash, labels, datasets, folds with every fit record, bodies short of a K
+With a stress key (stress.py) the three CSV files are replaced by stress.csv and stress_bodies.csv (stress_tables.py).
 CSV floats have full precision: read them with pd.read_csv(..., float_precision='round_trip').
 
 dry_run(config): the checks, the datasets found or missing (with the command that generates a missing one), the folds
@@ -26,13 +27,14 @@ import pandas as pd
 
 from calibrated_kabsch.core.correction.calibration import POLICY
 from calibrated_kabsch.data import dataset
-from calibrated_kabsch.experiments import splits
+from calibrated_kabsch.experiments import splits, stress_tables
 from calibrated_kabsch.experiments.config import ExperimentConfig
-from calibrated_kabsch.experiments.evaluate import FoldResult, evaluate, make_folds
+from calibrated_kabsch.experiments.evaluate import FoldResult, as_recorded, evaluate, make_folds
 from calibrated_kabsch.experiments.features import FEATURE_SETS
 from calibrated_kabsch.experiments.methods import METHODS
 from calibrated_kabsch.experiments.methods.oracle_floor import CALIB_ORACLE
 from calibrated_kabsch.experiments.report import markdown, results_table, summary_markdown
+from calibrated_kabsch.experiments.stress import stressed_bodies
 from calibrated_kabsch.experiments.summary import summary
 from calibrated_kabsch.learning.folds import load_fold_data
 from calibrated_kabsch.learning.holds import EXTRA_HOLD_ORDER_DEG, HOLD_MATCH_DEG
@@ -40,6 +42,7 @@ from calibrated_kabsch.learning.labels import dataset_record, run_label
 from calibrated_kabsch.paths import DATASET_CONFIGS, EXPERIMENTS
 
 FILES = ('errors.csv', 'table.csv', 'summary.csv', 'table.md', 'run.json')
+STRESS_FILES = ('stress.csv', 'stress_bodies.csv', 'table.md', 'run.json')
 LABELS = ('SYNTHETIC', 'ASSUMED artefact amplitudes', 'TRACKING-ONLY')
 
 
@@ -153,6 +156,7 @@ def bodies_short_of_k(result: FoldResult) -> list[dict]:
             'body_id': r.body.body_id,
             'extra_holds': r.body.extra_holds,
             'ks_missing': [k for k in result.fold.ks if k not in r.body.ks],
+            **r.body.tags,
         }
         for r in result.bodies
         if r.body.ks != result.fold.ks
@@ -171,8 +175,24 @@ def fold_record(result: FoldResult) -> dict:
     }
 
 
-def run(config: ExperimentConfig, root: str | Path = EXPERIMENTS, command: str = '', git: dict | None = None) -> Path:
-    """Run the config and write FILES to <root>/<name>/<config_hash>/; returns that folder."""
+def versions_to_test(config: ExperimentConfig, data: dict, workers: int | None):
+    """What evaluate() tests: each body as recorded, or under every condition of the stress test."""
+    if config.stress is None:
+        return as_recorded
+    (d,) = data.values()
+    bodies = stressed_bodies(d, config.stress, tuple(config.ks), config.seed, workers)
+    return lambda fold, body_id: bodies[body_id]
+
+
+def run(
+    config: ExperimentConfig,
+    root: str | Path = EXPERIMENTS,
+    command: str = '',
+    git: dict | None = None,
+    workers: int | None = None,
+) -> Path:
+    """Run the config and write its files (FILES or STRESS_FILES) to <root>/<name>/<config_hash>/; returns that folder.
+    workers: processes for the disturbed bodies of a stress test (None: chosen from the cores)."""
     start = time.time()
     folders = {name: dataset.find_dataset(name) for name in config.datasets}
     missing = [n for n, f in folders.items() if f is None]
@@ -186,17 +206,22 @@ def run(config: ExperimentConfig, root: str | Path = EXPERIMENTS, command: str =
         assignments(config, {n: d.rows for n, d in data.items()}), data, tuple(config.ks), config.split.n_folds
     )
     parts, fold_records, short = [], [], []
-    for result in evaluate(folds, config.methods):
-        parts.append(fold_errors(result, records[result.fold.test_data.manifest.name]))
+    for result in evaluate(folds, config.methods, versions_to_test(config, data, workers)):
+        if config.stress is None:
+            parts.append(fold_errors(result, records[result.fold.test_data.manifest.name]))
+        else:
+            parts.append(stress_tables.frame_errors(result))
         fold_records.append(fold_record(result))
         short += bodies_short_of_k(result)
     errors = pd.concat(parts, ignore_index=True)
-    table = results_table(errors, config)
-    summ = summary(errors).assign(feature_set=config.feature_set, config_hash=config.config_hash)
     methods = [METHODS[m] for m in config.methods]
     record = {
         'label': run_label(list(records.values())),
-        'labels': [*LABELS, *([CALIB_ORACLE + ' (oracle_floor row)'] if any(m.oracle for m in methods) else [])],
+        'labels': [
+            *LABELS,
+            *([stress_tables.STRESS_LABEL] if config.stress else []),
+            *([CALIB_ORACLE + ' (oracle_floor row)'] if any(m.oracle for m in methods) else []),
+        ],
         'config': config.to_dict(),
         'config_hash': config.config_hash,
         'config_file': config.source,
@@ -217,13 +242,24 @@ def run(config: ExperimentConfig, root: str | Path = EXPERIMENTS, command: str =
         'command': command,
         **(git or {}),
         'wall_s': round(time.time() - start, 1),
-        'files': list(FILES),
+        'files': list(FILES if config.stress is None else STRESS_FILES),
     }
     out = Path(root) / config.name / config.config_hash
     out.mkdir(parents=True, exist_ok=True)
-    errors.to_csv(out / 'errors.csv', index=False)
-    table.to_csv(out / 'table.csv', index=False)
-    summ.to_csv(out / 'summary.csv', index=False)
-    (out / 'table.md').write_text(markdown(table, record) + summary_markdown(summ, record))
+    if config.stress is None:
+        table = results_table(errors, config)
+        summ = summary(errors).assign(feature_set=config.feature_set, config_hash=config.config_hash)
+        files = {'errors.csv': errors, 'table.csv': table, 'summary.csv': summ}
+        text = markdown(table, record) + summary_markdown(summ, record)
+    else:
+        table = stress_tables.stress_table(errors, config.stress)
+        files = {
+            'stress.csv': table,
+            'stress_bodies.csv': stress_tables.stress_table(errors, config.stress, by_body=True),
+        }
+        text = stress_tables.markdown(table, record)
+    for name, content in files.items():
+        content.to_csv(out / name, index=False)
+    (out / 'table.md').write_text(text)
     (out / 'run.json').write_text(json.dumps(record, indent=2, default=_plain) + '\n')
     return out

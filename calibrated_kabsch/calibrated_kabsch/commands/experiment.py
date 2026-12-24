@@ -18,6 +18,7 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument('action', choices=['run', 'dry-run'])
     parser.add_argument('config', help='configs/experiments/<name>.json')
     parser.add_argument('--out', default=str(EXPERIMENTS), help='output root (default %(default)s)')
+    parser.add_argument('--workers', type=int, help='worker processes of a stress test (default: cores, at most 6)')
 
 
 def run(a: argparse.Namespace) -> None:
@@ -32,5 +33,5 @@ def run(a: argparse.Namespace) -> None:
         return
     start = time.time()
     git = {'git_commit': pipeline.git_commit(), 'git_dirty': pipeline.git_dirty()}
-    out = runner.run(experiment, a.out, command=a.command_line, git=git)
+    out = runner.run(experiment, a.out, command=a.command_line, git=git, workers=a.workers)
     print(f'Wrote {out} ({time.time() - start:.1f} s)')

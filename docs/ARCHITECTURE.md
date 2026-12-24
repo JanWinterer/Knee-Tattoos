@@ -36,16 +36,20 @@ viz/knee_viz/                figures and pages from saved files
 `evaluate(folds, methods)` in `experiments/evaluate.py` is the only place where methods meet test bodies. The runner, the
 viewer files and the studies all read its results. A body is never in the training and the test part of one fold.
 
+An experiment config with a `stress` key disturbs the tracking of the test bodies (`experiments/stress.py`: extra camera
+noise, missing tattoos, outliers, fewer tattoos). The training data stays as it is, so the results say what happens when a
+method meets worse tracking than it was made for.
+
 ## Packages
 
 | Package | Holds | May import |
 |---|---|---|
 | `core/` | the method: calibration, fit, knee angles, correction | core |
 | `data/` | trials, datasets, run folders, configs that extend another one | core, paths |
-| `sim/` | bodies, motions, artefacts, tattoo placement, dataset generation | core, data, paths |
+| `sim/` | bodies, motions, artefacts, tattoo placement, dataset generation | core, data, parallel, paths |
 | `learning/` | what training needs: `holds.py`, `folds.py`, `fit_population.py`, `residual.py`, `tuning.py`, `noise.py`, `fit_model.py` | core, data, paths |
 | `evaluation/` | error tables, knee-angle bands, change errors, coverage, policy per DOF | core, data |
-| `experiments/` | methods, configs, splits, the loop, the runner; finished studies in `studies/` | core, data, evaluation, learning, paths |
+| `experiments/` | methods, configs, splits, the loop, stress tests, the runner; finished studies in `studies/` | core, data, evaluation, learning, parallel, paths |
 | `commands/` | one file per command of `python -m calibrated_kabsch` | everything above |
 | `viz/knee_viz/` | plots, pages (`viewers/`, `templates/`, `static/shared/`), one file per command | core, data, evaluation, paths |
 
@@ -58,6 +62,7 @@ see the truth, and figures can never compute a new result.
 |---|---|
 | a correction method | one file in `experiments/methods/` with `METHOD = Method(name, label, fit, estimate)`, one line in its `__init__.py`; then name it in a config |
 | an experiment | one JSON in `configs/experiments/` (datasets, split, K, methods); `experiment dry-run <file>`, then `experiment run <file>` |
+| a stress test | one function and one line in `STRESSES` (`experiments/stress.py`); then name it with its levels under `stress` in a config |
 | a dataset variant | one JSON in `configs/datasets/` with `extends` and only what differs (e.g. `skin_scale`, `mixes`); then `generate --config <file>` |
 | a skin artefact or a recording error | one file in `sim/artefacts/` with `FAMILY`, one line in `registry.py`, one JSON in `configs/artefacts/` whose notes say ASSUMED |
 | a rigid fit | one entry in `FITTERS` (`core/segment_fit.py`); outlier handling: `core/robust/` |

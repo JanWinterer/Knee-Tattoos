@@ -7,7 +7,7 @@ bodies. The experiment runner, the viewer files and the studies all consume its 
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 
 import pandas as pd
@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class BodyResult:
-    """Every estimate of one test body: method id -> one Estimate per K and motion."""
+    """Every estimate of one test body (one version of it): method id -> one Estimate per K and motion."""
 
     body: EvalBody
     estimates: dict[str, list[Estimate]]
@@ -62,14 +62,24 @@ def kfold(d: FoldData, ks: tuple[int, ...], n_folds: int = N_FOLDS) -> list[Fold
     return make_folds(body_kfold(name, d.rows, n_folds, SPLIT_SEED), {name: d}, ks, n_folds)
 
 
-def evaluate(folds: Iterable[Fold], methods: Iterable[str]) -> Iterator[FoldResult]:
-    """Fit and apply these methods (registry ids) fold by fold."""
+def as_recorded(fold: Fold, body_id: str) -> list[EvalBody]:
+    """The test body as the dataset has it, once."""
+    return [eval_body(fold.test_data, body_id, fold.ks)]
+
+
+def evaluate(
+    folds: Iterable[Fold],
+    methods: Iterable[str],
+    test_bodies: Callable[[Fold, str], Iterable[EvalBody]] = as_recorded,
+) -> Iterator[FoldResult]:
+    """Fit and apply these methods (registry ids) fold by fold. test_bodies(fold, body id): the test body, once or in
+    several versions (stress.py); the training data never changes."""
     chosen = [METHODS[m] for m in methods]
     for fold in folds:
         logger.info('%s: %d train and %d test bodies', fold.tag, len(fold.train_bodies), len(fold.test_bodies))
         fits = {m.name: m.fit(fold) for m in chosen}
         bodies = []
         for body_id in fold.test_bodies:
-            body = eval_body(fold.test_data, body_id, fold.ks)
-            bodies.append(BodyResult(body, {m.name: m.estimate(fits[m.name][0], body) for m in chosen}))
+            for body in test_bodies(fold, body_id):
+                bodies.append(BodyResult(body, {m.name: m.estimate(fits[m.name][0], body) for m in chosen}))
         yield FoldResult(fold, {n: s for n, (s, _) in fits.items()}, {n: r for n, (_, r) in fits.items()}, bodies)

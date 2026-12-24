@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 
 from calibrated_kabsch.core.correction.basis import FlexionBasis
+from calibrated_kabsch.core.estimate import EstimatorConfig
 from calibrated_kabsch.core.segments import SEGMENTS
 from calibrated_kabsch.data import dataset
 from calibrated_kabsch.data.dataset import HOLDS_MOTION, SHARDS_DIR
@@ -60,10 +61,11 @@ def body_trials(folder: Path, rows: pd.DataFrame, body_id: str) -> dict[str, Tri
     }
 
 
-def body_targets(trials: dict[str, Trial]) -> dict[str, Targets]:
-    """motion -> targets on the tracked points, every shard calibrated on the holds shard's reference hold."""
+def body_targets(trials: dict[str, Trial], config: EstimatorConfig | None = None) -> dict[str, Targets]:
+    """motion -> targets on the tracked points, every shard calibrated on the holds shard's reference hold. config: the
+    estimator settings, None for the plain Kabsch fit."""
     holds = trials[HOLDS_MOTION]
-    return {motion: trial_targets(trial, calibration_trial=holds) for motion, trial in trials.items()}
+    return {motion: trial_targets(trial, calibration_trial=holds, config=config) for motion, trial in trials.items()}
 
 
 def motions_without_holds(targets: dict[str, Targets]) -> dict[str, Targets]:

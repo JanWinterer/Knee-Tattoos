@@ -47,24 +47,37 @@ class Fold:
 
 @dataclass(frozen=True)
 class EvalBody:
-    """A test body: its targets per tested motion, its holds in order and the K it can reach."""
+    """A test body: its targets per tested motion, its holds in order and the K it can reach. Under a stress test the same
+    body appears once per condition (tags)."""
 
     body_id: str
     family: str
     targets: dict[str, Targets]
     order: list[HoldObservation]
     ks: tuple[int, ...]
+    tags: dict = field(default_factory=dict)  # extra columns of its rows, e.g. the stress test
 
     @property
     def extra_holds(self) -> int:
         return len(self.order) - 1
 
 
-def eval_body(d: FoldData, body: str, ks: tuple[int, ...]) -> EvalBody:
-    """A body of d as a test body; a K above its number of extra holds is left out."""
-    order = d.orders[body]
+def make_eval_body(
+    body_id: str,
+    family: str,
+    targets: dict[str, Targets],
+    order: list[HoldObservation],
+    ks: tuple[int, ...],
+    tags: dict | None = None,
+) -> EvalBody:
+    """A test body from the targets of all its shards; a K above its number of extra holds is left out."""
     reach = tuple(k for k in ks if k <= len(order) - 1)
-    return EvalBody(body, d.family_of[body], motions_without_holds(d.targets[body]), order, reach)
+    return EvalBody(body_id, family, motions_without_holds(targets), order, reach, tags or {})
+
+
+def eval_body(d: FoldData, body: str, ks: tuple[int, ...]) -> EvalBody:
+    """A body of a loaded dataset as a test body."""
+    return make_eval_body(body, d.family_of[body], d.targets[body], d.orders[body], ks)
 
 
 @dataclass(frozen=True)

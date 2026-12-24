@@ -31,11 +31,12 @@ from calibrated_kabsch.core.rigid_transforms import apply_T, inv_T
 from calibrated_kabsch.core.robust.presets import PRESETS
 from calibrated_kabsch.data import io, rendered
 from calibrated_kabsch.data import trial as trial_io
+from calibrated_kabsch.data.outliers import add_gross_outliers
 from calibrated_kabsch.data.skel import dense_trial, marker_vertex_indices, markers_from_vertices
 from calibrated_kabsch.data.trial import Trial
 from calibrated_kabsch.paths import REPO
 from calibrated_kabsch.sim import scenario, sta_field, tattoo_layout
-from calibrated_kabsch.sim.marker_corruption import add_camera_noise, add_gross_outliers
+from calibrated_kabsch.sim.marker_corruption import add_camera_noise
 from calibrated_kabsch.sim.motion_presets import (
     calibration_hold_frames,
     calibration_holds,

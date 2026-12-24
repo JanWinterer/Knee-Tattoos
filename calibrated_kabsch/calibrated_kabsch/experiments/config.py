@@ -3,9 +3,10 @@
 Keys: name, description, datasets (names under paths.DATASETS, or folders), split ({"type": one of SPLITS,
 "n_folds": folds of the outer split and of every inner tuning split}), ks (extra holds besides the reference hold,
 sorted, unique), methods (registry names), feature_set, seed (the outer body split; the inner tuning splits keep
-learning/folds.py SPLIT_SEED). For cross_body_model and amplitude_shift, datasets is [train, test].
+learning/folds.py SPLIT_SEED), stress (optional: test bodies with disturbed tracking, stress.py). For cross_body_model and amplitude_shift, datasets is [train, test].
 config_hash: sha1 of the config as JSON with sorted keys (data/dataset.json_hash, the dataset convention), over
-every key with the defaults filled in, so two files that mean the same run share a hash.
+every key with the defaults filled in, so two files that mean the same run share a hash. Without stress the key is left
+out, so configs from before it keep their hash.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from pathlib import Path
 from calibrated_kabsch.data.dataset import json_hash
 from calibrated_kabsch.experiments.features import DEFAULT_FEATURE_SET, feature_set
 from calibrated_kabsch.experiments.methods import METHODS
+from calibrated_kabsch.experiments.stress import StressConfig
 from calibrated_kabsch.learning.folds import N_FOLDS
 
 SPLITS = {
@@ -26,7 +28,7 @@ SPLITS = {
     'amplitude_shift': 'k folds of datasets[0]; each test body read from datasets[1] (same body ids)',
 }
 TWO_DATASETS = ('cross_body_model', 'amplitude_shift')
-KEYS = {'name', 'description', 'datasets', 'split', 'ks', 'methods', 'feature_set', 'seed'}
+KEYS = {'name', 'description', 'datasets', 'split', 'ks', 'methods', 'feature_set', 'seed', 'stress'}
 
 
 @dataclass(frozen=True)
@@ -45,12 +47,15 @@ class ExperimentConfig:
     feature_set: str = DEFAULT_FEATURE_SET
     seed: int = 0
     description: str = ''
+    stress: StressConfig | None = None
     source: str = field(default='', compare=False)
 
     def to_dict(self) -> dict:
         """Every key of the file, defaults filled in (source left out)."""
         out = asdict(self)
         out.pop('source')
+        if self.stress is None:
+            out.pop('stress')
         return out
 
     @property
@@ -87,10 +92,18 @@ def from_dict(raw: dict, source: str = '') -> ExperimentConfig:
         feature_set=str(raw.get('feature_set', DEFAULT_FEATURE_SET)),
         seed=int(raw.get('seed', 0)),
         description=str(raw.get('description', '')),
+        stress=stress_from_dict(raw['stress']) if raw.get('stress') is not None else None,
         source=source,
     )
     check(config)
     return config
+
+
+def stress_from_dict(raw: dict) -> StressConfig:
+    if not isinstance(raw, dict) or set(raw) != {'levels', 'fits'} or not isinstance(raw['levels'], dict):
+        raise ValueError(f'stress must be {{"levels": {{test: [levels]}}, "fits": [presets]}}, got {raw!r}')
+    levels = {str(name): [float(x) for x in values] for name, values in raw['levels'].items()}
+    return StressConfig(levels, [str(f) for f in raw['fits']])
 
 
 def check(c: ExperimentConfig) -> None:
@@ -115,6 +128,8 @@ def check(c: ExperimentConfig) -> None:
         same = [m for m in c.methods if METHODS[m].same_family]
         if same:
             raise ValueError(f'{same} need train bodies of the test family: none under leave_family_out')
+    if c.stress is not None and (c.split.type != 'body_kfold' or len(c.datasets) != 1):
+        raise ValueError(f'stress: one dataset with split body_kfold, got {c.split.type} of {c.datasets}')
     feature_set(c.feature_set)
 
 

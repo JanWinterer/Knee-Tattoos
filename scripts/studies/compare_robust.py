@@ -39,12 +39,13 @@ from calibrated_kabsch.core import knee_angles  # noqa: E402
 from calibrated_kabsch.core.estimate import EstimatorConfig  # noqa: E402
 from calibrated_kabsch.core.robust.presets import PRESETS  # noqa: E402
 from calibrated_kabsch.data import io  # noqa: E402
+from calibrated_kabsch.data.outliers import add_gross_outliers  # noqa: E402
 from calibrated_kabsch.data.skel import dense_trial  # noqa: E402
 from calibrated_kabsch.data.trial import Trial  # noqa: E402
 from calibrated_kabsch.evaluation import metrics  # noqa: E402
 from calibrated_kabsch.paths import REPO  # noqa: E402
 from calibrated_kabsch.sim import sta_field  # noqa: E402
-from calibrated_kabsch.sim.marker_corruption import add_camera_noise, add_gross_outliers  # noqa: E402
+from calibrated_kabsch.sim.marker_corruption import add_camera_noise  # noqa: E402
 from calibrated_kabsch.sim.motion_presets import PRESET_NOTE, load_motion  # noqa: E402
 from calibrated_kabsch.sim.scenario import NOISE  # noqa: E402
 from calibrated_kabsch.sim.skel6dof import augment_to_6dof, save_npz  # noqa: E402
