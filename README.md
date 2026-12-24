@@ -107,8 +107,6 @@ python run_knee_bend.py female right --betas-seed 7 --no-blender   # -> output/k
 
 `output/` is git-ignored; everything in it can be regenerated.
 
-`scripts/knee_bend.py` is a separate quick test (one pose → `.obj` meshes) and isn't part of the pipeline.
-
 ### Outputs
 
 **Blender scene:** objects `Skin` and `Bones` (femur beige, tibia blue), camera and lights. The animation uses absolute **shape keys**, one per SKEL pose, not an armature. **Frame n = SKEL pose n** (frames 0–45 = knee 0°, 2°, …, 90°), with no interpolation between frames. Vertex order is the same in every frame, so a point on the skin keeps its index throughout the motion.

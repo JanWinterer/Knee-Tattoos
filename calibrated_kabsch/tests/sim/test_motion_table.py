@@ -1,7 +1,8 @@
 """Motion table loader (sim/motion_table.py) and presets (sim/motion_presets.py)."""
 
-import hashlib
 import itertools
+import os
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -13,11 +14,13 @@ from calibrated_kabsch.sim.motion_table import (
     FILE_COLUMNS,
     MOTION_COLUMNS,
     motion_table_array,
-    motion_table_from_array,
     read_motion_csv,
     validate_motion_table,
     write_motion_csv,
 )
+
+SCREW_HOME_CSV = Path(__file__).parent / 'data' / 'screw_home.csv'  # recorded before screw_home_supine was added
+ON_CI = os.environ.get('CI', '').lower() == 'true'
 
 
 def small_table() -> pd.DataFrame:
@@ -63,12 +66,11 @@ def test_csv_round_trip(tmp_path):
     assert np.allclose(read_motion_csv(path).to_numpy(dtype=float), table.to_numpy(dtype=float), rtol=0, atol=1e-8)
 
 
-def test_npz_array_round_trip():
+def test_npz_array_keeps_every_motion_column():
     table = motion_presets.exam()
     motion_array = motion_table_array(table)
     assert motion_array.shape == (len(table), 10)
-    rebuilt = motion_table_from_array(motion_array, MOTION_COLUMNS)
-    assert np.array_equal(rebuilt.to_numpy(dtype=float), table.to_numpy(dtype=float))
+    assert np.array_equal(motion_array, table[list(MOTION_COLUMNS)].to_numpy(dtype=float))
 
 
 @pytest.mark.parametrize('name', sorted(motion_presets.PRESETS))
@@ -118,13 +120,16 @@ def test_screw_home_rotation_follows_the_first_20_degrees():
     assert (ie_deg[~beyond_range] < motion_presets.SCREW_HOME_DEG).all()
 
 
-# sha256 of screw_home().to_numpy().tobytes() before screw_home_supine was added (M13b, 2026-12-19)
-SCREW_HOME_SHA256 = '1ab568a1076035f2e3d2c047a5e268515f9aeb3a8585b268e98ea6477e3bb524'
-
-
 def test_screw_home_is_unchanged():
+    """Byte for byte locally; with CI=true within the last bits, because Linux and macOS math libraries differ
+    (the rule of tests/regression/test_regression.py)."""
     table = motion_presets.screw_home()
-    assert hashlib.sha256(table.to_numpy().tobytes()).hexdigest() == SCREW_HOME_SHA256
+    recorded = pd.read_csv(SCREW_HOME_CSV, float_precision='round_trip')
+    assert list(table.columns) == list(recorded.columns)
+    if ON_CI:
+        np.testing.assert_allclose(table.to_numpy(float), recorded.to_numpy(float), rtol=1e-9, atol=1e-12)
+    else:
+        assert table.to_numpy().tobytes() == recorded.to_numpy().tobytes()
 
 
 def test_screw_home_supine_keeps_the_knee_path_and_flexes_the_hip():

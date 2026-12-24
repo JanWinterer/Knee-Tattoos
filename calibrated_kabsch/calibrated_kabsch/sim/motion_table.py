@@ -149,18 +149,3 @@ def motion_table_array(table: pd.DataFrame) -> np.ndarray:
         (P, 10) float64 array, columns in the order of MOTION_COLUMNS.
     """
     return validate_motion_table(table)[list(MOTION_COLUMNS)].to_numpy(dtype=float)
-
-
-def motion_table_from_array(motion_array: np.ndarray, column_names) -> pd.DataFrame:
-    """Rebuild a motion table from the motion_table and motion_columns keys of an npz.
-
-    Args:
-        motion_array: (P, 10) array as written by motion_table_array.
-        column_names: (10,) names of its columns.
-
-    Returns:
-        The validated DataFrame; frames are numbered 0 .. P-1.
-    """
-    table = pd.DataFrame(np.asarray(motion_array, dtype=float), columns=[str(name) for name in column_names])
-    table.insert(0, 'frame', np.arange(len(table)))
-    return validate_motion_table(table)
