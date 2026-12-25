@@ -29,6 +29,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M14 Comparison figures and dashboard (cut for the demo) | DONE (dashboard from saved results; landmark decision recorded, tibia fix and E12 after the demo) | see `git log --grep '^M14'`, tags `m14-done`, `phase-4-done` (/simplify deferred to January week 1, user) | 2026-12-19 |
 | M15 Demo and release | DONE (`make demo-skel` 2.3 s, `make demo` stand-in 139 s; phase 5 review open, user) | see `git log --grep '^M15'`, tag `v0.2-xmas` | 2026-12-19 |
 | M15b Slimmer code, robustness experiment, interactive demo | WAITING FOR REVIEW (user), local branch `slim-down`, not pushed; `docs/REVIEW_GUIDE.md` | see `git log --grep '^M15b'` | 2026-12-24 |
+| M15c Bone stays under the skin, also on the demo page | IN PROGRESS, local branch `slim-down`, not pushed | see `git log --grep '^M15c'` | 2026-12-25 |
 
 Status values: TODO, IN PROGRESS, WAITING FOR REVIEW, DONE, BLOCKED (with reason).
 
@@ -36,6 +37,10 @@ Status values: TODO, IN PROGRESS, WAITING FOR REVIEW, DONE, BLOCKED (with reason
 
 Newest entry on top. Per milestone: plan, what changed (files), commands run with results, open issues, next step.
 Entries M0 to M15: `docs/archive/PROGRESS_M0_M15.md`.
+
+### M15c Bone stays under the skin, also on the demo page (2026-12-25, in progress)
+
+**Plan.** (1) `sim/skin_cover.py`, a dataset setting `skin_cover`, off by default: old datasets, hashes and results stay as they are. It moves skin only, never SKEL's files, bones or truth. (2) New datasets `skel_pop32_covered_*` with the tattoo spots of the strict ones; generation stops if a bone point is outside the skin. (3) The runs behind every tab of the demo page again on them. (4) The demo page, the default dataset and the numbers in `STORY.md` move to the repaired legs; a tab compares before and after. (5) Checks. Local commits only, no push (user, 2026-12-24).
 
 ### M15b Slimmer code, robustness experiment, interactive demo (2026-12-24, waiting for review)
 

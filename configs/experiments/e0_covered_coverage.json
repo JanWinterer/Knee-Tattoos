@@ -1,0 +1,13 @@
+{
+  "name": "e0_covered_coverage",
+  "description": "M15c: coverage of the 68 and 95 % predictive bands per K (as e0_strict_coverage) on the legs whose bone stays under the skin. skel_pop32_covered_c00 and c09, 4-fold split by body, seed 0, K 0 to 5. Synthetic, ASSUMED amplitudes and consistency, TRACKING-ONLY.",
+  "datasets": ["skel_pop32_covered_c00", "skel_pop32_covered_c09"],
+  "split": {
+    "type": "body_kfold",
+    "n_folds": 4
+  },
+  "ks": [0, 1, 2, 3, 4, 5],
+  "methods": ["kabsch", "holds_only", "row_A"],
+  "feature_set": "knee_angle",
+  "seed": 0
+}

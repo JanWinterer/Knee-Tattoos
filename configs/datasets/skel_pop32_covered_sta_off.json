@@ -1,0 +1,8 @@
+{
+  "name": "skel_pop32_covered_sta_off",
+  "extends": "skel_pop32_covered_c00",
+  "label": "synthetic: SKEL bodies, SKEL skinning, six calibration holds; STA off: every artefact amplitude 0 (no skin sliding, no press, no depth noise, no dropout; M8c diagnostic); other values ASSUMED as skel_pop32; strict tattoo placement (council report 02, A2.7), surface points, two cameras, screw_home_supine; skin kept over the bone (sim/skin_cover.py; ASSUMED minimum thickness)",
+  "skin_scale": 0,
+  "recording_scale": 0,
+  "population_consistency": null
+}

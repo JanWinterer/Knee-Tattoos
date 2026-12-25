@@ -1,0 +1,13 @@
+{
+  "name": "e0_covered",
+  "description": "M15c: E0 on the legs whose bone stays under the skin (sim/skin_cover.py), next to the same legs before the repair: skel_pop32_strict_c00, c05, c09 and their _covered twins, same bodies, motions and tattoo spots, 4-fold split by body, seed 0; K 0 to 5; Kabsch, holds only, row A and the angle-space floor (CALIB_ORACLE). Synthetic, ASSUMED amplitudes and consistency, TRACKING-ONLY.",
+  "datasets": ["skel_pop32_strict_c00", "skel_pop32_strict_c05", "skel_pop32_strict_c09", "skel_pop32_covered_c00", "skel_pop32_covered_c05", "skel_pop32_covered_c09"],
+  "split": {
+    "type": "body_kfold",
+    "n_folds": 4
+  },
+  "ks": [0, 1, 2, 3, 4, 5],
+  "methods": ["kabsch", "holds_only", "row_A", "oracle_angle"],
+  "feature_set": "knee_angle",
+  "seed": 0
+}

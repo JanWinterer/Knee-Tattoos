@@ -37,6 +37,8 @@ Keys (all but name, label, generator, n_bodies, motions and mixes have defaults)
                             say it. Absent or false: out of the records, the data unchanged
     placement               optional: the strict tattoo placement rules (sim/placement.py: sectors, distance bands,
                             two cameras, surface points, spacing). Absent: today's layout, out of the records
+    skin_cover              optional: keep the bone under the skin (sim/skin_cover.py: minimum thicknesses, slide
+                            limits). Tattoo spots do not depend on it. Absent: the skin as it is, out of the records
 
 The resolved config (to_dict: every value, the family parameters instead of the folder) goes into
 dataset.json, and its hash into every shard, so the hash changes with any setting that changes the data.
@@ -66,6 +68,7 @@ from calibrated_kabsch.sim.artefacts.base import (
 from calibrated_kabsch.sim.artefacts.registry import get_family, load_family_config, params_record, scaled
 from calibrated_kabsch.sim.motion_presets import CALIBRATION_HOLD_FLEXIONS_DEG, PRESETS, calibration_hold_phases
 from calibrated_kabsch.sim.placement import PLACEMENT, PLACEMENT_LABEL, Placement, placement_from_dict
+from calibrated_kabsch.sim.skin_cover import SKIN_COVER, SKIN_COVER_LABEL, SkinCover
 from calibrated_kabsch.sim.skin_source import BONE_FIXED_LABEL, DEFAULT_SKIN_SOURCE, SKIN_SOURCES
 
 DEFAULT_ARTEFACT_CONFIGS = 'configs/artefacts'
@@ -111,11 +114,14 @@ class DatasetConfig:
     split: Split = Split()
     skin_source: str = DEFAULT_SKIN_SOURCE
     placement: Placement | None = None
+    skin_cover: SkinCover | None = None
 
     def __post_init__(self):
         problems = []
         if self.skin_source not in SKIN_SOURCES:
             problems.append(f'skin_source {self.skin_source!r}, expected one of {SKIN_SOURCES}')
+        if self.skin_cover is not None and self.skin_source != DEFAULT_SKIN_SOURCE:
+            problems.append(f'{SKIN_COVER} needs skin_source {DEFAULT_SKIN_SOURCE!r}')
         if not self.name or any(c in self.name for c in '/\\') or self.name.startswith('.'):
             problems.append(f'name {self.name!r} must be a plain folder name')
         if 'synthetic' not in self.label.lower() or 'ASSUMED' not in self.label:
@@ -182,6 +188,8 @@ class DatasetConfig:
             label = f'{label}; {SHARED_SLIDE_LABEL}'
         if self.placement is not None and PLACEMENT_LABEL not in label:
             label = f'{label}; {PLACEMENT_LABEL}'
+        if self.skin_cover is not None and SKIN_COVER_LABEL not in label:
+            label = f'{label}; {SKIN_COVER_LABEL}'
         return label
 
     def to_dict(self) -> dict:
@@ -197,6 +205,8 @@ class DatasetConfig:
             del values[PLACEMENT]  # added later: out of to_dict when absent
         else:
             values[PLACEMENT] = self.placement.to_dict()
+        if self.skin_cover is None:
+            del values[SKIN_COVER]  # added later: out of to_dict when absent
         for key, default in HASHED_IF_SET.items():
             if tuple(values[key]) == default:
                 del values[key]
@@ -270,6 +280,8 @@ def config_from_dict(values: dict) -> DatasetConfig:
         raise ValueError('dataset config: motions must be a list of names, mixes a list of lists of names')
     if values.get(PLACEMENT) is not None:
         values[PLACEMENT] = placement_from_dict(values[PLACEMENT])
+    if values.get(SKIN_COVER) is not None:
+        values[SKIN_COVER] = SkinCover(**values[SKIN_COVER])
     if 'hold_flexions_deg' in values:
         values['hold_flexions_deg'] = tuple(float(f) for f in values['hold_flexions_deg'])
     folder = REPO / values.pop('artefact_configs', DEFAULT_ARTEFACT_CONFIGS)

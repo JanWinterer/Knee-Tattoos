@@ -19,6 +19,46 @@ Source: 32 SKEL bodies per dataset with the strict tattoo placement (council sit
 3. **No correction over knee angle removes the rest.** The angle-space oracle floor, a per-body best curve over flexion fitted to the errors with truth (CALIB_ORACLE, a reference, never a result), still leaves 0.57 to 2.11 deg flexion RMSE. Holds only come within 0.06 to 0.54 deg of it with one hold and 0.05 to 0.14 deg with two.
 4. **So the limit is the slide shared by all observed skin on a bone.** The open question is whether anything observable, beyond knee angle, tracks that slide.
 
+## Conclusion on the leg model
+
+> **Status: tested, not built.** The repair below ran in a temporary test outside the repo (2026-12-25, code at `729b200`, dataset `skel_pop32_strict_c00` only). Its scripts are not in the repo. All other numbers in this document, and the demo page, still come from the unrepaired dataset.
+
+**Conclusion.** In the current dataset the true bone often lies outside the skin, which no real leg allows. A small repair that moves only the skin keeps the bone inside and brings the shin tissue close to published values. The method's typical flexion and varus errors stay about the same, and its worst errors shrink. On this dataset the main findings therefore do not depend on the defect. The repaired leg is a plausible test leg, not an anatomically or clinically valid one.
+
+**What was wrong.** The bone was outside the skin in 94 % of the 2,848 frames checked, by up to 65 mm. There are two causes:
+- *SKEL itself:* the front of the tibia is outside the skin even when standing, 5 mm on the average male body and 12 mm on the average female body.
+- *Our skin-slide model:* it moves the skin of a whole segment as one rigid piece that turns about the knee, with no limit, so a small tilt pushes the skin through the bone near the ankle.
+
+**What is changed on top of SKEL.** SKEL's model files, its bones, the true knee pose and the mesh structure stay as they are.
+
+| Step | Today | With the repair |
+|---|---|---|
+| Body shape and sex | SKEL's own shape values, drawn at random | same |
+| Knee motion | SKEL bends the knee; we add the other five movements by moving the lower leg as one rigid piece | same |
+| Skin at rest | as SKEL gives it | pushed out smoothly where less than 5 mm covers the bone |
+| Skin slide | rigid, in any direction, no limit | along the skin surface, limited to about 25 mm (thigh) and 15 mm (shank) |
+| Last check | none | less than 3 mm over the bone: a small extra push (15 % of the frames) |
+
+**Why this repair**
+1. *Smallest change that solves the problem.* Moving or reshaping bones would change the truth we measure against. Moving skin does not.
+2. *It works.* No bone point was outside the skin in the frames checked; the thinnest tissue left was 2.8 mm.
+3. *It agrees better with public data.* Tissue about 2 cm below the tibial tuberosity (site located automatically, so approximate) has a median of 12.4 mm in men and 14.2 mm in women, before 7.1 and 0.0 mm. A CT study gives 9.3 to 12.1 mm and 15.7 to 19.2 mm at BMI 20 to 29 ([PMC12698152](https://pmc.ncbi.nlm.nih.gov/articles/PMC12698152/)). The slide limits are the largest marker movements measured in 19 knee patients while walking ([Barré 2015](https://doi.org/10.1016/j.jbiomech.2015.04.007)).
+4. *It does not flatter the method.* Plain Kabsch does not get easier on varus, and internal/external rotation gets slightly worse.
+
+RMSE per body, deg, 32 bodies, 4-fold split, all three motions, tattoos on the same skin spots:
+
+| Method | DOF | Today, median (worst body) | Repaired, median (worst body) |
+|---|---|---|---|
+| Kabsch | flexion | 4.62 (12.22) | 4.15 (10.65) |
+| Kabsch | varus | 5.33 (10.51) | 5.93 (12.47) |
+| Prior + 2 extra holds | flexion | 0.64 (5.00) | 0.57 (2.70) |
+| Prior + 2 extra holds | varus | 1.07 (4.22) | 1.05 (3.02) |
+| Prior + 2 extra holds | internal/external rotation | 1.50 (3.43) | 1.81 (3.55) |
+
+**What stays inaccurate.** There is no patella, the femur and tibia overlap by about 6 mm at rest (two bodies checked), and the knee motions and slide patterns are assumed. The 5 mm and 3 mm minimums are our choice. In a few bodies the tattoo cluster still turns more on the bone (up to 16 deg RMS about one axis) than the 1.2 to 8.1 deg published for walking. We accept this: the leg has to test the method, not replace anatomy.
+
+**Still open.** Consistency 0.5 and 0.9, the stress test and the uncertainty bands were not run on the repaired leg. If tattoos are placed again on the repaired skin, one body (`skel_017`) fits only 4 of the 6 shank tattoos the rules require. Keeping today's spots avoids this, but the camera view of those spots has not been checked again.
+
 ## Next: E10, does skin deformation carry bone information?
 
 From the tattoos only (never truth), per frame and bone: stretch along and around the leg, shear, out-of-plane bending, the Kabsch residual and the direction of motion. We test four arms on the same holds and bodies: holds only, the prior on knee angle, the prior plus deformation, and the prior plus deformation plus direction of motion. Three controls check the result:

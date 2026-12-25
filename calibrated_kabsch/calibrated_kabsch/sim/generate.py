@@ -18,6 +18,8 @@ body split (body_split, seeded), and 'family:<name>' for every family of the sha
 
 With a placement (sim/placement.py), every motion of a body is exported before its layout is chosen (the
 camera check covers every frame), and layout/<body_id>.npz records the layout (strict_layout.layout_record).
+With skin_cover (sim/skin_cover.py), the layout is still chosen on the skin before the repair, so a dataset and its
+repaired version have their tattoos on the same skin spots.
 """
 
 from __future__ import annotations
@@ -54,6 +56,7 @@ from calibrated_kabsch.sim.dataset_config import DatasetConfig, Split
 from calibrated_kabsch.sim.motion_presets import PRESET_FPS, calibration_hold_frames, calibration_holds, make_preset
 from calibrated_kabsch.sim.population import derived_seed, measured, population_body
 from calibrated_kabsch.sim.shards import body_layout, body_npz, layout_sites, make_shard, strict_body_layout
+from calibrated_kabsch.sim.skin_cover import BodyCover
 from calibrated_kabsch.sim.skin_source import body_rest, bone_fixed_npz
 from calibrated_kabsch.sim.strict_layout import layout_record
 
@@ -113,7 +116,7 @@ def body_shards(task: BodyTask) -> list[dict]:
     mix = config.mix_of(task.index)
     rows = []
     with tempfile.TemporaryDirectory(prefix=f'{body.body_id}_') as tmp:
-        layout = rest = None
+        layout = rest = cover = None
         moved = moved_body(config, body, tmp)
         if config.placement is not None:  # the strict layout checks every frame of every motion: all first
             moved = list(moved)
@@ -129,8 +132,12 @@ def body_shards(task: BodyTask) -> list[dict]:
                     layout = body_layout(npz, config.n_tattoos_per_segment)
                 if config.skin_source == 'bone_fixed':
                     rest = body_rest(npz, layout_sites(layout))
+                if config.skin_cover is not None:
+                    cover = BodyCover(config.skin_cover, npz)
             if rest is not None:
                 npz = bone_fixed_npz(npz, rest)
+            if cover is not None:
+                npz = cover.at_rest(npz)
             seed = shard_seed(config.recording_seed, body.seed, motion)
             info = ShardInfo(
                 body=body,
@@ -142,7 +149,7 @@ def body_shards(task: BodyTask) -> list[dict]:
                 config_hash=config.config_hash,
                 git_commit=task.git_commit,
             )
-            shard = make_shard(npz, table, layout, info, hold_frames)
+            shard = make_shard(npz, table, layout, info, hold_frames, cover)
             file = shard_file_name(info)
             write_shard(shard, task.folder / SHARDS_DIR / file)
             rows.append(manifest_row(shard, file, split_tags(task.split, mix)))

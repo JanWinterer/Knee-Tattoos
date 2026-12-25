@@ -52,6 +52,7 @@ from calibrated_kabsch.sim.artefacts.base import (
     with_tissue_link,
 )
 from calibrated_kabsch.sim.motion_table import validate_motion_table
+from calibrated_kabsch.sim.skin_cover import BodyCover
 
 FAMILIES: dict[str, SkinFamily | MarkerFamily | HoldFamily] = {
     module.FAMILY.name: module.FAMILY
@@ -178,16 +179,28 @@ def _of_kind(artefacts: list[Artefact], kind: str) -> list[tuple[Artefact, objec
     return [(a, params_from_dict(a.family, a.params)) for a in artefacts if get_family(a.family).kind == kind]
 
 
-def apply_skin(motion: SkinMotion, artefacts: list[Artefact], anthropometrics: dict[str, float] | None = None) -> dict:
+def apply_skin(
+    motion: SkinMotion,
+    artefacts: list[Artefact],
+    anthropometrics: dict[str, float] | None = None,
+    cover: BodyCover | None = None,
+) -> dict:
     """The npz with the skin families of the records added: skin_verts = skin_verts_no_sta + their sum,
     plus artefact_displacement (P, V, 3) and artefacts (JSON of the records). Bones and every other array
-    are unchanged. Refuses an npz that already carries the sta_field STA (the families replace it)."""
+    are unchanged. Refuses an npz that already carries the sta_field STA (the families replace it).
+    cover: keeps the bone under the skin (sim/skin_cover.py); the npz is then the one of BodyCover.at_rest."""
     if 'sta_displacement' in motion.npz:
         raise ValueError('the npz already has the sta_field STA; apply the families to an npz without it')
     skin = np.asarray(motion.npz['skin_verts_no_sta'], dtype=float)
     total = np.zeros_like(skin)
     for artefact, params in _of_kind(artefacts, 'skin'):
-        total += skin_displacement(artefact.family, params, motion, artefact.seed, anthropometrics)
+        moved = skin_displacement(artefact.family, params, motion, artefact.seed, anthropometrics)
+        moves_segment = hasattr(params, SHARED_SLIDE)  # the slide families shift the skin of a whole segment
+        if cover is not None and moves_segment:
+            moved = cover.along_surface(motion.npz, moved)
+        total += moved
+    if cover is not None:
+        total = cover.last_push(motion.npz, total)
     out = dict(motion.npz)
     out.update(
         skin_verts=skin + total,

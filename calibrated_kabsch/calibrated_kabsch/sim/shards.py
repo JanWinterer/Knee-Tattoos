@@ -45,6 +45,7 @@ from calibrated_kabsch.sim.artefacts.registry import apply_markers, apply_skin
 from calibrated_kabsch.sim.motion_presets import PRESET_NOTE, preset_hold_frames
 from calibrated_kabsch.sim.motion_table import read_motion_csv, write_motion_csv
 from calibrated_kabsch.sim.skel6dof import augment_to_6dof
+from calibrated_kabsch.sim.skin_cover import BodyCover
 from calibrated_kabsch.sim.sta_field import SEGMENTS
 from calibrated_kabsch.sim.standin import StandinShape, standin_arrays
 from calibrated_kabsch.sim.strict_layout import SegmentLayout, interpolate, strict_cameras, strict_segments
@@ -228,11 +229,16 @@ def layout_sites(layout: BodyLayout) -> dict[str, np.ndarray]:
 
 
 def make_shard(
-    npz: dict, table: pd.DataFrame, layout: BodyLayout, info: ShardInfo, calib_poses: list[list[int]] | None = None
+    npz: dict,
+    table: pd.DataFrame,
+    layout: BodyLayout,
+    info: ShardInfo,
+    calib_poses: list[list[int]] | None = None,
+    cover: BodyCover | None = None,
 ) -> Shard:
     """The shard of a body's 6-DOF npz (no skin artefact yet) moved by table, with info.artefacts applied.
-    calib_poses: see shard_trial."""
+    calib_poses: see shard_trial. cover: see registry.apply_skin."""
     side = str(npz['side'])
     motion = SkinMotion(npz, table, side, LAYOUT_FPS, layout_sites(layout))
-    skin = apply_skin(motion, info.artefacts, info.body.anthropometrics)
+    skin = apply_skin(motion, info.artefacts, info.body.anthropometrics, cover)
     return shard_from_trial(shard_trial(skin, layout, info, calib_poses), info, table)

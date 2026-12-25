@@ -1,0 +1,12 @@
+{
+  "name": "skel_pop32_covered_c00",
+  "extends": "skel_pop32_strict_c00",
+  "label": "synthetic: SKEL bodies, SKEL skinning, six calibration holds; ASSUMED artefact amplitudes, not measured; ASSUMED population consistency 0 (each body its own slide direction); strict tattoo placement (council report 02, A2.7), surface points, two cameras, screw_home_supine; skin kept over the bone (sim/skin_cover.py; ASSUMED minimum thickness)",
+  "skin_cover": {
+    "rest_mm": 5,
+    "min_mm": 3,
+    "thigh_slide_mm": 25,
+    "shank_slide_mm": 15,
+    "spread_mm": 30
+  }
+}

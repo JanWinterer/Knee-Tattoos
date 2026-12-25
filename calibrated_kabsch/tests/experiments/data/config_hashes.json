@@ -5,6 +5,10 @@
   "skel_pop32_c00": "eab526d54aba3367941c53cf781a1b4baab0b2e3",
   "skel_pop32_c05": "76b3af104a0ea294ccb29c722c81462505ad327b",
   "skel_pop32_c09": "56434772f7fb4789315bc02f9bfb6e8150aea695",
+  "skel_pop32_covered_c00": "f995c7328f026db35564e0fadebe92735168204e",
+  "skel_pop32_covered_c05": "e13afa63ef563a2d9f5d3d9639647f67057dfa37",
+  "skel_pop32_covered_c09": "da4667580b416453f705884674b3ce212a4d47b8",
+  "skel_pop32_covered_sta_off": "41eeeb3de1f767639820d7e880089db2cbe345be",
   "skel_pop32_e10_bone_fixed": "6edacdff19e708f5174c148059704f09f6683595",
   "skel_pop32_e10_shared_slide": "d3d2993c439e1be4b24d84d298f4f59a2117cc23",
   "skel_pop32_sta_off": "e9d79bda769d7fddedaa115e16ce6c1168e5d7f1",
@@ -24,6 +28,9 @@
  "experiments": {
   "demo": "8c0ca24ceac0c8d14ffd1a096b39429ea345e3a6",
   "e0_consistency": "f1c012c8848ac59d52c681424d788c2a868f24d3",
+  "e0_covered": "5db6b2759613051e84be57c6b534238135003b62",
+  "e0_covered_coverage": "99f0b8a3a72b52a07998997f896365e8c23bf4ca",
+  "e0_covered_sta_off": "e04201b50f92e63c7460a915d76f76dbac09299a",
   "e0_m13": "090b4e42988a746012985f63d577afc842f94b89",
   "e0_strict": "b9c6340ecefcd3a10ffbbda9755f129d4c09eedd",
   "e0_strict_coverage": "d3b23213c2e3823df5c85cf2e7eeaa9c11d60c62",
@@ -32,6 +39,7 @@
   "e7_leave_family_out_c05": "c04b00ee77fc8388b77ebd0da48a7bacfd8fea4c",
   "e7_leave_family_out_c09": "64da06c33be39507e087763e873d8572d6217fe3",
   "e7_skel_to_standin_c09": "f095402a2ccc8b15d7109c5a54e547f66a5ac2a4",
-  "e7_standin_to_skel_c09": "5db0c6f8101fdc9dbb6cffe6aaaa2a0179a045fc"
+  "e7_standin_to_skel_c09": "5db0c6f8101fdc9dbb6cffe6aaaa2a0179a045fc",
+  "stress_covered": "9284bf48f5bf64af58ea0257a8df687aebc13829"
  }
 }

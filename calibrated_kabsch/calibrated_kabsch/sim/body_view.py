@@ -14,7 +14,8 @@ poses into it. The stand-in body has the same arrays (sim/standin.py).
 File <out>/<body>__<motion>.npz: skin_verts (P, V, 3) float32 with the skin artefacts, skin_faces (F, 3),
 tattoo_index (N,) into skin_verts (strict layouts: the vertex of the tattoo's triangle with the largest weight, a
 display anchor), femur_verts and tibia_verts (local, float32), femur_faces, tibia_faces,
-T_world_cam (4, 4), true_B_F and true_B_T (P, 4, 4) world, frames (P,); and a JSON next to it with body_id, motion,
+T_world_cam (4, 4), true_B_F and true_B_T (P, 4, 4) world, frames (P,), tissue_mm (P,) the thinnest tissue over the
+bones (negative: bone outside the skin, sim/skin_cover.py); and a JSON next to it with body_id, motion,
 dataset, config_hash, the check's largest difference.
 """
 
@@ -40,6 +41,7 @@ from calibrated_kabsch.sim.dataset_config import DatasetConfig
 from calibrated_kabsch.sim.generate import LAYOUT_DIR, default_workers, moved_body, shard_seed
 from calibrated_kabsch.sim.population import measured, population_body
 from calibrated_kabsch.sim.shards import body_layout, strict_body_layout
+from calibrated_kabsch.sim.skin_cover import BodyCover, tissue_over_bone
 from calibrated_kabsch.sim.tattoo_layout import LAYOUT_FPS
 
 MESH_TOL_M = 1e-6  # re-made tattoo centres against the shard's true points
@@ -101,7 +103,7 @@ def body_views(
     body = population_body(config.generator, config.population_seed, index, config.betas_std)
     if body.body_id != body_id:
         raise ValueError(f'body {index} of the population is {body.body_id}, not {body_id}')
-    layout = None
+    layout = cover = None
     with tempfile.TemporaryDirectory(prefix=f'{body_id}_view_') as tmp:
         moved = moved_body(config, body, tmp)
         if config.placement is not None:  # the strict layout is chosen from every motion, as generate.body_shards does
@@ -113,8 +115,12 @@ def body_views(
                     body = measured(body, export)
                 if layout is None:
                     layout = body_layout(npz, config.n_tattoos_per_segment)
+                if config.skin_cover is not None:
+                    cover = BodyCover(config.skin_cover, npz)
             elif motion in shards:
-                yield view_arrays(config, manifest, shards[motion], body, index, layout, npz, table, motion)
+                if cover is not None:
+                    npz = cover.at_rest(npz)
+                yield view_arrays(config, manifest, shards[motion], body, index, layout, npz, table, motion, cover)
 
 
 def saved_strict_layout(config: DatasetConfig, folder: Path, body_id: str, exports: list[dict]):
@@ -130,12 +136,12 @@ def saved_strict_layout(config: DatasetConfig, folder: Path, body_id: str, expor
     return layout
 
 
-def view_arrays(config, manifest, shard: dict, body, index: int, layout, npz: dict, table, motion: str):
+def view_arrays(config, manifest, shard: dict, body, index: int, layout, npz: dict, table, motion: str, cover=None):
     """(arrays, record) of one body's motion: skin with its families, check against the shard, leg and bones."""
     body_id = body.body_id
     seed = shard_seed(config.recording_seed, body.seed, motion)
     artefacts = [make_artefact(name, config.params[name], body.seed, seed) for name in config.mix_of(index)]
-    skin = apply_skin(SkinMotion(npz, table, config.side, LAYOUT_FPS), artefacts, body.anthropometrics)
+    skin = apply_skin(SkinMotion(npz, table, config.side, LAYOUT_FPS), artefacts, body.anthropometrics, cover)
     side = config.side
     T_world_cam = layout.T_world_cam
     verts = np.asarray(skin['skin_verts'], dtype=float)
@@ -166,6 +172,7 @@ def view_arrays(config, manifest, shard: dict, body, index: int, layout, npz: di
         'true_B_F': B_F,
         'true_B_T': B_T,
         'frames': np.arange(len(verts)),
+        'tissue_mm': (1000.0 * tissue_over_bone(skin)).astype(np.float32),
     }
     record = {
         'format_version': FORMAT_VERSION,
