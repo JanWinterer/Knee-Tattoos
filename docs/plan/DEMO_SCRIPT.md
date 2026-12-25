@@ -2,7 +2,7 @@
 
 Length: 5 minutes. Follows `docs/plan/STORY.md`. Offline is fine.
 
-Every number is synthetic: SKEL bodies, strict placement, consistency 0 (`skel_pop32_strict_c00`), 32 test bodies, 4-fold split by body. ASSUMED artefact amplitudes, TRACKING-ONLY. All numbers below are on the page (RMSE over every motion). **Headline: flexion.** The knee joint centre and the translations are a diagnostic display (WITHHOLD), never a result.
+Every number is synthetic: SKEL bodies, strict placement, bone kept under the skin, consistency 0 (`skel_pop32_covered_c00`), 32 test bodies, 4-fold split by body. ASSUMED artefact amplitudes, TRACKING-ONLY. All numbers below are on the page (RMSE over every motion). **Headline: flexion.** The knee joint centre and the translations are a diagnostic display (WITHHOLD), never a result.
 
 ## Before
 
@@ -13,16 +13,17 @@ Every number is synthetic: SKEL bodies, strict placement, consistency 0 (`skel_p
 
 1. **Problem (0:00 to 0:40).** Click: Close-up, Error in 3D ×5, Play. Say: "The tattoos sit on skin, and skin slides over bone. Plain Kabsch (orange) follows the skin, so the slide goes straight into the knee angles."
 2. **Limit (0:40 to 1:20).** Click: tab Findings. Say: "When all the skin on a bone slides together, the cluster stays rigid. No method that uses only the cluster's shape can see that shared slide. Holds measure the bone itself, but only at their angles."
-3. **Holds (1:20 to 2:00).** Click: tab Error and holds, then K = 1. Say: "One hold at 90 deg cuts flexion RMSE from 5.55 deg (plain Kabsch) to 1.25 deg with prior plus holds, 1.29 deg with holds only. What is left sits near the dashed floor of 1.15 deg, a reference fitted with the truth. No correction over the knee angle removes it."
-4. **Prior and control (2:00 to 2:40).** Click: K = 0, then tab No skin artefacts. Say: "With no extra hold, the prior helps: 3.62 instead of 5.55 deg. But with every skin-slide model switched off, Kabsch still has 4.40 deg and the prior 0.43 deg. So the gain comes mainly from SKEL's skin deformation, which all simulated bodies share. Whether real legs share it is untested. From one hold on, the prior adds almost nothing."
+3. **Holds (1:20 to 2:00).** Click: tab Error and holds, then K = 1. Say: "One hold at 90 deg cuts flexion RMSE from 5.03 deg (plain Kabsch) to 0.92 deg with prior plus holds, 0.97 deg with holds only. What is left sits near the dashed floor of 0.84 deg, a reference fitted with the truth. No correction over the knee angle removes it."
+4. **Prior and control (2:00 to 2:40).** Click: K = 0, then tab No skin artefacts. Say: "With no extra hold, the prior helps: 2.42 instead of 5.03 deg. But with every skin-slide model switched off, Kabsch still has 4.29 deg and the prior 0.43 deg. So the gain comes mainly from SKEL's skin deformation, which all simulated bodies share. Whether real legs share it is untested. From one hold on, the prior adds almost nothing."
 5. **Every value of every body (2:40 to 3:20).** Click: K = 2, a body with a large error in "RMSE of every body", then rows of the value table. Say: "All 32 test bodies and six DOFs, frame by frame, each with its badge: flexion REPORT, varus QUALIFY, internal rotation CHANGE ONLY, translations WITHHOLD. The joint centre is a diagnostic, not a result."
-6. **Bad tracking (3:20 to 4:00).** Click: tab Bad tracking, K = 1, fit Plain, then the stricter line check. Say: "We made the tracking worse on purpose. With 2 mm of extra noise the flexion RMSE grows from 1.25 to 2.13 deg, with 4 mm to 3.71. With half of the sightings missing, 31 % of the frames have no estimate, and the page says so. With 4 tattoos per segment the plain fit is sometimes far off without a warning: 4.62 deg. A stricter check for tattoos on a line brings it to 1.38 deg."
-7. **Honest bands (4:00 to 4:25).** Click: tab Uncertainty bands. Say: "On normal tracking the 95 % band holds the truth 93 to 96 % of the time. The 68 % band is too wide, 80 to 85 % from one hold on. Under bad tracking the 95 % band becomes too narrow: 75 % at 2 mm of noise."
+6. **Bad tracking (3:20 to 4:00).** Click: tab Bad tracking, K = 1, fit Plain, then the stricter line check. Say: "We made the tracking worse on purpose. With 2 mm of extra noise the flexion RMSE grows from 0.92 to 1.94 deg, with 4 mm to 3.57. With half of the sightings missing, 31 % of the frames have no estimate, and the page says so. With 4 tattoos per segment the plain fit is sometimes far off without a warning: 2.71 deg. A stricter check for tattoos on a line brings it to 1.10 deg."
+7. **Honest bands (4:00 to 4:25).** Click: tab Uncertainty bands. Say: "On normal tracking the 95 % band holds the truth 94 to 96 % of the time. The 68 % band is too wide, 73 to 79 % from one hold on. Under bad tracking the 95 % band becomes too narrow: 64 % at 2 mm of noise."
 8. **January (4:25 to 5:00).** No click. Say: "Week 1: tibia placement fix (tuberosity rule) and the E12 placement stress test, then E10, does skin deformation carry bone information, on bone-fixed tattoos. Week 2: E11, a real-leg pilot with the D456 camera and pointer touches, the only step that leaves simulation. Week 3: CAMS-Knee (E9) if the data has arrived."
 
 ## If asked
 
-- Tab Tattoo placement: the conclusions hold on both tattoo layouts.
+- Is the leg realistic? Tab Bone under the skin: SKEL's bone came through the skin, so we move the skin, never the bone. The conclusions are the same before and after. It is a plausible test leg, not a validated one; there is no patella.
+- Tattoo placement: the conclusions also held on the first tattoo layout (page of the legs before the repair, README).
 - Noise, missing tattoos and outliers: the levels are test settings, not measurements of our camera.
 - Stand-in demo: a tiny pipeline check on simple bodies, not the result.
 - Clinical use: none. Research prototype, synthetic data, oracle calibration.

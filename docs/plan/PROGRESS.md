@@ -29,7 +29,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M14 Comparison figures and dashboard (cut for the demo) | DONE (dashboard from saved results; landmark decision recorded, tibia fix and E12 after the demo) | see `git log --grep '^M14'`, tags `m14-done`, `phase-4-done` (/simplify deferred to January week 1, user) | 2026-12-19 |
 | M15 Demo and release | DONE (`make demo-skel` 2.3 s, `make demo` stand-in 139 s; phase 5 review open, user) | see `git log --grep '^M15'`, tag `v0.2-xmas` | 2026-12-19 |
 | M15b Slimmer code, robustness experiment, interactive demo | WAITING FOR REVIEW (user), local branch `slim-down`, not pushed; `docs/REVIEW_GUIDE.md` | see `git log --grep '^M15b'` | 2026-12-24 |
-| M15c Bone stays under the skin, also on the demo page | IN PROGRESS, local branch `slim-down`, not pushed | see `git log --grep '^M15c'` | 2026-12-25 |
+| M15c Bone stays under the skin, also on the demo page | WAITING FOR REVIEW (user), local branch `slim-down`, not pushed; MAIN_DATASET = skel_pop32_covered_c00 | see `git log --grep '^M15c'` | 2026-12-25 |
 
 Status values: TODO, IN PROGRESS, WAITING FOR REVIEW, DONE, BLOCKED (with reason).
 
@@ -38,9 +38,23 @@ Status values: TODO, IN PROGRESS, WAITING FOR REVIEW, DONE, BLOCKED (with reason
 Newest entry on top. Per milestone: plan, what changed (files), commands run with results, open issues, next step.
 Entries M0 to M15: `docs/archive/PROGRESS_M0_M15.md`.
 
-### M15c Bone stays under the skin, also on the demo page (2026-12-25, in progress)
+### M15c Bone stays under the skin, also on the demo page (2026-12-25, waiting for review)
 
 **Plan.** (1) `sim/skin_cover.py`, a dataset setting `skin_cover`, off by default: old datasets, hashes and results stay as they are. It moves skin only, never SKEL's files, bones or truth. (2) New datasets `skel_pop32_covered_*` with the tattoo spots of the strict ones; generation stops if a bone point is outside the skin (it did on the first c05 run: the last push looked at every third bone point only; it now looks at all of them, and all four datasets were generated again). (3) The runs behind every tab of the demo page again on them. (4) The demo page, the default dataset and the numbers in `STORY.md` move to the repaired legs; a tab compares before and after. (5) Checks. Local commits only, no push (user, 2026-12-24).
+
+**Commands and results** (one Mac, one BLAS thread; synthetic, ASSUMED amplitudes and minimum thickness, TRACKING-ONLY)
+
+| Command | Result |
+|---|---|
+| `generate --config configs/datasets/skel_pop32_covered_{c00,c05,c09,sta_off}.json --workers 3 --overwrite` | 128 shards each, no bone point outside the skin; true bone poses equal to the strict datasets (difference 0) |
+| `viewer-files --dataset skel_pop32_covered_c00` | thinnest tissue over the bone 2.95 mm in 8,992 frames, 0 frames outside. The same measurement on `skel_pop32_strict_c00`: outside in 97.1 % of the frames, up to 60.5 mm, all 32 bodies |
+| `experiment run configs/experiments/e0_covered.json` | 832 s. Its strict half equals the saved `e0_strict` (377,664 rows, difference 0). Prior + 1 hold, before to after: flexion 1.25 to 0.92 deg, varus 1.72 to 1.47, internal/external rotation 1.89 to 2.20 |
+| `e0_covered_coverage.json`, `e0_covered_sta_off.json` | 363 s, 283 s. Prior + holds: 95 % band 94 to 96 %, 68 % band 73 to 79 % from one hold on. No skin slide: Kabsch 4.29 deg flexion, prior 0.43 |
+| `stress_covered.json --workers 4` | 175 s. Flexion, prior + 1 hold: 0.92 deg undisturbed, 1.94 at 2 mm of extra noise (truth in the 95 % band in 64 %, before 75 %), 2.71 with 4 tattoos per segment, 1.10 with the 3 mm line check |
+| `make demo-skel OPEN=` | 18 MB; 1,287 RMSE values on the page equal `errors.csv` to the 5 digits shown |
+| `make check` steps, run side by side | ruff and format pass; core 1,550, marker_tracking 154, viz 184 tests passed |
+
+**Open.** An ortho resident should look at the leg. `skel_031`: varus halves over all frames (4.22 to 2.12 deg) but is larger at the reported frame (random, 23: 6.8 to 8.7 deg), and its flexion gets worse (0.64 to 1.13 deg).
 
 ### M15b Slimmer code, robustness experiment, interactive demo (2026-12-24, waiting for review)
 

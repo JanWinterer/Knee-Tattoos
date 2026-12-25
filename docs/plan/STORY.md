@@ -12,52 +12,54 @@ A Kabsch fit sees only how the tattoos move relative to each other. When all the
 
 ## Findings so far
 
-Source: 32 SKEL bodies per dataset with the strict tattoo placement (council site rules, two cameras), 4-fold split by body, test bodies only, exam and random motions, consistency 0 (`skel_pop32_strict_c00`): the M13b step 4 run (`docs/plan/M13B_OLD_VS_STRICT.md`, command in `docs/archive/PROGRESS_M0_M15.md` M13b) and the step 5b control and the coverage numbers (both pooled over every test motion). The old-layout numbers of M8c are in `docs/plan/M8C_RESULT.md`; the conclusions hold on both layouts.
+Source: 32 SKEL bodies per dataset with the strict tattoo placement (council site rules, two cameras) and the bone kept under the skin (`skel_pop32_covered_c00`, consistency 0; see the conclusion on the leg model below), 4-fold split by body, test bodies only, exam and random motions: `python -m calibrated_kabsch experiment run configs/experiments/e0_covered.json`. The control: `e0_covered_sta_off.json`, every motion. The numbers before the skin repair are in `docs/plan/M13B_OLD_VS_STRICT.md`, those of the first layout in `docs/plan/M8C_RESULT.md`; the conclusions hold on all three.
 
-1. **One hold at 90 deg removes most of the simulated error.** Flexion RMSE drops from 4.77 to 5.99 deg (plain Kabsch) to 0.67 to 1.14 deg with the reference hold plus one hold at 90 deg (hip_driven, linear_rigid, nonlinear_flexion). Hysteresis is the exception: 4.83 to 2.17 deg.
-2. **With no extra hold, the population prior removes most of the error all simulated bodies share.** A control with all skin-slide models switched off shows this shared error comes mainly from the SKEL body model's skin deformation (Kabsch 4.4 deg flexion RMSE, prior 0.43 deg). Whether real legs share such a pattern is untested. With one or more holds, the result does not depend on the error source: holds remove most of the error, and no flexion-based correction removes the rest.
-3. **No correction over knee angle removes the rest.** The angle-space oracle floor, a per-body best curve over flexion fitted to the errors with truth (CALIB_ORACLE, a reference, never a result), still leaves 0.57 to 2.11 deg flexion RMSE. Holds only come within 0.06 to 0.54 deg of it with one hold and 0.05 to 0.14 deg with two.
+1. **One hold at 90 deg removes most of the simulated error.** Flexion RMSE drops from 4.13 to 5.96 deg (plain Kabsch) to 0.59 to 0.95 deg with the reference hold plus one hold at 90 deg (hip_driven, linear_rigid, nonlinear_flexion). Hysteresis is the exception: 4.39 to 1.42 deg.
+2. **With no extra hold, the population prior removes most of the error all simulated bodies share.** A control with all skin-slide models switched off shows this shared error comes mainly from the SKEL body model's skin deformation (Kabsch 4.29 deg flexion RMSE, prior 0.43 deg). Whether real legs share such a pattern is untested. With one or more holds, the result does not depend on the error source: holds remove most of the error, and no flexion-based correction removes the rest.
+3. **No correction over knee angle removes the rest.** The angle-space oracle floor, a per-body best curve over flexion fitted to the errors with truth (CALIB_ORACLE, a reference, never a result), still leaves 0.45 to 1.41 deg flexion RMSE. Holds only come within 0.01 to 0.35 deg of it with one hold and 0.02 to 0.11 deg with two.
 4. **So the limit is the slide shared by all observed skin on a bone.** The open question is whether anything observable, beyond knee angle, tracks that slide.
 
 ## Conclusion on the leg model
 
-> **Status: tested, not built.** The repair below ran in a temporary test outside the repo (2026-12-25, code at `729b200`, dataset `skel_pop32_strict_c00` only). Its scripts are not in the repo. All other numbers in this document, and the demo page, still come from the unrepaired dataset.
+> **Status: built** (`sim/skin_cover.py`, dataset setting `skin_cover`). The datasets `skel_pop32_covered_*` have it, and the demo page and the findings above use them. The legs without it (`skel_pop32_strict_*`) and their results are kept.
 
-**Conclusion.** In the current dataset the true bone often lies outside the skin, which no real leg allows. A small repair that moves only the skin keeps the bone inside and brings the shin tissue close to published values. The method's typical flexion and varus errors stay about the same, and its worst errors shrink. On this dataset the main findings therefore do not depend on the defect. The repaired leg is a plausible test leg, not an anatomically or clinically valid one.
+**Conclusion.** In the first version of the simulated leg the true bone often lay outside the skin, which no real leg allows. A small repair that moves only the skin keeps the bone inside and brings the shin tissue close to published values. The method's typical flexion and varus errors stay about the same, and its worst errors shrink. The main findings therefore do not depend on the defect. The repaired leg is a plausible test leg, not an anatomically or clinically valid one.
 
-**What was wrong.** The bone was outside the skin in 94 % of the 2,848 frames checked, by up to 65 mm. There are two causes:
+**What was wrong.** The bone was outside the skin in 97 % of the 8,992 frames of the three motions, by up to 60 mm, and at some point in all 32 bodies. There are two causes:
 - *SKEL itself:* the front of the tibia is outside the skin even when standing, 5 mm on the average male body and 12 mm on the average female body.
-- *Our skin-slide model:* it moves the skin of a whole segment as one rigid piece that turns about the knee, with no limit, so a small tilt pushes the skin through the bone near the ankle.
+- *Our skin-slide model:* it moved the skin of a whole segment as one rigid piece that turns about the knee, with no limit, so a small tilt pushed the skin through the bone near the ankle.
 
-**What is changed on top of SKEL.** SKEL's model files, its bones, the true knee pose and the mesh structure stay as they are.
+**What is changed on top of SKEL.** SKEL's model files, its bones, the true knee pose, the mesh structure and the skin spots of the tattoos stay as they are.
 
-| Step | Today | With the repair |
+| Step | Before | With the repair |
 |---|---|---|
 | Body shape and sex | SKEL's own shape values, drawn at random | same |
 | Knee motion | SKEL bends the knee; we add the other five movements by moving the lower leg as one rigid piece | same |
 | Skin at rest | as SKEL gives it | pushed out smoothly where less than 5 mm covers the bone |
 | Skin slide | rigid, in any direction, no limit | along the skin surface, limited to about 25 mm (thigh) and 15 mm (shank) |
-| Last check | none | less than 3 mm over the bone: a small extra push (15 % of the frames) |
+| Last check | none | less than 3 mm over the bone: a small extra push. Bone still outside: the generation stops |
 
 **Why this repair**
 1. *Smallest change that solves the problem.* Moving or reshaping bones would change the truth we measure against. Moving skin does not.
-2. *It works.* No bone point was outside the skin in the frames checked; the thinnest tissue left was 2.8 mm.
+2. *It works.* No bone point is outside the skin in any of the 8,992 frames; the thinnest tissue left is 2.95 mm. The two cameras still see the tattoos: at most 68.6 deg from the skin normal (before: 68.0), above 60 deg in 0.33 % of the sightings (before: 0.06 %).
 3. *It agrees better with public data.* Tissue about 2 cm below the tibial tuberosity (site located automatically, so approximate) has a median of 12.4 mm in men and 14.2 mm in women, before 7.1 and 0.0 mm. A CT study gives 9.3 to 12.1 mm and 15.7 to 19.2 mm at BMI 20 to 29 ([PMC12698152](https://pmc.ncbi.nlm.nih.gov/articles/PMC12698152/)). The slide limits are the largest marker movements measured in 19 knee patients while walking ([Barré 2015](https://doi.org/10.1016/j.jbiomech.2015.04.007)).
-4. *It does not flatter the method.* Plain Kabsch does not get easier on varus, and internal/external rotation gets slightly worse.
+4. *It does not simply make the test easier.* Flexion does get easier (plain Kabsch 5.55 to 5.03 deg, prior + 1 hold 1.25 to 0.92 deg). Plain Kabsch gets harder on varus (5.95 to 6.89 deg), and internal/external rotation after the holds gets worse (1.89 to 2.20 deg). The uncertainty band is a little less forgiving under bad tracking: with 2 mm of extra camera noise it holds the truth in 64 % of the frames, before 75 %.
 
 RMSE per body, deg, 32 bodies, 4-fold split, all three motions, tattoos on the same skin spots:
 
-| Method | DOF | Today, median (worst body) | Repaired, median (worst body) |
+| Method | DOF | Before, median (worst body) | Repaired, median (worst body) |
 |---|---|---|---|
-| Kabsch | flexion | 4.62 (12.22) | 4.15 (10.65) |
+| Kabsch | flexion | 4.62 (12.22) | 4.14 (10.65) |
 | Kabsch | varus | 5.33 (10.51) | 5.93 (12.47) |
 | Prior + 2 extra holds | flexion | 0.64 (5.00) | 0.57 (2.70) |
-| Prior + 2 extra holds | varus | 1.07 (4.22) | 1.05 (3.02) |
+| Prior + 2 extra holds | varus | 1.07 (4.22) | 1.05 (3.01) |
 | Prior + 2 extra holds | internal/external rotation | 1.50 (3.43) | 1.81 (3.55) |
+
+Source: `experiment run configs/experiments/e0_covered.json` (832 s, commit `093660f`), which holds both versions of the legs. The numbers in the text above it are pooled over all frames. At consistency 0.5 and 0.9 prior + 1 hold changes the same way: better in flexion and varus, worse in internal/external rotation. Plain Kabsch on varus gets harder at 0.5 and slightly easier at 0.9 (tab "Bone under the skin").
 
 **What stays inaccurate.** There is no patella, the femur and tibia overlap by about 6 mm at rest (two bodies checked), and the knee motions and slide patterns are assumed. The 5 mm and 3 mm minimums are our choice. In a few bodies the tattoo cluster still turns more on the bone (up to 16 deg RMS about one axis) than the 1.2 to 8.1 deg published for walking. We accept this: the leg has to test the method, not replace anatomy.
 
-**Still open.** Consistency 0.5 and 0.9, the stress test and the uncertainty bands were not run on the repaired leg. If tattoos are placed again on the repaired skin, one body (`skel_017`) fits only 4 of the 6 shank tattoos the rules require. Keeping today's spots avoids this, but the camera view of those spots has not been checked again.
+**Still open.** The tissue values below the tuberosity and the cluster rotations come from a one-off check, not from a command in the repo. If tattoos were placed again on the repaired skin, one body (`skel_017`) would fit only 4 of the 6 shank tattoos the rules require; that is why the spots stay. An ortho resident has not looked at the repaired leg yet.
 
 ## Next: E10, does skin deformation carry bone information?
 

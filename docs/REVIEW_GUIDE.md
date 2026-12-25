@@ -135,6 +135,8 @@ The two hashes that do not match have other reasons: `standin_pop64` already dif
 
 ## 6. New results: bad tracking
 
+These are the legs before the skin repair (section 7). The demo page shows the same test on the repaired legs.
+
 Flexion error of prior + holds at K = 1, all 32 test bodies, `skel_pop32_strict_c00`. Undisturbed: RMSE 1.25 deg, and the 95 % band holds the truth in 95 % of the frames. For comparison, plain Kabsch undisturbed has 5.55 deg. The levels are test settings, not measurements of our camera.
 
 | Disturbance | Level | RMSE (deg) | Truth in the 95 % band | Frames without an estimate |
@@ -161,9 +163,21 @@ What this means, including what does not look good:
 - **From one hold on, the prior adds almost nothing** to holds only. This was already so before the clean-up.
 - **Few tattoos can give a wrong pose without a warning.** If the visible tattoos lie almost on a line, the rotation about that line is a guess. At 4 tattoos the median error is only 0.49 deg, but a few frames are far off and raise the RMSE to 4.62 deg. The row with 3 tattoos looks better because there every frame with a lost tattoo is refused.
 
+## 7. Added later: the bone stays under the skin
+
+You saw the true bone poke through the skin. It did so in 97 % of the frames, by up to 60 mm. Now it does in none.
+
+- **What changed:** one new file, [sim/skin_cover.py](../calibrated_kabsch/calibrated_kabsch/sim/skin_cover.py). It moves skin only. Bones, true motion, tattoo spots and SKEL's files are the same.
+- **It is a dataset setting.** The old datasets and results stay valid and unchanged. The new ones are called `skel_pop32_covered_*`, and `make demo-skel` uses them.
+- **See it:** tab "Bone under the skin", and the row "Thinnest tissue over the bone" in the value table (negative: bone outside).
+- **What it does to the results:** flexion and varus after the holds get better, internal rotation gets worse, plain Kabsch gets harder on varus. The findings are the same.
+- **Why this way, and what stays inaccurate:** [the story](plan/STORY.md), "Conclusion on the leg model".
+
+Commits: `git log --grep '^M15c'`.
+
 ## Decisions for you
 
-1. **Stricter line check?** The estimator refuses a frame when the tattoos of a segment spread less than 1 mm (rms) to the side of a line. With 3 mm, the RMSE at 4 tattoos falls from 4.62 to 1.38 deg, and frames without an estimate rise from 0.8 to 2.0 %. Undisturbed results do not change. I kept 1 mm because I chose the 3 mm after seeing these results. I recommend 3 mm, confirmed on another dataset first.
+1. **Stricter line check?** The estimator refuses a frame when the tattoos of a segment spread less than 1 mm (rms) to the side of a line. With 3 mm, the RMSE at 4 tattoos falls from 4.62 to 1.38 deg, and frames without an estimate rise from 0.8 to 2.0 %. Undisturbed results do not change. I kept 1 mm because I chose the 3 mm after seeing these results. I recommend 3 mm, confirmed on another dataset first. On the repaired legs it also helps (2.71 to 1.10 deg, frames without an estimate 0.6 to 1.9 %), but these are the same bodies.
 2. **Keep all four side parts?** They are the main lever if you still want less code, see [Size](#size).
 3. **Merge and push?** See [After your review](#after-your-review).
 

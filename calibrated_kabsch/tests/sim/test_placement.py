@@ -7,7 +7,8 @@ from calibrated_kabsch.paths import REPO
 from calibrated_kabsch.sim.dataset_config import config_from_dict, load_dataset_config
 from calibrated_kabsch.sim.placement import PLACEMENT_LABEL, placement_from_dict
 
-PLAIN = sorted(p.stem for p in (REPO / 'configs' / 'datasets').glob('*.json') if 'strict' not in p.stem)
+CONFIGS = sorted(p.stem for p in (REPO / 'configs' / 'datasets').glob('*.json'))
+PLAIN = [name for name in CONFIGS if 'strict' not in name and 'covered' not in name]  # covered: a strict one, repaired
 
 STRICT = {
     'femur': {'sector_deg': [45, 90], 'toward': 'lateral', 'distance': [80, 150], 'distance_unit': 'mm'},

@@ -68,7 +68,7 @@ The page shows the repaired legs (`skel_pop32_covered_c00`: `sim/skin_cover.py` 
   --stress stress_strict --sta-off e0_strict_sta_off --story none --out outputs/viz/demo_skel_before_repair.html
 ```
 
-`make demo-skel` reads saved results. On a machine with the SKEL licence and the datasets they are made with (about 35 min in all):
+`make demo-skel` reads saved results. On a machine with the SKEL licence and the datasets they are made with (about an hour in all; the four datasets `configs/datasets/skel_pop32_covered_*.json` before that, `generate --config <file>`, about 10 min each):
 
 ```bash
 .venv/bin/python -m calibrated_kabsch viewer-files --dataset skel_pop32_covered_c00
