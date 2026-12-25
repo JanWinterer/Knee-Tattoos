@@ -1,6 +1,6 @@
 # Review guide for the branch `slim-down`
 
-This guide helps you check the clean-up before anything is merged. The branch is on GitHub up to section 7; section 8 exists only on this Mac. `prototype/learned-correction`, `skel-6dof` and `main` are unchanged.
+This guide helps you check the clean-up before anything is merged. The branch is on GitHub. `prototype/learned-correction`, `skel-6dof` and `main` are unchanged.
 
 All results are synthetic, with ASSUMED artefact amplitudes and an oracle calibration (TRACKING-ONLY). Nothing here is clinically valid.
 
@@ -238,7 +238,7 @@ My order for cutting would be the finished studies first (their results are save
 
 ## Still open
 
-- **GitHub CI is green** on the pushed part of the branch (up to section 7).
+- **GitHub CI was green** for everything up to section 7. For the newest state see the Actions page of the repository.
 - **Browser tests can be slow or stall on a busy Mac.** For about half an hour headless Chrome hung on a different page each time; I did not find the cause. The tests now start a hung Chrome again, up to three times. An error in the page itself still fails at once.
 - The five E7 configs have never been run.
 - The tibia placement fix, E7, E10 and the full E12 stay in January, as planned.

@@ -30,7 +30,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M15 Demo and release | DONE (`make demo-skel` 2.3 s, `make demo` stand-in 139 s; phase 5 review open, user) | see `git log --grep '^M15'`, tag `v0.2-xmas` | 2026-12-19 |
 | M15b Slimmer code, robustness experiment, interactive demo | WAITING FOR REVIEW (user), branch `slim-down`, pushed 2026-12-25; `docs/REVIEW_GUIDE.md` | see `git log --grep '^M15b'` | 2026-12-24 |
 | M15c Bone stays under the skin, also on the demo page | WAITING FOR REVIEW (user), branch `slim-down`, pushed 2026-12-25; MAIN_DATASET = skel_pop32_covered_c00 | see `git log --grep '^M15c'` | 2026-12-25 |
-| M15d Tattoo placements and tattoo switches on the demo page | WAITING FOR REVIEW, local branch `slim-down`, not pushed | see `git log --grep '^M15d'` | 2026-12-25 |
+| M15d Tattoo placements and tattoo switches on the demo page | WAITING FOR REVIEW, branch `slim-down`, pushed 2026-12-25 | see `git log --grep '^M15d'` | 2026-12-25 |
 
 Status values: TODO, IN PROGRESS, WAITING FOR REVIEW, DONE, BLOCKED (with reason).
 
