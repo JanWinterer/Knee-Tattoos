@@ -13,13 +13,19 @@ Files in <out>/ (poses in the camera frame of the shard, metres; angles in deg):
                       true__FEMUR, true__TIBIA (P, 4, 4); markers (P, N, 3), NaN where missing; and per method
                       <method>__FEMUR, <method>__TIBIA (P, 4, 4), <method>__flags (P,) True where OUT_OF_FLEX_BAND,
                       <method>__flexion_err_deg, <method>__varus_err_deg (P,) estimate minus truth, and with holds
-                      <method>__flexion_sd_deg, <method>__varus_sd_deg (P,) predictive sd; methods kabsch, holds_only_<K>, prior_A_<K>
+                      <method>__flexion_sd_deg, <method>__varus_sd_deg (P,) predictive sd; methods kabsch, holds_only_<K>, prior_A_<K>.
+                      For a fit with fewer tattoos (the page makes it): the holds shard as '<holds motion>__frames',
+                      __markers and __true__<SEG>, and calibration__P0 (N, 3), calibration__<SEG> (4, 4): the tattoo
+                      positions and the bone frame of the reference hold
     <body>.json       body_id, dataset, config_hash, label, fold, family, side, motions, holds (rank, nominal,
-                      true and first-pass flexion), methods (name -> method, row, K, holds used, band), marker
+                      true and first-pass flexion, frames of the holds shard), methods (name -> method, row, K, holds
+                      used, band), marker
                       ids and segments, T_world_cam, tau per K of the fold's row A
     ranking.csv       body_id, family, fold, holds_only_median_abs_deg, prior_A_median_abs_deg, improvement_deg,
                       rank
-    predictions.json  label, dataset, config_hash, holds, rank_holds, bodies, median and worst body with ranks
+    predictions.json  label, dataset, config (as generated), config_hash, holds, rank_holds, bodies, median and worst
+                      body with ranks
+    priors.npz, .json the fitted priors, one per fold and K (prior_record, prior_arrays)
 
 Saved names: prior_A is prior plus holds (method id row_A). Synthetic data, ASSUMED artefact amplitudes and population
 consistency, oracle calibration and simulator holds: TRACKING-ONLY.
@@ -35,20 +41,25 @@ import numpy as np
 import pandas as pd
 
 from calibrated_kabsch.core.correction.band import OUT_OF_FLEX_BAND
+from calibrated_kabsch.core.correction.residual import is_zero
 from calibrated_kabsch.core.segments import SEGMENTS
+from calibrated_kabsch.data.dataset import HOLDS_MOTION
+from calibrated_kabsch.data.holds import reference_calibration
 from calibrated_kabsch.data.trial import Trial
 from calibrated_kabsch.experiments.evaluate import BodyResult, FoldResult, evaluate, kfold
 from calibrated_kabsch.learning.folds import HOLDS, N_FOLDS, load_fold_data
 from calibrated_kabsch.learning.holds import EXTRA_HOLD_ORDER_DEG, HoldObservation
 from calibrated_kabsch.learning.labels import dataset_label, dataset_record
+from calibrated_kabsch.learning.targets import Targets
 
 RANK_HOLDS = 2  # K of the ranking
 SAVED_AS = {'kabsch': 'kabsch', 'holds_only': 'holds_only', 'row_A': 'prior_A'}  # method id -> name in the files
 INDEX_JSON = 'predictions.json'
 RANKING_CSV = 'ranking.csv'
+PRIORS = 'priors'  # .npz and .json
 ERRORS = {'flexion_err_deg': 'flexion_deg', 'varus_err_deg': 'varus_deg'}
 SDS = {'flexion_sd_deg': 'flexion_deg', 'varus_sd_deg': 'varus_deg'}
-FORMAT_VERSION = 2
+FORMAT_VERSION = 3
 
 logger = logging.getLogger(__name__)
 
@@ -94,6 +105,64 @@ def body_arrays(result: BodyResult, trials: dict[str, Trial]) -> dict[str, np.nd
                 if dof in e.predictive_sd:
                     arrays[f'{motion}__{name}__{key}'] = e.predictive_sd[dof]
     return arrays
+
+
+def calibration_arrays(trial: Trial, holds: Targets) -> dict[str, np.ndarray]:
+    """What the calibration of a body is made from: its holds shard and the reference hold (module docstring)."""
+    ids = sorted(trial.segment_map)
+    calibration = reference_calibration(trial)
+    P0 = np.full((len(ids), 3), np.nan)
+    arrays = {}
+    for seg in SEGMENTS:
+        positions, bone = calibration.reference(seg)
+        arrays[f'calibration__{seg}'] = bone
+        arrays[f'{HOLDS_MOTION}__true__{seg}'] = holds.B_true[seg]
+        for marker, xyz in positions.items():
+            P0[ids.index(marker)] = xyz
+    return arrays | {
+        'calibration__P0': P0,
+        f'{HOLDS_MOTION}__frames': np.asarray(holds.frames),
+        f'{HOLDS_MOTION}__markers': marker_array(trial, holds.frames, ids),
+    }
+
+
+def prior_arrays(fold: FoldResult) -> dict[str, np.ndarray]:
+    """The residual priors of a fold as the holds update them (tau and noise scale applied), per K: '<K>__mean'
+    (2, 6 p), '<K>__cov' (2, 6 p, 6 p), '<K>__noise' (2, 6, 6), femur then tibia (core/correction/model.py)."""
+    prior, _ = fold.fitted['row_A']
+    out = {}
+    for k in fold.fold.ks:
+        model = prior.model(k)
+        for name, part in (('mean', model.mean), ('cov', model.cov), ('noise', model.noise)):
+            out[f'{k}__{name}'] = np.stack([part[seg] for seg in SEGMENTS])
+    return out
+
+
+def prior_record(fold: FoldResult) -> dict:
+    """The rest of a fold's priors, per K: the flexion band of the prior (None where its strength is 0, which is holds
+    only) and the noise variances (deg^2) of the predictive sd, per method and DOF."""
+    prior, noise = fold.fitted['row_A']
+    noises = {'row_A': noise, 'holds_only': fold.fitted['holds_only']}
+    return {
+        str(k): {
+            'band': None if is_zero(prior.strength(k)[0]) else [list(i) for i in prior.models[k].band.intervals],
+            'noise_var': {m: {dof: v.tolist() for dof, v in n.var[k].items()} for m, n in noises.items()},
+        }
+        for k in fold.fold.ks
+    }
+
+
+def write_priors(out: Path, folds: dict[int, tuple[dict, dict]], basis: dict, edges_deg: tuple[float, ...]) -> None:
+    """priors.npz ('<fold>__' before the names of prior_arrays) and priors.json."""
+    np.savez_compressed(
+        out / f'{PRIORS}.npz', **{f'{f}__{name}': a for f, (arrays, _) in folds.items() for name, a in arrays.items()}
+    )
+    record = {
+        'basis': basis,
+        'noise_edges_deg': [float(e) for e in edges_deg],
+        'folds': {str(f): record for f, (_, record) in folds.items()},
+    }
+    (out / f'{PRIORS}.json').write_text(json.dumps(record))
 
 
 def hold_record(rank: int, hold: HoldObservation) -> dict:
@@ -212,14 +281,19 @@ def write_predictions(
     d = load_fold_data(folder, n_folds)
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    records = {}
+    records, priors = {}, {}
     for fold in evaluate(kfold(d, ks, n_folds), SAVED_AS):
+        number = int(d.fold_of[fold.fold.test_bodies[0]])
+        priors[number] = prior_arrays(fold), prior_record(fold)
+        edges = fold.fitted['row_A'][1].edges_deg
         for result in fold.bodies:
             body = result.body.body_id
             arrays, record = body_arrays(result, d.trials[body]), body_record(fold, result)
+            arrays |= calibration_arrays(d.trials[body][HOLDS_MOTION], d.targets[body][HOLDS_MOTION])
             np.savez_compressed(out / f'{body}.npz', **arrays)
             (out / f'{body}.json').write_text(json.dumps(record, indent=1))
             records[body] = (arrays, record)
+    write_priors(out, priors, d.basis.to_dict(), edges)
     ranking = body_ranking(records, rank_holds)
     ranking.to_csv(out / RANKING_CSV, index=False)
     index = {
@@ -230,6 +304,7 @@ def write_predictions(
         'dataset_folder': str(folder),
         'config_hash': d.manifest.config_hash,
         'generator': d.manifest.config['generator'],
+        'config': d.manifest.config,
         'holds': [int(k) for k in ks],
         'rank_holds': int(rank_holds),
         'ranking': 'improvement of row A over holds only, median |flexion error| per body over its motions (deg)',

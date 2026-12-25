@@ -23,7 +23,9 @@ Every number is synthetic: SKEL bodies, strict placement, bone kept under the sk
 ## If asked
 
 - Is the leg realistic? Tab Bone under the skin: SKEL's bone came through the skin, so we move the skin, never the bone. The conclusions are the same before and after. It is a plausible test leg, not a validated one; there is no patella.
-- Tattoo placement: the conclusions also held on the first tattoo layout (page of the legs before the repair, README).
+- Tattoo placement: choose "Near knee", "Very high" or "Spread" at the top. All but Medium are outside the surgical sites, stress test only. Flexion RMSE of prior + 1 hold: near the knee 1.52 deg, medium 0.92, high 0.85, very high 1.31, spread 0.70. The conclusions also held on the first tattoo layout (page of the legs before the repair, README).
+- What if a tattoo is lost for good? Click it on the leg. The page fits again without it, the holds included, and shows the new error in the table below the leg.
+- Does the prior have to be trained for each placement? Tab Tattoo placement. At K = 0 yes: with the tattoos near the knee the prior of the medium placement gives 8.26 deg flexion, worse than plain Kabsch with 5.36; its own prior gives 3.72. At K = 1 the difference is at most 0.05 deg.
 - Noise, missing tattoos and outliers: the levels are test settings, not measurements of our camera.
 - Stand-in demo: a tiny pipeline check on simple bodies, not the result.
 - Clinical use: none. Research prototype, synthetic data, oracle calibration.

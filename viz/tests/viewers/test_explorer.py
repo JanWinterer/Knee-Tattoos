@@ -10,10 +10,10 @@ import numpy as np
 import pytest
 
 from calibrated_kabsch import paths
-from calibrated_kabsch.core import knee_angles
-from calibrated_kabsch.core.rigid_transforms import inv_T, make_T
+from calibrated_kabsch.core.rigid_transforms import apply_T, inv_T
 from knee_viz import cli
-from knee_viz.viewers import explorer
+from knee_viz.commands import explorer as command
+from knee_viz.viewers import estimates, explorer
 
 
 @pytest.fixture(scope='module')
@@ -42,7 +42,8 @@ def test_every_estimate_has_its_known_errors(payload):
     for body, (n_tattoos, extra) in ef.BODIES.items():
         data = payload['bodies'][body]
         assert data['runs'] == [('kabsch', 0), *((m, k) for k in range(extra + 1) for m in ('holds_only', 'row_A'))]
-        assert len(data['segments']) == n_tattoos and data['frames'] == ef.FRAMES
+        assert data['frames'] == ef.FRAMES
+        assert all(len(t['segments']) == len(t['P0_mm']) == n_tattoos for t in data['tattoos'].values())
         for motion in ef.FRAMES:
             truth, error = unpack(data['pack'], f'{motion}/truth'), unpack(data['pack'], f'{motion}/error')
             np.testing.assert_allclose(truth[0], ef.flexion(motion), atol=1e-3)
@@ -51,13 +52,13 @@ def test_every_estimate_has_its_known_errors(payload):
             assert np.sum(~np.array(ok)) == ((body, motion) == ('b0', 'exam'))
             assert np.isnan(error[:, :, ~np.array(ok)]).all()
             for run, e in zip(data['runs'], error[:, :, ok], strict=True):
-                np.testing.assert_allclose(e[0], ef.FLEXION_ERROR[explorer.saved_name(*run)], atol=2e-3)
+                np.testing.assert_allclose(e[0], ef.FLEXION_ERROR[estimates.saved_name(*run)], atol=2e-3)
                 np.testing.assert_allclose(e[1], ef.VARUS_ERROR, atol=2e-3)
                 np.testing.assert_allclose(e[2:6], 0, atol=2e-3)  # rotation and translations of the knee are exact
                 np.testing.assert_allclose(e[6:].T, [[1000 * ef.FEMUR_SHIFT_M, 0, 0]] * sum(ok), atol=2e-3)
 
 
-def test_poses_and_tattoos_are_in_the_skel_world(payload):
+def test_poses_are_in_the_skel_world_and_tattoos_in_their_bone(payload):
     data = payload['bodies']['b1']
     saved = ef.motion_arrays('b1', 'exam')
     R, t = unpack(data['pack'], 'exam/true_R'), unpack(data['pack'], 'exam/true_t')
@@ -65,10 +66,18 @@ def test_poses_and_tattoos_are_in_the_skel_world(payload):
         world = ef.T_WORLD_CAM @ saved[f'exam__true__{seg}']
         np.testing.assert_allclose(R[s].T.reshape(-1, 3, 3), world[:, :3, :3], atol=4e-5)
         np.testing.assert_allclose(t[s].T, world[:, :3, 3], atol=3e-5)  # the toy leg spans 3 m, so the step grows
-    markers = unpack(data['pack'], 'exam/markers')
-    expected = saved['exam__markers'] @ ef.T_WORLD_CAM[:3, :3].T + ef.T_WORLD_CAM[:3, 3]
-    np.testing.assert_allclose(np.moveaxis(markers, -1, 0), expected, atol=1e-4)
-    assert np.isnan(markers[0, :, 1]).all() and np.isfinite(markers[1]).all()
+    P0 = {place: np.array(t['P0_mm'])[:, :, None] / 1000 for place, t in data['tattoos'].items()}
+    tattoos = P0['medium'] + unpack(data['pack'], 'tattoos/medium/exam')  # (N, 3, P)
+    for n, seg in enumerate(data['tattoos']['medium']['segments']):
+        expected = [
+            apply_T(inv_T(T), x) for T, x in zip(saved[f'exam__true__{seg}'], saved['exam__markers'][:, n], strict=True)
+        ]
+        np.testing.assert_allclose(tattoos[n].T, expected, atol=1e-5)
+    assert np.isnan(tattoos[-1, :, 1]).all() and np.isfinite(tattoos[0]).all()
+    np.testing.assert_allclose(unpack(data['pack'], 'tattoos/elsewhere/exam')[0], 0, atol=1e-5)  # fixed to the bone
+    np.testing.assert_allclose(P0['elsewhere'][:, :, 0], ef.sites(8), atol=1e-6)
+    np.testing.assert_allclose(unpack(data['pack'], 'holds/truth')[0], [0, 0, 90, 90], atol=1e-3)
+    assert data['hold_frames'] == [[0, 1], [2, 3]]
 
 
 def test_the_error_table_pools_frames_not_bodies(payload):
@@ -79,6 +88,8 @@ def test_the_error_table_pools_frames_not_bodies(payload):
     assert rows['all', 'row_A', 2, 'flexion_deg'] == [pytest.approx(0.5, abs=1e-4), 8]  # only b0 has two extra holds
     assert rows['b1', 'kabsch', 0, 'jc_mm'] == [pytest.approx(3.0, abs=1e-4), 9]
     assert ('b1', 'row_A', 2, 'flexion_deg') not in rows
+    missing = {body: data['tattoos']['medium']['missing'] for body, data in payload['bodies'].items()}
+    assert missing['b0'] == pytest.approx([1 / 9] * 7, abs=1e-4) and missing['b1'] == [0] * 5  # share of the frames
 
 
 def test_labels_policies_and_every_result_are_there(payload):
@@ -96,6 +107,7 @@ def test_labels_policies_and_every_result_are_there(payload):
         'layout',
         'cover',
         'tissue',
+        'placements',
     }
     assert all(payload['results'].values())
     assert payload['results']['stress']['source'] == 'stress (cccccccccccc)'
@@ -116,6 +128,44 @@ def test_tissue_over_the_bone_per_frame_and_per_body(payload, inputs, tmp_path):
         np.savez(path, **{k: a for k, a in np.load(path).items() if k != 'tissue_mm'})
     page = explorer.explorer_payload(explorer.ExplorerInputs(old))
     assert page['results']['tissue'] is None and np.isnan(unpack(page['bodies']['b0']['pack'], 'exam/tissue')).all()
+
+
+def test_placements_carry_their_place_their_priors_and_their_results(payload):
+    medium, elsewhere = payload['placements']
+    assert (medium['id'], medium['saved'], medium['stress_only']) == ('medium', True, False)
+    assert (elsewhere['id'], elsewhere['saved'], elsewhere['stress_only']) == ('elsewhere', False, True)
+    assert elsewhere['about'] == (
+        'thigh 200 to 300 mm above the knee, shin 25 to 50 % of the way from the knee to the ankle'
+    )
+    numbers = np.frombuffer(base64.b64decode(medium['priors']['data']), '<f4')
+    entry, size = medium['priors']['folds']['0'], 2 * (42 + 42 * 42 + 36)
+    assert [entry[k]['start'] for k in '012'] == [0, size, 2 * size] and len(numbers) == 3 * size
+    assert numbers[size + 42] == pytest.approx(1e-9) and numbers[size + 42 + 42 * 42] == pytest.approx(1e-6)
+    assert payload['fit']['min_markers'] == 3 and payload['fit']['holds'] == 'calibration_holds'
+    table = payload['results']['placements']
+    rows = {tuple(r[:5]): r[5] for r in table['rows']}
+    assert rows['medium', 'own', 'row_A', 1, 'flexion_deg'] == pytest.approx(1.0, abs=1e-4)
+    assert rows['elsewhere', 'own', 'row_A', 1, 'jc_mm'] == pytest.approx(0.0, abs=1e-6)
+    exam_random_screw_home = np.sqrt((7.0**2 + 7.0**2 + 70.0**2) / 3)
+    assert rows['elsewhere', 'standard', 'row_A', 1, 'varus_deg'] == pytest.approx(exam_random_screw_home, rel=1e-4)
+    assert ('elsewhere', 'standard', 'kabsch', 0, 'flexion_deg') not in rows  # Kabsch has no prior
+
+
+def test_refuses_a_placement_of_other_bodies(inputs, tmp_path):
+    main, other = inputs.placements['Medium'], shutil.copytree(inputs.placements['Elsewhere'], tmp_path / 'other')
+    with pytest.raises(ValueError, match='none of them is'):
+        explorer.explorer_payload(explorer.ExplorerInputs(inputs.files, placements={'Elsewhere': other}))
+    index = other / 'predictions' / 'predictions.json'
+    saved = json.loads(index.read_text())
+    index.write_text(json.dumps(saved | {'config': saved['config'] | {'motion_seed': 1}}))
+    with pytest.raises(ValueError, match='not the same bodies.*motion_seed'):
+        explorer.explorer_payload(explorer.ExplorerInputs(main, placements={'Medium': main, 'Elsewhere': other}))
+    index.write_text(json.dumps(saved))
+    arrays = dict(np.load(other / 'predictions' / 'b0.npz'))
+    arrays['random__true__TIBIA'] = arrays['random__true__TIBIA'][::-1]
+    np.savez(other / 'predictions' / 'b0.npz', **arrays)
+    with pytest.raises(ValueError, match='b0 moves differently in random'):
+        explorer.explorer_payload(explorer.ExplorerInputs(main, placements={'Medium': main, 'Elsewhere': other}))
 
 
 def test_a_run_without_other_results_still_has_its_error_table(inputs):
@@ -151,25 +201,6 @@ def test_refuses_files_that_do_not_belong_together(inputs, tmp_path):
             explorer.explorer_payload(explorer.ExplorerInputs(folder))
 
 
-def test_six_dof_errors_and_joint_centre_error_on_hand_made_poses():
-    """A known tibia shift gives that DOF error only; a known femur shift moves the joint centre by it, in the true
-    femur's axes; NaN frames stay NaN."""
-    F = ef.motion_arrays('b1', 'exam')['exam__true__FEMUR'][:3]
-    T = F @ ef.knees(np.array([5.0, 40.0, 80.0]), 2.0)
-    shift = make_T(np.eye(3), [0.002, 0.0, 0.0])  # 2 mm along the femur's X axis, the first knee axis: lateral shift
-    est = {'FEMUR': F, 'TIBIA': F @ shift @ inv_T(F) @ T}
-    est['TIBIA'][2] = np.nan
-    e = dict(zip(knee_angles.DOF, explorer.dof_errors({'FEMUR': F, 'TIBIA': T}, est, 'right'), strict=True))
-    for dof, values in e.items():
-        np.testing.assert_allclose(values[:2], 2.0 if dof == 'ml_mm' else 0.0, atol=1e-9)
-        assert np.isnan(values[2])
-    moved = F @ make_T(np.eye(3), [0.001, -0.003, 0.004])
-    moved[1] = np.nan
-    jc = explorer.joint_centre_error(F, moved)
-    np.testing.assert_allclose(jc[:, [0, 2]].T, [[1.0, -3.0, 4.0]] * 2, atol=1e-9)
-    assert np.isnan(jc[:, 1]).all()
-
-
 def test_command_takes_runner_folders_by_name(inputs, tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(paths, 'EXPERIMENTS', inputs.e0.parents[1])
     out = tmp_path / 'page.html'
@@ -181,3 +212,21 @@ def test_command_takes_runner_folders_by_name(inputs, tmp_path, monkeypatch, cap
     assert '"stress":{"source"' in text and '"sta_off":null' in text
     with pytest.raises(SystemExit, match='no runner output'):
         cli.main([*argv, '--stress', 'not_there', '--out', str(out)])
+
+
+def test_command_offers_the_placements_on_the_page_of_the_main_dataset_only():
+    main = paths.VIEWER / paths.MAIN_DATASET.name
+    named = command.placement_files(None, main)
+    assert list(named) == ['Near knee', 'Medium', 'High', 'Very high', 'Spread']
+    assert named['Medium'] == main
+    assert command.placement_files(None, paths.VIEWER / 'standin_demo') == {} == command.placement_files([], main)
+
+
+def test_command_takes_other_placements(inputs, tmp_path):
+    out = tmp_path / 'page.html'
+    none = [x for name in command.RESULTS for x in (f'--{name}', 'none')]
+    argv = ['explorer', '--files', str(inputs.files), *none, '--story', 'none', '--out', str(out), '--placements']
+    cli.main([*argv, *(f'{name}={folder}' for name, folder in inputs.placements.items())])
+    assert '"name":"Elsewhere"' in out.read_text()
+    with pytest.raises(SystemExit, match="'Low' is not NAME=DATASET"):
+        cli.main([*argv, 'Low'])

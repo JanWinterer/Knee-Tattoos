@@ -10,8 +10,15 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from calibrated_kabsch.core.correction.band import FlexionBand
+from calibrated_kabsch.core.correction.basis import FlexionBasis
+from calibrated_kabsch.core.correction.model import CorrectionModel
+from calibrated_kabsch.core.correction.residual import ResidualPrior
+from calibrated_kabsch.core.segments import SEGMENTS
 from calibrated_kabsch.data import dataset
 from calibrated_kabsch.experiments import viewer_predictions as pred
+from calibrated_kabsch.learning.folds import load_fold_data
+from calibrated_kabsch.learning.holds import prior_plus_holds
 
 
 @pytest.mark.slow
@@ -49,9 +56,44 @@ def test_every_body_gets_held_out_predictions_of_every_method(tiny, tiny_predict
         assert not arrays['knee_bend__kabsch__flags'].any()
         # holds only with the reference hold alone is one constant correction: a point band, nearly every frame out
         assert arrays['knee_bend__holds_only_0__flags'].mean() > 0.5
+        holds = record['holds']
+        assert arrays['calibration__P0'].shape == (8, 3) and np.isfinite(arrays['calibration__P0']).all()
+        shard = arrays['calibration_holds__frames']
+        assert arrays['calibration_holds__markers'].shape == (len(shard), 8, 3)
+        assert {f for h in holds for f in h['frames']} <= set(shard.tolist())
     # each body was tested in the fold that does not train on it: folds as folds.fold_split
     folds = {json.loads((out / f'{b}.json').read_text())['fold'] for b in bodies}
     assert folds == {0, 1, 2}
+
+
+@pytest.mark.slow
+def test_the_saved_prior_repeats_the_saved_predictions(tiny_predictions):
+    """What another program can do with priors.npz, the holds and the tattoos: the corrected poses of prior_A_2."""
+    out, _ = tiny_predictions
+    record = json.loads((out / 'priors.json').read_text())
+    priors = np.load(out / 'priors.npz')
+    body = json.loads((out / 'standin_000.json').read_text())
+    arrays = np.load(out / 'standin_000.npz')
+    fold, basis = str(body['fold']), FlexionBasis(tuple(record['basis']['knots_deg']), record['basis']['degree'])
+    entry = record['folds'][fold]['2']
+
+    def part(name: str) -> dict:
+        return dict(zip(SEGMENTS, priors[f'{fold}__2__{name}'], strict=True))
+
+    band = None if entry['band'] is None else FlexionBand(tuple(tuple(i) for i in entry['band']))
+    model = CorrectionModel(basis, part('mean'), part('cov'), part('noise'), 'saved', band)
+    d = load_fold_data(record_folder(out), 3)
+    holds = d.orders['standin_000'][:3]
+    expected = {seg: arrays[f'knee_bend__prior_A_2__{seg}'] for seg in SEGMENTS}
+    t = d.targets['standin_000']['knee_bend']
+    corrected = prior_plus_holds(ResidualPrior({2: model}, 'saved'), holds, 'saved').correct(t.K, t.flexion_deg)
+    for seg in SEGMENTS:
+        np.testing.assert_allclose(corrected[seg], expected[seg], atol=1e-9)
+    assert set(entry['noise_var']) == {'row_A', 'holds_only'} and len(entry['noise_var']['row_A']['varus_deg']) == 7
+
+
+def record_folder(out) -> str:
+    return json.loads((out / pred.INDEX_JSON).read_text())['dataset_folder']
 
 
 @pytest.mark.slow

@@ -550,7 +550,7 @@ The written story is `docs/plan/STORY.md`.
 
 ### E12: placement stress test (user, 2026-12-19)
 
-Runs right after the demo, in the same session as the tibia landmark fix above. Recorded only, not run.
+Runs right after the demo, in the same session as the tibia landmark fix above. Recorded only, not run. A first look exists since 2026-12-25: five placements and tattoos to switch off on the demo page (M15d in `PROGRESS.md`). It does not replace the sweeps below.
 - Count sweep: 3, 4, 6, 8, 12, 16 tattoos per segment at the strict bands, all from one 16-tattoo dataset by farthest-point prefixes (15 mm spacing kept; report each body's maximum count, never relax the spacing).
 - Distance sweep, 8 tattoos per segment: femur lowest tattoo at 50, 80, 110, 140, 170, 200, 400, 600 mm above the lateral epicondyle, as far as the thigh reaches (tibia unchanged); tibia band moved from 0.2 to 0.4 up to 0.6 to 0.9 of the tibia length (femur unchanged).
 - Settings past the tourniquet (femur) or the stockinette (tibia) carry the label "beyond surgical limit, stress test only".

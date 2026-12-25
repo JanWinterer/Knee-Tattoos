@@ -53,6 +53,8 @@ def assignments(config: ExperimentConfig, rows: dict[str, pd.DataFrame]) -> list
         return [a for n in names for a in splits.body_kfold(n, rows[n], s.n_folds, config.seed)]
     if s.type == 'leave_family_out':
         return [a for n in names for a in splits.leave_family_out(n, rows[n])]
+    if s.type == 'placement_shift':
+        return splits.placement_shift(names, rows, s.n_folds, config.seed)
     train, test = names
     if s.type == 'cross_body_model':
         return splits.cross_body_model(train, rows[train], test, rows[test])

@@ -1,6 +1,6 @@
 # Review guide for the branch `slim-down`
 
-This guide helps you check the clean-up before anything is merged or pushed. The branch exists only on this Mac. `prototype/learned-correction` and GitHub are unchanged.
+This guide helps you check the clean-up before anything is merged. The branch is on GitHub up to section 7; section 8 exists only on this Mac. `prototype/learned-correction`, `skel-6dof` and `main` are unchanged.
 
 All results are synthetic, with ASSUMED artefact amplitudes and an oracle calibration (TRACKING-ONLY). Nothing here is clinically valid.
 
@@ -175,6 +175,17 @@ You saw the true bone poke through the skin. It did so in 97 % of the frames, by
 
 Commits: `git log --grep '^M15c'`.
 
+## 8. Added later: other tattoo placements, tattoos on and off
+
+- **Choose where the tattoos sit** (selector "Tattoos"): near the knee, medium (the standard sites), high, very high, spread. All except medium are outside the surgical sites and carry the label "stress test only".
+- **Switch tattoos off:** click a number below the 3D leg, or a tattoo on the leg. The table next to it shows the error of this body for every placement and for your choice.
+- **How it works:** the page fits again in the browser ([fit.js](../viz/knee_viz/static/explorer/fit.js)). It compares itself with the saved Python results of the same body and shows a warning if they differ. A test compares the two frame by frame.
+- **The prior depends on the placement.** Its training target is the step from the Kabsch bone to the true bone, and that changes with the tattoo spots. So every placement has its own prior. Tattoos you switch off do not change the prior: it was trained with all of them on.
+- **What it costs to use the wrong prior:** a lot without an extra hold, almost nothing from one hold on (tab "Tattoo placement", K = 0 and K = 1). Near the knee at K = 0, the prior of the medium placement gives 8.26 deg flexion RMSE, its own prior 3.72 deg, plain Kabsch 5.36 deg. At K = 1 it is 1.54 against 1.52 deg.
+- **No advice where to put tattoos.** Real skin likely slides more towards the hip, which the simulation leaves out.
+
+Commits: `git log --grep '^M15d'`.
+
 ## Decisions for you
 
 1. **Stricter line check?** The estimator refuses a frame when the tattoos of a segment spread less than 1 mm (rms) to the side of a line. With 3 mm, the RMSE at 4 tattoos falls from 4.62 to 1.38 deg, and frames without an estimate rise from 0.8 to 2.0 %. Undisturbed results do not change. I kept 1 mm because I chose the 3 mm after seeing these results. I recommend 3 mm, confirmed on another dataset first. On the repaired legs it also helps (2.71 to 1.10 deg, frames without an estimate 0.6 to 1.9 %), but these are the same bodies.
@@ -227,7 +238,7 @@ My order for cutting would be the finished studies first (their results are save
 
 ## Still open
 
-- **GitHub CI is not confirmed.** I ran the same steps with `CI=true` in a fresh clone on this Mac, and all pass. The failure was Linux-only, so only a push can show the result. Steps that never ran there before could still fail.
+- **GitHub CI is green** on the pushed part of the branch (up to section 7).
 - **Browser tests can be slow or stall on a busy Mac.** For about half an hour headless Chrome hung on a different page each time; I did not find the cause. The tests now start a hung Chrome again, up to three times. An error in the page itself still fails at once.
 - The five E7 configs have never been run.
 - The tibia placement fix, E7, E10 and the full E12 stay in January, as planned.

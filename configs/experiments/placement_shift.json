@@ -1,0 +1,13 @@
+{
+  "name": "placement_shift",
+  "description": "Must the prior be trained on the tattoo placement it is used on? Priors from the 4 folds of skel_pop32_covered_c00 (tattoos 80 to 150 mm above the knee and in the middle third of the shin); each test body read from the datasets with its tattoos elsewhere. The holds are always the test body's own, with its own tattoos. The comparison, priors trained on each placement itself, is in the viewer files of these datasets. Synthetic, ASSUMED amplitudes and consistency, TRACKING-ONLY; placements outside the surgical sites are a stress test only.",
+  "datasets": ["skel_pop32_covered_c00", "skel_pop32_covered_close", "skel_pop32_covered_high", "skel_pop32_covered_very_high", "skel_pop32_covered_spread"],
+  "split": {
+    "type": "placement_shift",
+    "n_folds": 4
+  },
+  "ks": [0, 1, 2, 3, 4, 5],
+  "methods": ["kabsch", "holds_only", "row_A"],
+  "feature_set": "knee_angle",
+  "seed": 0
+}

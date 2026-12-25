@@ -16,6 +16,7 @@
 <nav class="bar" aria-label="What is shown"><div class="wrap">
   <div class="field"><span>Body</span><div class="group"><button type="button" id="prev" aria-label="Previous body">‹</button><select id="body" aria-label="Body"></select><button type="button" id="next" aria-label="Next body">›</button></div></div>
   <div class="field"><span>Motion</span><div class="group" id="motion"></div></div>
+  <div class="field"><span title="Where the tattoos sit on the leg">Tattoos</span><div class="group" id="place"></div></div>
   <div class="field"><span title="Calibration holds besides the reference hold at 0°">Extra holds K</span><div class="group" id="k"></div></div>
   <div class="field"><span>Value</span><select id="dof" aria-label="Value"></select></div>
   <div class="field"><span>Methods</span><div class="group" id="methods"></div></div>
@@ -45,6 +46,18 @@
       <select id="speed" aria-label="Speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
       <button type="button" id="csv">Download values (CSV)</button>
     </div>
+    <div class="card" id="tattoos">
+      <h3>Where the tattoos sit, and which of them count</h3>
+      <p class="sub" id="placeInfo"></p>
+      <div class="switches">
+        <div class="field"><span>Thigh</span><div class="group" id="thigh"></div></div>
+        <div class="field"><span>Shin</span><div class="group" id="shin"></div></div>
+        <div class="field"><span>Quick choice</span><div class="group" id="quick"></div></div>
+      </div>
+      <p class="sub">Click a number, or a tattoo on the leg, to switch it off or on. The calibration holds are then made with the same tattoos. Each bone needs at least three that are not on a line.</p>
+      <div class="scroll"><table id="compare"><thead></thead><tbody></tbody></table></div>
+      <p class="sub" id="fitCheck"></p>
+    </div>
     <div class="grid two" id="focus"></div>
     <p class="sub" id="seriesNote"></p>
     <div class="grid three small" id="all"></div>
@@ -52,6 +65,7 @@
 
   <section aria-labelledby="h-results">
     <h2 id="h-results">All test bodies</h2>
+    <p class="sub" id="resultsNote"></p>
     <div class="tabs" id="tabs" role="tablist"></div>
     <div id="panel" role="tabpanel"></div>
   </section>
@@ -64,6 +78,7 @@
 <script src="explorer/unpack.js"></script>
 <script src="explorer/plot.js"></script>
 <script src="explorer/scene.js"></script>
+<script src="explorer/fit.js"></script>
 <script src="explorer/results.js"></script>
 <script src="explorer/app.js"></script>
 </body>

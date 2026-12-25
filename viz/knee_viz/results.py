@@ -22,6 +22,7 @@ BANDS = ('-5..15', '15..30', '30..45', '45..60', '60..75', '75..90', '90..105')
 # before/after table -> part of the dataset name before and after, and the motions both share (None: all)
 TWINS = {'layout': ('_', '_strict_', ('exam', 'random')), 'cover': ('_strict_', '_covered_', None)}
 BASE = ['method', 'holds', 'dof']
+HELD_OUT_SPLITS = ('body_kfold', 'placement_shift')
 
 
 def latest(folder: Path) -> Path:
@@ -38,8 +39,10 @@ def run_record(folder: Path) -> dict:
     """run.json of a runner folder; refuses a split that tests bodies the models were trained on."""
     record = json.loads((folder / 'run.json').read_text())
     split = record['config']['split']['type']
-    if split != 'body_kfold':
-        raise ValueError(f'{folder}: split {split!r}, the page shows test bodies of a body_kfold split only')
+    if split not in HELD_OUT_SPLITS:
+        raise ValueError(
+            f'{folder}: split {split!r}, the page shows test bodies of {" or ".join(HELD_OUT_SPLITS)} only'
+        )
     return record
 
 
@@ -120,6 +123,18 @@ def twins_table(e0: Path, which: str) -> pd.DataFrame:
     if motions is not None:
         rows = rows[rows['motion'].isin(motions)]
     return errors_rmse(rows, ['dataset', 'method', 'holds'], ('flexion_deg', 'varus_deg', 'ie_deg'))
+
+
+def shift_table(folder: Path, dataset: str, id_of: dict[str, str]) -> pd.DataFrame:
+    """RMSE of prior plus holds trained on dataset and tested on other placements (split placement_shift). id_of: test
+    dataset -> placement; a dataset without one is left out."""
+    if (trained := run_record(folder)['config']['datasets'][0]) != dataset:
+        raise ValueError(f'{folder}: priors trained on {trained}, the page shows {dataset}')
+    columns = ['dataset', 'method', 'holds', 'flexion_deg', 'varus_deg', 'ie_deg']
+    errors = pd.read_csv(folder / 'errors.csv', usecols=columns)
+    rows = errors[(errors['method'] == 'row_A') & errors['dataset'].isin(id_of)]
+    table = errors_rmse(rows, ['dataset', 'method', 'holds'], ('flexion_deg', 'varus_deg', 'ie_deg'))
+    return table.assign(placement=table['dataset'].map(id_of))
 
 
 def sta_off_table(folder: Path) -> pd.DataFrame:

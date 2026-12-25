@@ -28,8 +28,9 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M13b Strict placement and coverage fix (before M14) | DONE (strict datasets, M8c conclusions hold, predictive sd 95 % band in target, 68 % too wide on c00 from heavy tails, K = 0 gain at c00 is shared SKEL skinning; MAIN_DATASET = skel_pop32_strict_c00) | see `git log --grep '^M13b'`, tag `m13b-done` | 2026-12-19 |
 | M14 Comparison figures and dashboard (cut for the demo) | DONE (dashboard from saved results; landmark decision recorded, tibia fix and E12 after the demo) | see `git log --grep '^M14'`, tags `m14-done`, `phase-4-done` (/simplify deferred to January week 1, user) | 2026-12-19 |
 | M15 Demo and release | DONE (`make demo-skel` 2.3 s, `make demo` stand-in 139 s; phase 5 review open, user) | see `git log --grep '^M15'`, tag `v0.2-xmas` | 2026-12-19 |
-| M15b Slimmer code, robustness experiment, interactive demo | WAITING FOR REVIEW (user), local branch `slim-down`, not pushed; `docs/REVIEW_GUIDE.md` | see `git log --grep '^M15b'` | 2026-12-24 |
-| M15c Bone stays under the skin, also on the demo page | WAITING FOR REVIEW (user), local branch `slim-down`, not pushed; MAIN_DATASET = skel_pop32_covered_c00 | see `git log --grep '^M15c'` | 2026-12-25 |
+| M15b Slimmer code, robustness experiment, interactive demo | WAITING FOR REVIEW (user), branch `slim-down`, pushed 2026-12-25; `docs/REVIEW_GUIDE.md` | see `git log --grep '^M15b'` | 2026-12-24 |
+| M15c Bone stays under the skin, also on the demo page | WAITING FOR REVIEW (user), branch `slim-down`, pushed 2026-12-25; MAIN_DATASET = skel_pop32_covered_c00 | see `git log --grep '^M15c'` | 2026-12-25 |
+| M15d Tattoo placements and tattoo switches on the demo page | WAITING FOR REVIEW, local branch `slim-down`, not pushed | see `git log --grep '^M15d'` | 2026-12-25 |
 
 Status values: TODO, IN PROGRESS, WAITING FOR REVIEW, DONE, BLOCKED (with reason).
 
@@ -37,6 +38,38 @@ Status values: TODO, IN PROGRESS, WAITING FOR REVIEW, DONE, BLOCKED (with reason
 
 Newest entry on top. Per milestone: plan, what changed (files), commands run with results, open issues, next step.
 Entries M0 to M15: `docs/archive/PROGRESS_M0_M15.md`.
+
+### M15d Tattoo placements and tattoo switches on the demo page (2026-12-25, waiting for review)
+
+**Plan** (user, 2026-12-25: presets for where the tattoos sit, and tattoos to switch on and off). (1) Four more placements as datasets that differ from `skel_pop32_covered_c00` in the distance bands only: close to the knee, high, very high, spread out. All four are outside the surgical sites: stress test only. (2) The training target depends on the tattoo spots, so each placement gets its own prior; one experiment measures how much that matters (own prior against the prior of the standard placement). (3) `viewer-files` also saves what a fit needs: tattoos at the holds, calibration positions, the prior of each fold. (4) The page picks a placement and switches single tattoos on and off. It then fits in the browser (Kabsch, holds only, prior + holds), the one exception to "figures compute nothing". It checks itself against the saved Python results, and a browser test compares it with Python, also with tattoos switched off. (5) A result tab compares the placements over all 32 bodies. No push without the user's word.
+
+**What changed.** Four dataset configs and `placement_shift.json`. `experiments/splits.py`: split `placement_shift`. `experiments/viewer_predictions.py` (format 3): also the tattoos at the holds, the calibration positions and the priors. `viz/knee_viz/viewers/`: `placements.py` (new), `estimates.py` (moved out of `explorer.py`). `static/explorer/fit.js` (new): the fit in the page. Command options `--placements` and `--shift`.
+
+**Commands and results** (one Mac, one BLAS thread; synthetic, ASSUMED amplitudes, TRACKING-ONLY; all placements but medium are outside the surgical sites, stress test only)
+
+| Command | Result |
+|---|---|
+| `generate --config configs/datasets/skel_pop32_covered_{very_high,high,spread}.json --workers 3`, `..._close.json --workers 1` | 991 s, 712 s, 739 s, 1,671 s (Mac also in other use). 128 shards each, 8 tattoos per bone on every leg, knee poses equal to `skel_pop32_covered_c00` (difference at most 2e-16) |
+| the first `close` band (shin 5 to 38 %) | stopped as designed: only 4 tattoos fit on one shin (`skel_019`). Every band tried on all 32 legs; 15 to 45 % holds 8 tattoos on each. The rule was not relaxed |
+| `viewer-files --only predictions` for the five datasets | 228 s for `c00`: 9,408 saved arrays equal to those before (difference 0). Presets 127 to 261 s |
+| `experiment run configs/experiments/placement_shift.json` | 384 s. Kabsch and holds only equal to the viewer files (difference 9e-16) |
+| `make demo-skel OPEN=` | 27 MB. The fit in the page against the saved Python errors, 32 bodies, 5 placements, every K: 14,560 RMSE values, largest difference 0.002 deg or mm. With the first 6, 4 and 3 tattoos per bone against `stress_covered`: 1,344 values, largest difference 0.022 deg (one body with 4 tattoos almost on a line, RMSE 11.4 deg), all other bodies below 0.001 |
+| `pytest viz/tests/viewers/test_fit_browser.py` | page against Python frame by frame, also with tattoos off: errors, bands and residual within 0.01, status and flags equal |
+| `make check` steps, run side by side | ruff and format pass; core 1,558, marker_tracking 154, viz 202 tests passed; regression bit-identical |
+
+Flexion RMSE, deg, 32 bodies, three motions:
+
+| Placement | Kabsch | Prior, K = 0 | Prior of medium, K = 0 | Prior + 1 hold | Prior of medium + 1 hold |
+|---|---|---|---|---|---|
+| Near knee (thigh 20 to 90 mm, shin 15 to 45 %) | 5.36 | 3.72 | 8.26 | 1.52 | 1.54 |
+| Medium (80 to 150 mm, 33 to 67 %) | 5.03 | 2.42 | | 0.92 | |
+| High (150 to 220 mm, 50 to 83 %) | 3.68 | 2.08 | 2.26 | 0.85 | 0.88 |
+| Very high (250 to 320 mm, 60 to 93 %) | 2.94 | 2.25 | 5.81 | 1.31 | 1.36 |
+| Spread (40 to 290 mm, 15 to 90 %) | 4.25 | 1.34 | 1.52 | 0.70 | 0.69 |
+
+**What it says.** The prior belongs to its placement: at K = 0 the wrong one can be worse than no correction. From one hold on it hardly matters (flexion at most 0.05 deg, varus 0.03, internal rotation 0.23). With one hold, spread beats medium on 30 of 32 bodies in flexion and near the knee loses on 28.
+
+**Open.** The simulated slide does not grow towards the hip, so this is no advice where to put tattoos. The prior is not trained again for tattoos switched off. The sweeps of E12 are still to do. `fit.js` is a second version of the fit; a change to the Python fit must be made there too, and `test_fit_browser.py` fails if it is not.
 
 ### M15c Bone stays under the skin, also on the demo page (2026-12-25, waiting for review)
 

@@ -8,7 +8,11 @@
   "skel_pop32_covered_c00": "f995c7328f026db35564e0fadebe92735168204e",
   "skel_pop32_covered_c05": "e13afa63ef563a2d9f5d3d9639647f67057dfa37",
   "skel_pop32_covered_c09": "da4667580b416453f705884674b3ce212a4d47b8",
+  "skel_pop32_covered_close": "a355bf793b05c8e633b3602227aa3b6f3f5edbbe",
+  "skel_pop32_covered_high": "ca7fcd991260bca465ea5b17ea63bee365c5ffcf",
+  "skel_pop32_covered_spread": "9e4dcdc1b5ad2e13e0077c19e63ef30029d92bc5",
   "skel_pop32_covered_sta_off": "41eeeb3de1f767639820d7e880089db2cbe345be",
+  "skel_pop32_covered_very_high": "ed1adffa50171248fd849067d1757f14171db0ec",
   "skel_pop32_e10_bone_fixed": "6edacdff19e708f5174c148059704f09f6683595",
   "skel_pop32_e10_shared_slide": "d3d2993c439e1be4b24d84d298f4f59a2117cc23",
   "skel_pop32_sta_off": "e9d79bda769d7fddedaa115e16ce6c1168e5d7f1",
@@ -40,6 +44,7 @@
   "e7_leave_family_out_c09": "64da06c33be39507e087763e873d8572d6217fe3",
   "e7_skel_to_standin_c09": "f095402a2ccc8b15d7109c5a54e547f66a5ac2a4",
   "e7_standin_to_skel_c09": "5db0c6f8101fdc9dbb6cffe6aaaa2a0179a045fc",
+  "placement_shift": "2d9665863c164825ae5c2437d66b134b2af92c44",
   "stress_covered": "9284bf48f5bf64af58ea0257a8df687aebc13829"
  }
 }

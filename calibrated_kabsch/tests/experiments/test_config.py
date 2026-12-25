@@ -61,3 +61,10 @@ def test_two_dataset_splits_name_train_and_test():
     c = cfg.from_dict({**BASE, 'datasets': ['a', 'b'], 'split': {'type': 'amplitude_shift'}})
     assert (c.train_dataset, c.test_dataset) == ('a', 'b')
     assert cfg.from_dict(BASE).train_dataset is None
+
+
+def test_placement_shift_needs_a_dataset_to_test_on():
+    shift = {'type': 'placement_shift'}
+    assert cfg.from_dict({**BASE, 'datasets': ['a', 'b', 'c'], 'split': shift}).datasets == ['a', 'b', 'c']
+    with pytest.raises(ValueError, match='placement_shift: datasets must be'):
+        cfg.from_dict({**BASE, 'datasets': ['a'], 'split': shift})

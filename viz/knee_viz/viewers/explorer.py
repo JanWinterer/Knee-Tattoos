@@ -1,20 +1,18 @@
 """The explorer: one offline page to look at every value of every test body, and at the results over all of them.
 
 Reads saved files only: the viewer files of python -m calibrated_kabsch viewer-files (predictions/ and mesh/, one config
-hash) and the experiment runner's folders (results.py). Nothing is fitted here. Every body is shown with the fold model
-that did not see it.
+hash) and the experiment runner's folders (results.py). Nothing is fitted here; the page itself fits when a tattoo is
+switched off or another placement is chosen (placements.py). Every body is shown with the fold model that did not see it.
 
 What is computed for the page: the poses in the SKEL world (T_world_cam), and all six DOF errors and the knee joint centre
-error from the saved poses. Flexion and varus errors are checked against the saved ones. The knee joint centre is the
-origin of the femur frame (the SKEL knee joint at pose 0, carried by the femur); its error is where the estimated femur
-puts it minus where the true femur does, in the true femur's axes (X right, Y anterior, Z proximal), mm.
+error from the saved poses (estimates.py).
 
 Each body is one compressed block (payload.Pack), opened when it is selected. Names in the pack, per motion '<m>/':
 truth (6, P) true DOF values; error (R, 9, P) six DOFs and three joint centre components per run R; sd (R, 2, P)
 predictive sd of flexion and varus; flag (R, P); status (P,) index into statuses; rms (2, P) fit residual mm; tissue (2, P)
 thinnest tissue over femur and tibia mm, negative where bone is outside the skin, NaN if not saved; true_R (2, 9, P),
-true_t (2, 3, P), R (R, 2, 9, P), t (R, 2, 3, P) bone poses; markers (N, 3, P); skin (V, 3, P). Per body: skin_faces
-(3, F), femur (3, V), femur_faces, tibia, tibia_faces.
+true_t (2, 3, P), R (R, 2, 9, P), t (R, 2, 3, P) bone poses; skin (V, 3, P). Per body: skin_faces (3, F), femur (3, V),
+femur_faces, tibia, tibia_faces, and the tattoos (placements.py).
 """
 
 from __future__ import annotations
@@ -31,34 +29,22 @@ from calibrated_kabsch.core.segments import SEGMENTS
 from calibrated_kabsch.evaluation.policy import WITHHOLD, policy_of
 from knee_viz import results
 from knee_viz.viewers import page
+from knee_viz.viewers.estimates import DOFS, METHODS, motion_errors, runs_of, saved_name, vs_k_table
 from knee_viz.viewers.payload import Pack, read_json
+from knee_viz.viewers.placements import (
+    Placement,
+    add_holds,
+    add_tattoos,
+    fit_settings,
+    load_placements,
+    placement_payload,
+)
 
 TEMPLATE = 'explorer.html'
 TITLE = 'Knee tattoos: what does the skin tell us about the bone?'
 LABELS = ('SYNTHETIC', 'ASSUMED amplitudes', 'TRACKING-ONLY', 'Research prototype, not clinically valid')
-# The methods shown, the main one last; its uncertainty band is drawn. color: a colour of static/explorer/explorer.css
-METHODS = [
-    {'id': 'kabsch', 'name': 'Kabsch', 'color': '--kabsch', 'about': 'rigid fit to the tattoos, no correction'},
-    {'id': 'holds_only', 'name': 'Holds only', 'color': '--holds', 'about': 'lines between the calibration holds'},
-    {
-        'id': 'row_A',
-        'name': 'Prior + holds',
-        'color': '--prior',
-        'about': 'prior from other bodies, updated by the holds',
-    },
-]
-SAVED_AS = {'kabsch': 'kabsch', 'holds_only': 'holds_only', 'row_A': 'prior_A'}  # method id -> name in the viewer files
-DOFS = [
-    {'id': 'flexion_deg', 'name': 'Flexion', 'unit': '°'},
-    {'id': 'varus_deg', 'name': 'Varus', 'unit': '°'},
-    {'id': 'ie_deg', 'name': 'Internal rotation', 'unit': '°'},
-    {'id': 'ml_mm', 'name': 'Lateral shift', 'unit': 'mm'},
-    {'id': 'ap_mm', 'name': 'Anterior drawer', 'unit': 'mm'},
-    {'id': 'pd_mm', 'name': 'Distraction', 'unit': 'mm'},
-    {'id': 'jc_mm', 'name': 'Joint centre distance', 'unit': 'mm'},
-]
-SAVED_CHECK_DEG = 1e-6
-# steps of the packed numbers: angles and mm 0.001, skin and tattoos 0.1 mm, bone poses 0.02 mm and 3e-5 (0.002 deg)
+FIT_STATUSES = {'OK', 'TOO_FEW', 'COLLINEAR'}  # what the fit in the page can say (core/segment_fit.py)
+# steps of the packed numbers: angles and mm 0.001, skin 0.1 mm, bone poses 0.02 mm and 3e-5 (0.002 deg)
 STEP_VALUE, STEP_SKIN_M, STEP_BONE_M, STEP_ROTATION = 1e-3, 1e-4, 2e-5, 3.1e-5
 
 
@@ -71,43 +57,12 @@ class ExplorerInputs:
     coverage: Path | None = None
     stress: Path | None = None
     sta_off: Path | None = None
+    placements: dict[str, Path] = field(default_factory=dict)  # name -> viewer files, files among them; {}: files only
+    shift: Path | None = None  # runner folder: the prior of the page's dataset on every other placement
     story: Path | None = None  # docs/plan/STORY.md
     note: str = ''
     title: str = TITLE
     labels: tuple[str, ...] = field(default=LABELS)
-
-
-def dof_errors(true: dict, est: dict, side: str) -> np.ndarray:
-    """(6, P) estimated minus true value of each DOF (deg, mm) from (P, 4, 4) bone poses; NaN stays NaN."""
-    e = knee_angles.decompose(inv_T(est['FEMUR']) @ est['TIBIA'], side)
-    t = knee_angles.decompose(inv_T(true['FEMUR']) @ true['TIBIA'], side)
-    return np.stack([e[dof] - t[dof] for dof in knee_angles.DOF])
-
-
-def joint_centre_error(true_femur: np.ndarray, est_femur: np.ndarray) -> np.ndarray:
-    """(3, P) mm: the knee joint centre placed by the estimated femur minus by the true one, in the true femur's axes."""
-    return (inv_T(true_femur) @ est_femur)[:, :3, 3].T * 1000.0
-
-
-def runs_of(record: dict, ks: list[int]) -> list[tuple[str, int]]:
-    """(method id, K) of every estimate the page shows for a body: Kabsch, then the others per K."""
-    with_holds = [m['id'] for m in METHODS if m['id'] != 'kabsch']
-    runs = [(m, k) for k in ks for m in with_holds if saved_name(m, k) in record['methods']]
-    return [('kabsch', 0), *runs]
-
-
-def saved_name(method: str, k: int) -> str:
-    return SAVED_AS[method] if method == 'kabsch' else f'{SAVED_AS[method]}_{k}'
-
-
-def motion_errors(pred: dict, motion: str, name: str, true: dict, side: str) -> np.ndarray:
-    """(9, P) the six DOF errors and the joint centre error of one estimate, checked against the saved errors."""
-    est = {seg: pred[f'{motion}__{name}__{seg}'] for seg in SEGMENTS}
-    six = dof_errors(true, est, side)
-    for row, saved in ((0, 'flexion_err_deg'), (1, 'varus_err_deg')):
-        if not np.allclose(six[row], pred[f'{motion}__{name}__{saved}'], rtol=0, atol=SAVED_CHECK_DEG, equal_nan=True):
-            raise ValueError(f'{motion} {name}: the recomputed {saved} differs from the saved one')
-    return np.concatenate([six, joint_centre_error(true['FEMUR'], est['FEMUR'])])
 
 
 def add_poses(pack: Pack, prefix: str, poses: np.ndarray) -> None:
@@ -122,8 +77,8 @@ def tissue_of(mesh: dict) -> np.ndarray:
     return mesh.get('tissue_mm', np.full((2, len(mesh['frames'])), np.nan))
 
 
-def add_motion(pack: Pack, motion: str, pred: dict, mesh: dict, record: dict, runs: list, statuses: list[str]):
-    """One motion of a body into its pack; returns the (R, 9, P) errors."""
+def add_motion(pack: Pack, motion: str, pred: dict, mesh: dict, record: dict, runs: list, statuses: list[str]) -> None:
+    """One motion of a body into its pack."""
     key = f'{motion}__'
     if not np.array_equal(pred[key + 'frames'], mesh['frames']):
         raise ValueError(f'{record["body_id"]} {motion}: the predictions and the mesh have different frames')
@@ -146,21 +101,20 @@ def add_motion(pack: Pack, motion: str, pred: dict, mesh: dict, record: dict, ru
     pack.add(m + 'tissue', tissue_of(mesh), STEP_VALUE)
     add_poses(pack, m + 'true_', T_wc @ np.stack([true[seg] for seg in SEGMENTS]))
     add_poses(pack, m, T_wc @ np.stack([[pred[f'{key}{n}__{seg}'] for seg in SEGMENTS] for n in names]))
-    markers = np.einsum('ij,pnj->nip', T_wc[:3, :3], pred[key + 'markers']) + T_wc[:3, 3][None, :, None]
-    pack.add(m + 'markers', markers, STEP_SKIN_M)
     pack.add(m + 'skin', np.moveaxis(mesh['skin_verts'], 0, -1), STEP_SKIN_M)
-    return errors
 
 
-def body_payload(folder: Path, body: str, index: dict, rank: dict) -> tuple[dict, list[dict], list[dict]]:
-    """(page data of one body, its rows of the error table, its rows of the tissue table)."""
+def body_payload(
+    folder: Path, body: str, index: dict, rank: dict, placements: list[Placement]
+) -> tuple[dict, dict[str, list[dict]], list[dict]]:
+    """(page data of one body, its rows of the error table per placement, its rows of the tissue table)."""
     record = read_json(folder / 'predictions' / f'{body}.json')
     pred = dict(np.load(folder / 'predictions' / f'{body}.npz'))
     if f'{record["motions"][0]}__status' not in pred:
         raise ValueError(f'{folder}: older viewer files; run python -m calibrated_kabsch viewer-files again')
     runs = runs_of(record, index['holds'])
-    statuses = sorted({str(s) for m in record['motions'] for s in pred[f'{m}__status']} | {'OK'})
-    pack, errors, tissue, frames = Pack(), [], [], {}
+    statuses = sorted({str(s) for m in record['motions'] for s in pred[f'{m}__status']} | FIT_STATUSES)
+    pack, tissue, frames = Pack(), [], {}
     for motion in record['motions']:
         path = folder / 'mesh' / f'{body}__{motion}.npz'
         mesh_record = read_json(path.with_suffix('.json'))
@@ -168,24 +122,27 @@ def body_payload(folder: Path, body: str, index: dict, rank: dict) -> tuple[dict
             if found != index['config_hash']:
                 raise ValueError(f'{body}: {name} config hash {found[:12]}, the index has {index["config_hash"][:12]}')
         mesh = dict(np.load(path))
-        errors.append(add_motion(pack, motion, pred, mesh, record, runs, statuses))
+        add_motion(pack, motion, pred, mesh, record, runs, statuses)
         tissue += tissue_rows(body, motion, tissue_of(mesh))
         frames[motion] = len(mesh['frames'])
     for part in ('femur', 'tibia'):
         pack.add(part, mesh[f'{part}_verts'].T, STEP_BONE_M)
         pack.add_ints(f'{part}_faces', mesh[f'{part}_faces'].T)
     pack.add_ints('skin_faces', mesh['skin_faces'].T)
+    hold_frames = add_holds(pack, pred, record)
+    tattoos = {p.id: add_tattoos(pack, p, body, index, pred) for p in placements}
     data = {
         **{key: record[key] for key in ('family', 'mix', 'fold', 'side')},
         'rank': int(rank['rank']),
         'frames': frames,
         'runs': runs,
         'statuses': statuses,
-        'segments': record['marker_segments'],
+        'tattoos': {id: page_data for id, (page_data, _) in tattoos.items()},
+        'hold_frames': hold_frames,
         'holds': [[h['nominal_deg'], round(h['true_flexion_deg'], 2)] for h in record['holds']],
         'pack': pack.encoded(),
     }
-    return data, error_rows(body, runs, np.concatenate(errors, axis=-1)), tissue
+    return data, {id: rows for id, (_, rows) in tattoos.items()}, tissue
 
 
 def tissue_rows(body: str, motion: str, tissue_mm: np.ndarray) -> list[dict]:
@@ -202,26 +159,6 @@ def tissue_rows(body: str, motion: str, tissue_mm: np.ndarray) -> list[dict]:
         for seg, mm in zip(SEGMENTS, tissue_mm, strict=True)
         if np.isfinite(mm).all()
     ]
-
-
-def error_rows(body: str, runs: list, errors: np.ndarray) -> list[dict]:
-    """Per run and DOF: the squared error sum and the number of frames of one body, all motions."""
-    rows = []
-    for (method, k), e in zip(runs, errors, strict=True):
-        seven = [*e[:6], np.linalg.norm(e[6:], axis=0)]
-        for dof, values in zip(DOFS, seven, strict=True):
-            v = values[np.isfinite(values)]
-            source = {'body': body, 'method': method, 'holds': k, 'dof': dof['id']}
-            rows.append({**source, 'sq': float(np.sum(v**2)), 'n': len(v)})
-    return rows
-
-
-def vs_k_table(rows: list[dict]) -> pd.DataFrame:
-    """RMSE per method, K and DOF: body 'all' (every frame of every body pooled), then each body."""
-    each = pd.DataFrame(rows)
-    pooled = each.groupby(['method', 'holds', 'dof'], sort=False)[['sq', 'n']].sum().reset_index().assign(body='all')
-    table = pd.concat([pooled, each], ignore_index=True)
-    return table.assign(rmse=np.sqrt(table['sq'] / table['n']))[['body', 'method', 'holds', 'dof', 'rmse', 'n']]
 
 
 def table_payload(table: pd.DataFrame, source: str) -> dict:
@@ -263,15 +200,35 @@ def result_tables(inputs: ExplorerInputs, dataset: str, vs_k: pd.DataFrame, tiss
     return out
 
 
+def placement_results(shift: Path | None, dataset: str, placements: list[Placement], tables: dict) -> dict | None:
+    """RMSE over all bodies per placement; None for a page with one placement. prior 'own': trained on the same
+    placement; 'standard': trained on the dataset of the page and tested on the others (shift, a runner folder)."""
+    if len(placements) < 2:
+        return None
+    own = [tables[p.id].query('body == "all"').assign(placement=p.id, prior='own') for p in placements]
+    source = f'viewer files of {len(placements)} placements, every body and motion'
+    if shift is not None:
+        id_of = {p.index['dataset']: p.id for p in placements}
+        own.append(results.shift_table(shift, dataset, id_of).assign(prior='standard'))
+        source += f'; prior standard: {results.source_line(shift)}'
+    columns = ['placement', 'prior', 'method', 'holds', 'dof', 'rmse', 'n']
+    return table_payload(pd.concat(own, ignore_index=True)[columns], source)
+
+
 def explorer_payload(inputs: ExplorerInputs) -> dict:
     """The data of the page (module docstring)."""
     index = read_json(inputs.files / 'predictions' / 'predictions.json')
     ranking = pd.read_csv(inputs.files / 'predictions' / 'ranking.csv').set_index('body_id')
-    bodies, rows, tissue = {}, [], []
+    placements = load_placements(inputs.files, index, inputs.placements)
+    bodies, tissue = {}, []
+    rows: dict[str, list[dict]] = {p.id: [] for p in placements}
     for body in index['bodies']:
-        bodies[body], errors, thinnest = body_payload(inputs.files, body, index, ranking.loc[body])
-        rows += errors
+        bodies[body], errors, thinnest = body_payload(inputs.files, body, index, ranking.loc[body], placements)
         tissue += thinnest
+        for id in rows:
+            rows[id] += errors[id]
+    tables = {p.id: vs_k_table(rows[p.id]) for p in placements}
+    main = next(p for p in placements if p.files == inputs.files)
     policy = {d['id']: WITHHOLD if d['id'] == 'jc_mm' else policy_of(d['id']) for d in DOFS}
     return {
         'title': inputs.title,
@@ -287,7 +244,10 @@ def explorer_payload(inputs: ExplorerInputs) -> dict:
         'methods': METHODS,
         'dofs': [{**d, 'policy': policy[d['id']]} for d in DOFS],
         'bodies': bodies,
-        'results': result_tables(inputs, index['dataset'], vs_k_table(rows), pd.DataFrame(tissue)),
+        'placements': [placement_payload(p, inputs.files) for p in placements],
+        'fit': fit_settings(main.folder),
+        'results': result_tables(inputs, index['dataset'], tables[main.id], pd.DataFrame(tissue))
+        | {'placements': placement_results(inputs.shift, index['dataset'], placements, tables)},
         'story': None if inputs.story is None else results.story_points(inputs.story),
     }
 

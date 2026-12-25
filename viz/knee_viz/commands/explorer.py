@@ -20,6 +20,15 @@ RESULTS = {
     'coverage': ('e0_covered_coverage', 'uncertainty bands'),
     'stress': ('stress_covered', 'bad tracking'),
     'sta-off': ('e0_covered_sta_off', 'control without skin artefacts'),
+    'shift': ('placement_shift', 'prior trained on the tattoo placement shown, used on the others'),
+}
+# tattoo placements to choose from on the page of the main dataset, in this order: name -> dataset
+PLACEMENTS = {
+    'Near knee': 'skel_pop32_covered_close',
+    'Medium': paths.MAIN_DATASET.name,
+    'High': 'skel_pop32_covered_high',
+    'Very high': 'skel_pop32_covered_very_high',
+    'Spread': 'skel_pop32_covered_spread',
 }
 
 
@@ -29,6 +38,13 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     for option, (default, what) in RESULTS.items():
         text = f'{what}: runner folder, experiment name, or none (default %(default)s)'
         parser.add_argument(f'--{option}', default=default, help=text)
+    parser.add_argument(
+        '--placements',
+        nargs='*',
+        metavar='NAME=DATASET',
+        help='tattoo placements to choose from, the dataset shown among them; no value: only that one '
+        f'(default for {paths.MAIN_DATASET.name}: {", ".join(PLACEMENTS)})',
+    )
     parser.add_argument('--story', default=str(STORY), help='written findings, or none (default %(default)s)')
     parser.add_argument('--note', default='', help='first sentence under the title')
     parser.add_argument('--out', default=str(PAGE), help='page (default %(default)s)')
@@ -47,13 +63,28 @@ def runner_folder(arg: str) -> Path | None:
     raise ValueError(f'no runner output at {arg!r} or {paths.EXPERIMENTS / arg}')
 
 
+def placement_files(choices: list[str] | None, files: Path) -> dict[str, Path]:
+    """Name -> viewer files. None: PLACEMENTS on the page of the main dataset, no choice on any other page."""
+    if choices is None:
+        named = PLACEMENTS if files == paths.VIEWER / paths.MAIN_DATASET.name else {}
+    else:
+        if wrong := [c for c in choices if not all(c.partition('='))]:
+            raise ValueError(f'--placements: {wrong[0]!r} is not NAME=DATASET')
+        named = dict(c.split('=', 1) for c in choices)
+    return {name: paths.VIEWER / folder for name, folder in named.items()}
+
+
 def run(a: argparse.Namespace) -> None:
+    files = Path(a.files or paths.VIEWER / a.dataset)
+    placements = placement_files(a.placements, files)
     inputs = ExplorerInputs(
-        files=Path(a.files or paths.VIEWER / a.dataset),
+        files=files,
         e0=runner_folder(a.e0),
         coverage=runner_folder(a.coverage),
         stress=runner_folder(a.stress),
         sta_off=runner_folder(a.sta_off),
+        placements=placements,
+        shift=runner_folder(a.shift) if placements else None,
         story=None if a.story == 'none' else Path(a.story),
         note=a.note,
     )

@@ -16,7 +16,7 @@ STEPS = """
   const cells = selector => [...document.querySelectorAll(selector)].map(tr => [...tr.children].map(td => td.textContent));
   const press = (box, text) => { const b = [...document.querySelectorAll(`${box} button`)].find(b => b.textContent.startsWith(text)); b.click(); return b; };
   const look = name => { const s = {name, body: state.body, motion: state.motion, k: state.k, clock: $('#clock').textContent, status: $('#status').textContent, info: $('#holdInfo').textContent,
-    values: cells('#values tbody tr'), tracking: cells('#tracking tbody tr'), methods: cells('#values thead tr')[0].slice(2), focus: document.querySelectorAll('#focus .line').length, areas: document.querySelectorAll('#focus .area').length, meshes: leg.count().meshes, geometries: leg.count().geometries}; out.steps.push(s); return s; };
+    values: cells('#values tbody tr'), tracking: cells('#tracking tbody tr'), methods: cells('#values thead tr')[0].slice(2), focus: document.querySelectorAll('#focus .line').length, areas: document.querySelectorAll('#focus .area').length, meshes: leg.count().meshes, geometries: leg.count().geometries, compare: cells('#compare tbody tr'), chosen: [...document.querySelectorAll('#compare tr.sel td:first-child')].map(td => td.textContent), check: $('#fitCheck').textContent, warned: $('#fitCheck').className.includes('alert'), where: $('#placeInfo').textContent, chips: [...document.querySelectorAll('.chip')].map(b => b.getAttribute('aria-pressed')).join(' ')}; out.steps.push(s); return s; };
   try {
     await ready; look('start');
     const slow = setBody('b1'); await setBody('b0'); await slow; out.newest = state.body;   // b0 is open already, b1 is not
@@ -31,6 +31,14 @@ STEPS = """
     press('#magnify', '×1'); out.plain = at(b.kabsch.FEMUR).distanceTo(at(b.truth.FEMUR)); out.tag = $('#magTag').textContent;
     out.csv = csvText(motionTable()).trim().split('\\n'); out.png = leg.picture().slice(0, 22);
     await setBody('b0'); look('back');
+    press('#place', 'Elsewhere'); await setBody('b1'); press('#motion', 'Exam'); press('#k', '1'); setFrame(2); look('elsewhere');
+    out.placeCsv = csvText(motionTable()).trim().split('\\n').length; out.name = fileName();
+    press('#thigh', '2'); look('one off'); out.grey = leg.tattoos.children.map(o => o.material === leg.dot.off);
+    const ball = leg.tattoos.children[4], at2d = ball.getWorldPosition(new THREE.Vector3()).project(leg.camera), box3d = leg.renderer.domElement.getBoundingClientRect(); leg.scene.updateMatrixWorld();
+    const x3d = box3d.left + (at2d.x + 1) / 2 * box3d.width, y3d = box3d.top + (1 - at2d.y) / 2 * box3d.height, there = leg.tattooAt(x3d, y3d); out.there = there;
+    for (const type of ['pointerdown', 'pointerup']) leg.renderer.domElement.dispatchEvent(new PointerEvent(type, {clientX: x3d, clientY: y3d, bubbles: true, pointerId: 1})); out.offByClick = [...state.off];
+    press('#quick', 'All off'); look('all off'); press('#quick', 'First 3'); look('first three');
+    [...document.querySelectorAll('#compare tbody tr')].find(tr => tr.textContent.startsWith('Medium')).click(); look('medium again'); press('#motion', 'Random'); press('#k', '0'); await setBody('b0'); setFrame(3);
     $('#dof').value = 'jc_mm'; $('#dof').onchange({target: $('#dof')}); look('joint centre');
     $('#dof').value = 'varus_deg'; $('#dof').onchange({target: $('#dof')});
     out.tabs = {};
@@ -65,7 +73,7 @@ def used(tmp_path_factory) -> dict:
 def shown(step: dict, value: str) -> list[str]:
     """The cells of one row of the value table: truth, then estimate and error per method."""
     row = next(r for r in step['values'] if r[0].startswith(value))
-    return [cell.replace('−', '-') for cell in row[1:]]
+    return [cell.replace('−', '-').replace('-0.00', '+0.00') for cell in row[1:]]
 
 
 def test_page_opens_on_the_median_body_where_the_knee_bends_most(used):
@@ -82,7 +90,7 @@ def test_the_values_at_a_frame_are_the_saved_ones(used):
     assert shown(step, 'Lateral shift')[0] == '0.0 mm'
     assert shown(step, 'Joint centre') == ['', *['3.00 off'] * 3]
     assert step['tracking'] == [
-        ['Tattoos seen', '2 of 2', '2 of 2'],
+        ['Tattoos seen', '3 of 3', '3 of 3'],
         ['Fit residual (mm)', '1.25', '1.50'],
         ['Thinnest tissue over the bone (mm)', '14.0', '6.5'],
     ]
@@ -95,7 +103,7 @@ def test_the_values_at_a_frame_are_the_saved_ones(used):
 
 def test_a_frame_without_an_estimate_says_so(used):
     step = used['no estimate']
-    assert step['status'] == 'no estimate: too few markers'
+    assert step['status'] == 'no estimate: too few'
     assert shown(step, 'Flexion') == ['80.0°', 'none', 'none', 'none']
 
 
@@ -108,7 +116,7 @@ def test_a_k_above_the_holds_of_a_body_is_left_out(used):
 def test_switching_bodies_leaves_nothing_behind(used):
     """One skin, one ball per tattoo, truth and three methods with two bones each; four shapes on the graphics card."""
     counts = [(used[s]['meshes'], used[s]['geometries']) for s in ('start', 'other body', 'back')]
-    assert counts == [(1 + 4 + 8, 4), (1 + 6 + 8, 4), (1 + 4 + 8, 4)]
+    assert counts == [(1 + 6 + 8, 4), (1 + 8 + 8, 4), (1 + 6 + 8, 4)]
 
 
 def test_the_body_chosen_last_is_shown(used):
@@ -135,16 +143,22 @@ def test_csv_holds_every_value_of_the_motion(used):
     assert len(rows) == ef.FRAMES['random'] and rows[0]['status'] == 'OK'
     np.testing.assert_allclose([float(r['true_flexion_deg']) for r in rows], ef.flexion('random'), atol=1e-3)
     assert {r['row_A_error_flexion_deg'] for r in rows} == {'3'} and {r['row_A_sd_varus_deg'] for r in rows} == {'0.4'}
-    assert rows[1]['tattoos_femur'] == '2' and rows[0]['tattoos_femur'] == '3'  # one tattoo missing in frame 1
+    assert rows[1]['tattoos_tibia'] == '3' and rows[0]['tattoos_tibia'] == '4'  # one tattoo missing in frame 1
 
 
 def test_every_result_tab_shows_its_charts(used):
     tabs = used['tabs']
-    assert list(tabs) == ['findings', 'vs_k', 'bands', 'coverage', 'stress', 'sta_off', 'cover', 'layout']
+    assert list(tabs) == ['findings', 'vs_k', 'bands', 'coverage', 'stress', 'sta_off', 'cover', 'placements', 'layout']
     assert '<strong>' not in tabs['findings']['text'] and 'One hold helps.' in tabs['findings']['text']
     for name, tab in tabs.items():
         assert 'Not shown' not in tab['text'] and tab['charts'] == tab['drawn'], name
     assert tabs['layout']['titles'] == [f'Varus, RMSE (°): {which} layout, c00' for which in ('first', 'strict')]
+    placements = tabs['placements']
+    assert placements['titles'][:2] == [
+        'Varus, RMSE (°) by placement at K = 0',
+        'Must the prior be trained on the same placement? Prior + holds, K = 0',
+    ]
+    assert placements['charts'] == 2 + 7 and 'not as advice where to put tattoos' in placements['text']
     cover = tabs['cover']['titles']
     assert cover[:2] == ['Varus, RMSE (°): before, c00', 'Varus, RMSE (°): after, c00']
     assert 'bone outside the skin in 0 of 2 bodies' in cover[2]
@@ -152,6 +166,45 @@ def test_every_result_tab_shows_its_charts(used):
     assert tabs['stress']['charts'] == 12 and 'share of frames without an estimate' in tabs['stress']['text']
     assert tabs['vs_k']['charts'] == 2 + 1 + 7
     assert used['numbers'] == 4 * 2 * 3 * 7 * 6  # disturbances, levels, fits, method and K, DOFs
+
+
+def test_another_placement_is_fitted_in_the_page(used):
+    """Elsewhere the tattoos are fixed to the true bones, so every fit is exact."""
+    step = used['elsewhere']
+    assert step['where'] == (
+        'Elsewhere: thigh 200 to 300 mm above the knee, shin 25 to 50 % of the way from the knee to the ankle. '
+        'Outside the sites a surgeon could use: stress test only.'
+    )
+    assert shown(step, 'Flexion') == ['40.0°', *['40.0 +0.00'] * 3]
+    assert shown(step, 'Joint centre') == ['', *['0.00 off'] * 3]
+    assert step['compare'][0] == ['Medium, all on', '8.00', *step['compare'][0][2:4], '0.0 %']
+    assert step['compare'][1] == ['Elsewhere, all on', '0.00', '0.00', '0.00', '0.0 %']
+    assert step['chosen'] == ['Elsewhere, all on'] and not step['warned']
+    assert 'repeats the saved Python results of this body' in step['check'] and used['name'] == 'b1_elsewhere_exam_K1'
+    assert used['placeCsv'] == 1 + ef.FRAMES['exam']
+
+
+def test_the_page_warns_when_its_fit_differs_from_the_saved_results(used):
+    """The saved toy errors with holds are free numbers; the Kabsch errors are what the tattoos give."""
+    start = used['start']
+    assert start['warned'] and 'differs from the saved Python results by up to' in start['check']
+    assert 'The estimates shown are the saved ones.' in start['check']
+    assert start['chosen'] == ['Medium, all on'] and start['where'].startswith('Medium: thigh 80 to 150 mm')
+
+
+def test_tattoos_switch_off_and_on(used):
+    one = used['one off']
+    assert one['chips'] == 'true false true true true true true true' and used['grey'] == [False, True, *[False] * 6]
+    assert one['tracking'][0] == ['Tattoos seen', '3 of 3', '4 of 4']
+    assert shown(one, 'Flexion') == ['40.0°', *['40.0 +0.00'] * 3]  # three are enough
+    assert one['chosen'] == ['Your choice: 3 on the thigh, 4 on the shin']
+    assert used['there'] >= 0 and len(used['offByClick']) == 2  # a click on a tattoo of the leg
+    none = used['all off']
+    assert none['status'] == 'no estimate: too few' and none['compare'][-1][1:] == ['–', '–', '–', '100.0 %']
+    three = used['first three']
+    assert three['chips'] == 'true true true false true true true false' and three['status'] != none['status']
+    again = used['medium again']
+    assert again['chosen'] == ['Medium, all on'] and 'false' not in again['chips']
 
 
 def test_hovering_and_clicking_a_chart(used):
@@ -172,3 +225,15 @@ def test_the_address_sets_the_view_and_missing_results_are_named(tmp_path):
     assert found['tabs'] == ['findings', 'vs_k', 'bands', 'coverage', 'stress', 'sta_off']  # no comparison without data
     state = {key: str(found['state'][key]) for key in ('body', 'motion', 'k', 'dof', 'frame', 'view', 'mag', 'tab')}
     assert '&'.join(f'{k}={v}' for k, v in state.items()) == address
+
+
+def test_the_address_sets_the_placement_and_the_tattoos(tmp_path):
+    steps = """<script>ready.then(() => { const pre = document.createElement('pre'); pre.id = 'selftest';
+      pre.textContent = JSON.stringify({place: state.place, on: isOn(), status: $('#status').textContent}); document.body.append(pre); });</script>"""
+    html = with_steps(explorer.write_explorer(ef.write_inputs(tmp_path), tmp_path / 'page.html'), steps)
+    dom, errors = open_page(html, 'body=b1&place=elsewhere&off=F2.T4', tmp_path / 'profile', virtual_ms=2500)
+    assert not errors and element_json(dom, 'selftest') == {
+        'place': 'elsewhere',
+        'on': [True, False, True, True, True, True, True, False],
+        'status': 'estimate OK',
+    }

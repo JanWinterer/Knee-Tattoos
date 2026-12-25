@@ -93,6 +93,16 @@ def test_a_run_on_other_bodies_is_refused(tmp_path):
         results.check_dataset(folder, ef.DATASET)
 
 
+def test_the_prior_of_the_page_on_other_placements(tmp_path):
+    folder = ef.runner_folder(tmp_path, 'shift', 'placement_shift', (ef.DATASET, ef.ELSEWHERE, 'toy_not_on_the_page'))
+    ef.write_errors(folder, {ef.ELSEWHERE: 7.0, 'toy_not_on_the_page': 9.0})
+    table = results.shift_table(folder, ef.DATASET, {ef.DATASET: 'medium', ef.ELSEWHERE: 'elsewhere'})
+    assert set(table['placement']) == {'elsewhere'} and set(table['method']) == {'row_A'}
+    assert sorted(set(table['holds'])) == [0, 1, 2]
+    with pytest.raises(ValueError, match='priors trained on'):
+        results.shift_table(folder, ef.ELSEWHERE, {})
+
+
 def test_latest_is_the_newest_run(tmp_path):
     for i, name in enumerate(('new', 'old')):
         (tmp_path / name).mkdir()

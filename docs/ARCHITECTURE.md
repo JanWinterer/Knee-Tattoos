@@ -44,17 +44,29 @@ method meets worse tracking than it was made for.
 ## The demo page
 
 ```
-experiments/viewer_predictions.py   held-out estimates of every body, every frame  \
-sim/body_view.py                    skin and bone meshes of every body              }  viewer-files -> output/.../viewer/<dataset>/
+experiments/viewer_predictions.py   held-out estimates of every body, every frame; tattoos and priors  \
+sim/body_view.py                    skin and bone meshes of every body                                  }  viewer-files -> output/.../viewer/<dataset>/
 outputs/experiments/<name>/<hash>/  the saved tables of the runner
         |
 knee_viz/results.py                 the tables behind the tabs
-knee_viz/viewers/explorer.py        all of it as one payload, compressed per body
-templates/explorer.html + static/explorer/   app.js (selectors, values), scene.js (3D), results.js (tabs), plot.js, unpack.js
+knee_viz/viewers/explorer.py        all of it as one payload, compressed per body; estimates.py: errors of the saved estimates
+knee_viz/viewers/placements.py      the tattoos and priors of every placement on the page
+templates/explorer.html + static/explorer/   app.js (selectors, values), fit.js (the fit in the page), scene.js (3D), results.js (tabs), plot.js, unpack.js
 ```
 
 `python -m knee_viz explorer` writes one HTML file. A tab without saved results says "Not shown"; a
 before/after tab (`TWINS` in `results.py`) appears only when the run has both datasets.
+
+With the standard placement and every tattoo on, the page shows the estimates saved by Python. For another placement, or
+with a tattoo switched off, `static/explorer/fit.js` fits in the browser: Kabsch, holds only, and prior plus holds, with
+their bands and flags. This is the only place where a method is written a second time. It is checked twice: the page
+compares itself with the saved errors of the body shown and warns if they differ, and `viz/tests/viewers/test_fit_browser.py`
+compares it with Python frame by frame, also with tattoos switched off. A change to the fit, the correction or the bands
+must change `fit.js` too; that test fails otherwise.
+
+The correction is learned for one placement: its target is the step from the Kabsch bone to the true one, and that depends
+on where the tattoos sit. So every placement on the page has its own prior. The experiment `placement_shift` measures what
+happens without that. Switching tattoos off never trains again.
 
 ## Packages
 
@@ -70,7 +82,7 @@ before/after tab (`TWINS` in `results.py`) appears only when the run has both da
 | `viz/knee_viz/` | plots, pages (`viewers/`, `templates/`, `static/`), one file per command | core, data, evaluation, paths |
 
 `tests/test_architecture.py` in both packages enforces the last column. Two rules follow from it: the estimator can never
-see the truth, and figures can never compute a new result.
+see the truth, and Python figures can never compute a new result.
 
 ## Add something
 
@@ -79,7 +91,8 @@ see the truth, and figures can never compute a new result.
 | a correction method | one file in `experiments/methods/` with `METHOD = Method(name, label, fit, estimate)`, one line in its `__init__.py`; then name it in a config |
 | an experiment | one JSON in `configs/experiments/` (datasets, split, K, methods); `experiment dry-run <file>`, then `experiment run <file>` |
 | a stress test | one function and one line in `STRESSES` (`experiments/stress.py`); then name it with its levels under `stress` in a config |
-| a method on the demo page | its line in `SAVED_AS` (`experiments/viewer_predictions.py`) and in `METHODS` and `SAVED_AS` (`viz/knee_viz/viewers/explorer.py`); then `viewer-files` again |
+| a method on the demo page | its line in `SAVED_AS` (`experiments/viewer_predictions.py`) and in `METHODS` and `SAVED_AS` (`viz/knee_viz/viewers/estimates.py`), and in `static/explorer/fit.js`; then `viewer-files` again |
+| a tattoo placement on the demo page | a dataset config that extends the main one and changes `placement` only; `generate`, then `viewer-files --only predictions`; one line in `PLACEMENTS` (`viz/knee_viz/commands/explorer.py`) |
 | a tab on the demo page | a table in `knee_viz/results.py`, a line in `result_tables` (`viewers/explorer.py`), an entry in `TABS` (`static/explorer/results.js`) |
 | a dataset variant | one JSON in `configs/datasets/` with `extends` and only what differs (e.g. `skin_scale`, `mixes`, `skin_cover`); then `generate --config <file>` |
 | a skin artefact or a recording error | one file in `sim/artefacts/` with `FAMILY`, one line in `registry.py`, one JSON in `configs/artefacts/` whose notes say ASSUMED |

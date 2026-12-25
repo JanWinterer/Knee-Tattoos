@@ -49,3 +49,13 @@ def test_amplitude_shift_reads_the_same_bodies_from_the_shifted_dataset():
     swapped = manifest_rows(families=('hip_driven', 'linear_rigid'))
     with pytest.raises(ValueError, match='another skin family'):
         splits.amplitude_shift('x1', rows, 'y', swapped, 4, 0)
+
+
+def test_placement_shift_tests_every_other_dataset_with_the_folds_of_the_first():
+    rows = {name: manifest_rows() for name in ('medium', 'high', 'low')}
+    folds = splits.placement_shift(['medium', 'high', 'low'], rows, 4, 0)
+    kfold = splits.body_kfold('medium', rows['medium'], 4, 0)
+    assert [(a.train_dataset, a.test_dataset) for a in folds] == [('medium', t) for t in ('high', 'low') for _ in kfold]
+    for a, own in zip(folds, kfold * 2, strict=True):
+        assert (a.train_bodies, a.test_bodies) == (own.train_bodies, own.test_bodies)
+        assert not set(a.train_bodies) & set(a.test_bodies)

@@ -3,7 +3,8 @@
 Keys: name, description, datasets (names under paths.DATASETS, or folders), split ({"type": one of SPLITS,
 "n_folds": folds of the outer split and of every inner tuning split}), ks (extra holds besides the reference hold,
 sorted, unique), methods (registry names), feature_set, seed (the outer body split; the inner tuning splits keep
-learning/folds.py SPLIT_SEED), stress (optional: test bodies with disturbed tracking, stress.py). For cross_body_model and amplitude_shift, datasets is [train, test].
+learning/folds.py SPLIT_SEED), stress (optional: test bodies with disturbed tracking, stress.py). For cross_body_model
+and amplitude_shift, datasets is [train, test]; for placement_shift [train, test, test, ...].
 config_hash: sha1 of the config as JSON with sorted keys (data/dataset.json_hash, the dataset convention), over
 every key with the defaults filled in, so two files that mean the same run share a hash. Without stress the key is left
 out, so configs from before it keep their hash.
@@ -26,6 +27,7 @@ SPLITS = {
     'leave_family_out': 'each skin family in turn: train on the other families, test on its bodies',
     'cross_body_model': 'train on every body of datasets[0], test on every body of datasets[1]',
     'amplitude_shift': 'k folds of datasets[0]; each test body read from datasets[1] (same body ids)',
+    'placement_shift': 'k folds of datasets[0]; each test body read from every other dataset (same body ids)',
 }
 TWO_DATASETS = ('cross_body_model', 'amplitude_shift')
 KEYS = {'name', 'description', 'datasets', 'split', 'ks', 'methods', 'feature_set', 'seed', 'stress'}
@@ -117,6 +119,8 @@ def check(c: ExperimentConfig) -> None:
         raise ValueError('datasets: at least one')
     if c.split.type in TWO_DATASETS and len(c.datasets) != 2:
         raise ValueError(f'{c.split.type}: datasets must be [train, test], got {c.datasets}')
+    if c.split.type == 'placement_shift' and len(c.datasets) < 2:
+        raise ValueError(f'placement_shift: datasets must be [train, test, ...], got {c.datasets}')
     if len(set(c.datasets)) != len(c.datasets):
         raise ValueError(f'datasets: each once, got {c.datasets}')
     if not c.ks or any(k < 0 for k in c.ks) or c.ks != sorted(set(c.ks)):

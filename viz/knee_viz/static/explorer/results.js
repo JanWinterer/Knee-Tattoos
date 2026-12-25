@@ -127,7 +127,21 @@ const TABS = {
     if (TABLES.tissue) out.append(tissueCard());
     return 'cover';
   }},
-  layout: {name: 'Tattoo placement', tables: ['layout'], optional: true, build(out) {
+  placements: {name: 'Tattoo placement', tables: ['placements'], optional: true, build(out) {
+    const d = state.dof, k = state.k, u = unitOf(d), ids = DATA.placements.map(p => p.id), names = DATA.placements.map(p => p.name), axis = {x: ids.map((_, i) => i), xTicks: names.map((n, i) => [i, n]), title: i => names[i], note: i => DATA.placements[i].about, pick: i => setPlace(ids[i]), unit: u};
+    out.append(el('p', {class: 'sub'}, 'The same bodies and motions with the tattoos somewhere else, every tattoo on. The assumed skin slide is as large high on the thigh as in the middle and fades out towards the knee; on real legs it likely grows towards the hip, which is not modelled. So read this as a test of the method, not as advice where to put tattoos. Only the medium placement keeps to the sites a surgeon could use. Click a chart to see a placement on the leg.'), legend(shown()));
+    const find = (dof, prior) => { const rows = pick('placements', {dof, prior}); return (m, id) => rows.find(r => r.method === m && r.holds === runK(m, k) && r.placement === id)?.rmse ?? null; };
+    const by = (dof, get = find(dof, 'own')) => shown().map(m => ({name: METHOD[m].name, color: COLOR[m], points: 5, onlyPoints: true, y: ids.map(id => get(m, id))}));
+    const grid = el('div', {class: 'grid two'}), main = chartCard(`${DOF[d].name}, RMSE (${DOF[d].unit}) by placement at K = ${k}`, {...axis, series: by(d)}, '', d); main.append(matrix(names, by(d))); grid.append(main);
+    if (pick('placements', {prior: 'standard', dof: d}).length) {
+      const other = find(d, 'standard'), own = find(d, 'own'), standard = DATA.placements.find(p => p.saved), series = [{name: 'trained on the same placement', color: COLOR[MAIN], points: 5, onlyPoints: true, y: ids.map(id => own(MAIN, id))}, {name: `trained on ${standard.name.toLowerCase()}`, color: '--truth', points: 5, onlyPoints: true, y: ids.map(id => id === standard.id ? own(MAIN, id) : other(MAIN, id))}];
+      const card = chartCard(`Must the prior be trained on the same placement? ${METHOD[MAIN].name}, K = ${k}`, {...axis, series}, '', d); card.append(matrix(names, series)); grid.append(card);
+    } else grid.append(el('div', {class: 'card'}, `Whether the prior must be trained on the same placement was ${pick('placements', {prior: 'standard'}).length ? 'tested for flexion, varus and internal rotation. Choose one of them.' : 'not tested for this page.'}`));
+    out.append(grid, el('p', {class: 'rowname'}, 'Every value:')); const all = el('div', {class: 'grid three small'}); all.style.marginTop = '10px';
+    for (const q of DATA.dofs) all.append(chartCard(`${q.name}, RMSE (${q.unit})`, {...axis, series: by(q.id), unit: unitOf(q.id)}, '', q.id));
+    out.append(all); return 'placements';
+  }},
+  layout: {name: 'First and strict layout', tables: ['layout'], optional: true, build(out) {
     const note = [], d = dofFor('layout', note); out.append(el('p', {class: 'sub'}, `The first layout against the strict one, which keeps to the sites a surgeon could use. Exam and random motions only, because the third motion differs. c00, c05, c09: ASSUMED share of the skin slide that all bodies have in common (0, 0.5, 0.9). ${note.join(' ')}`), legend(shown(), ['angle-space floor (a reference, never a result)']));
     const sets = unique('layout', 'dataset').sort(), isStrict = s => s.includes('_strict_'), old = sets.filter(s => !isStrict(s)), strict = sets.filter(isStrict); pairs(out, 'layout', d, [...old, ...strict], s => (isStrict(s) ? 'strict layout, ' : 'first layout, ') + s.split('_').pop(), old.length === 3 ? 'three' : 'two'); return 'layout';
   }},

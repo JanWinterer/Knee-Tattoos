@@ -1,4 +1,4 @@
-"""The four splits of an experiment (config.SPLITS) as train / test assignments of body ids. Pure functions of the
+"""The splits of an experiment (config.SPLITS) as train / test assignments of body ids. Pure functions of the
 manifest rows (one row per shard, columns body_id and family = the mix), so the dry run can list them without
 reading any trial."""
 
@@ -73,3 +73,9 @@ def amplitude_shift(
         Assignment(a.name, train, a.train_bodies, test, a.test_bodies)
         for a in body_kfold(train, train_rows, n_folds, seed)
     ]
+
+
+def placement_shift(names: list[str], rows: dict[str, pd.DataFrame], n_folds: int, seed: int) -> list[Assignment]:
+    """amplitude_shift from the first dataset to each of the others: the same bodies with their tattoos elsewhere."""
+    train = names[0]
+    return [a for test in names[1:] for a in amplitude_shift(train, rows[train], test, rows[test], n_folds, seed)]

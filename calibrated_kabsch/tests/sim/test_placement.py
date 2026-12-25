@@ -32,6 +32,20 @@ def test_configs_without_placement_do_not_record_it(name):
     assert 'placement' not in config.to_dict()
 
 
+@pytest.mark.parametrize('name', ['close', 'high', 'very_high', 'spread'])
+def test_placement_presets_differ_from_the_main_dataset_in_the_distances_only(name):
+    main, preset = (
+        load_dataset_config(REPO / 'configs' / 'datasets' / f'skel_pop32_covered_{n}.json').to_dict()
+        for n in ('c00', name)
+    )
+    assert {key for key in main | preset if main.get(key) != preset.get(key)} == {'name', 'label', 'placement'}
+    for segment in ('femur', 'tibia'):
+        rules = [c['placement'].pop(segment) for c in (main, preset)]
+        assert {key for key in rules[0] if rules[0][key] != rules[1][key]} == {'distance'}
+    assert main['placement'] == preset['placement']
+    assert 'stress test only' in preset['label'] and 'stress test only' not in main['label']
+
+
 def test_placement_goes_into_the_records_hash_and_label():
     plain = config_from_dict(smoke_values())
     strict = config_from_dict({**smoke_values(), 'placement': STRICT})
