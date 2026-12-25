@@ -146,6 +146,17 @@ def test_last_push_acts_only_where_too_little_is_left(holds):
     assert skin_cover.tissue_over_bone(after)[:, 2].min() > 0.0095
 
 
+def test_every_bone_point_keeps_the_minimum_after_the_last_push(holds):
+    """Every point, not a sample of them: a thin spot is often only one bone point wide."""
+    config, npz = holds
+    cover = BodyCover(config.skin_cover, npz)
+    repaired = cover.at_rest(npz)
+    slide = np.zeros_like(repaired['skin_verts'])
+    slide[1:4] = np.array([[-0.02, 0.0, 0.0], [0.0, 0.0, -0.025], [0.0, 0.0, 0.02]])[:, None]
+    after = {**repaired, 'skin_verts': repaired['skin_verts'] + cover.last_push(repaired, slide)}
+    assert skin_cover.tissue_over_bone(after).min() > (COVER['min_mm'] - 0.1) / 1000
+
+
 def test_bone_left_outside_stops_the_generation(holds, monkeypatch):
     config, npz = holds
     cover = BodyCover(config.skin_cover, npz)

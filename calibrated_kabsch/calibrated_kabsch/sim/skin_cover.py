@@ -34,7 +34,6 @@ NEAR_TRIANGLES = 40  # skin triangles tried per bone point, by the distance of t
 END_MARGIN_M = 0.01  # bone this close to an open end of the skin (the cut at the hip) is not judged
 TOLERANCE_M = 5e-5  # the lift stops this close to the wanted thickness
 REST_ROUNDS, FRAME_ROUNDS = 40, 6
-PUSH_EVERY = 3  # the lift per frame looks at every third bone point; the check after it at all of them
 
 
 class SkinCoverError(RuntimeError):
@@ -228,7 +227,7 @@ class BodyCover:
         thickness, spread = self.settings.min_mm / 1000.0, self.settings.spread_mm / 1000.0
         out = displacement.copy()
         for p in range(len(skin)):
-            out[p] += self.skin.lift(skin[p] + out[p], bones[p, ::PUSH_EVERY], thickness, spread, FRAME_ROUNDS)
+            out[p] += self.skin.lift(skin[p] + out[p], bones[p], thickness, spread, FRAME_ROUNDS)
             thinnest = float(self.skin.cover(skin[p] + out[p], bones[p])[0].min())
             if thinnest < 0.0:
                 raise SkinCoverError(f'frame {p}: a bone point is {-1000 * thinnest:.1f} mm outside the skin')
