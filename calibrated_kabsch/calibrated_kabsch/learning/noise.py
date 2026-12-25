@@ -21,7 +21,7 @@ from calibrated_kabsch.core.correction.noise import EDGES_DEG, PredictiveNoise, 
 from calibrated_kabsch.core.correction.residual import ResidualPrior
 from calibrated_kabsch.learning.folds import FoldData, fold_split, motions_without_holds
 from calibrated_kabsch.learning.holds import holds_only, prior_plus_holds
-from calibrated_kabsch.learning.targets import corrected_knee, knee_errors
+from calibrated_kabsch.learning.targets import corrected_knee, inputs_for, knee_errors
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +35,7 @@ def model_frames(model, targets: dict, with_sd: bool) -> dict[str, np.ndarray]:
     out = {'flexion': [], **{d: [] for d in SD_DOFS}, **{f'{d}_post_var': [] for d in SD_DOFS}}
     for t in motions_without_holds(targets).values():
         errors = knee_errors(corrected_knee(model, t), t)
-        sd = dof_sd(model, t.side, t.T_FT, t.flexion_deg) if with_sd else None
+        sd = dof_sd(model, t.side, t.T_FT, inputs_for(model, t)) if with_sd else None
         out['flexion'].append(np.asarray(t.flexion_deg, dtype=float))
         for dof in SD_DOFS:
             out[dof].append(np.asarray(errors[dof], dtype=float))
@@ -96,6 +96,6 @@ def holds_only_noise(d: FoldData, train: list[str], ks) -> PredictiveNoise:
         order = d.orders[b]
         for k in ks:
             if k <= len(order) - 1:
-                model = holds_only(order[: k + 1], f'{b}, holds only, K = {k}')
+                model = holds_only(order[: k + 1], f'{b}, holds only, K = {k}', d.hip)
                 frames[k].append(model_frames(model, d.targets[b], with_sd=False))
     return band_table({k: v for k, v in frames.items() if v}, HOLDS_ONLY_LABEL)

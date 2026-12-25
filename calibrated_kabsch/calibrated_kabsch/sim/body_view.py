@@ -38,7 +38,7 @@ from calibrated_kabsch.data.skel import bone_indices, true_bone_frames
 from calibrated_kabsch.sim.artefacts.base import SkinMotion
 from calibrated_kabsch.sim.artefacts.registry import apply_skin, make_artefact
 from calibrated_kabsch.sim.dataset_config import DatasetConfig
-from calibrated_kabsch.sim.generate import LAYOUT_DIR, default_workers, moved_body, shard_seed
+from calibrated_kabsch.sim.generate import LAYOUT_DIR, default_workers, layout_elsewhere, moved_body, shard_seed
 from calibrated_kabsch.sim.population import measured, population_body
 from calibrated_kabsch.sim.shards import body_layout, strict_body_layout
 from calibrated_kabsch.sim.skin_cover import BodyCover, tissue_over_bone
@@ -106,7 +106,9 @@ def body_views(
     layout = cover = None
     with tempfile.TemporaryDirectory(prefix=f'{body_id}_view_') as tmp:
         moved = moved_body(config, body, tmp)
-        if config.placement is not None:  # the strict layout is chosen from every motion, as generate.body_shards does
+        if config.layout_from is not None:
+            layout = layout_elsewhere(config, body_id)
+        elif config.placement is not None:  # chosen from every motion, as generate.body_shards does
             moved = list(moved)
             layout = saved_strict_layout(config, folder, body_id, [m[1] for m in moved])
         for motion, npz, export, table, _ in moved:  # the holds first: they give the layout and the measured body

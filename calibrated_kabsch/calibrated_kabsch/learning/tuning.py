@@ -99,7 +99,7 @@ def noise_scale(
 ) -> tuple[float, float]:
     """The noise scale on the grid with the largest summed log marginal likelihood of the bodies' holds at
     this tau, and that log likelihood."""
-    holds = [holds_xy(body.order) for _, body in pairs]
+    holds = [holds_xy(body.order, isinstance(model, ResidualPrior) and model.hip) for model, body in pairs]
     loglik = [
         sum(
             holds_log_likelihood(model.scaled(tau, s), x, y, ks)

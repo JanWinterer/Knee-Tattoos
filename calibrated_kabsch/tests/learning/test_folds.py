@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -46,3 +47,19 @@ def test_a_dataset_too_small_to_split_can_still_be_loaded(tiny):
     assert lonely.bodies == d.bodies
     with pytest.raises(ValueError, match='at least 2'):
         _ = lonely.fold_of
+
+
+@pytest.mark.slow
+def test_a_second_dataset_adds_the_hip_and_leaves_the_rest_alone(tiny, tiny_hip):
+    d = folds.load_fold_data(tiny)
+    more = folds.add_hip(d, tiny_hip)
+    body = d.bodies[0]
+    assert more.targets is d.targets and more.train_rows is d.train_rows and not more.hip and more.with_hip.hip
+    assert set(more.with_hip.targets[body]) == {*d.targets[body], 'hip_holds', 'knee_hip'}
+    poses = [(h.true_flexion_deg, h.true_hip_deg) for h in more.with_hip.orders[body]]
+    np.testing.assert_allclose(poses, [(0, 0), (90, 45), (0, 45), (90, 90), (45, 45)], atol=0.5)
+    assert more.with_hip.train_rows[body].flexion_deg.shape[1] == 2
+    assert more.with_hip.fold_of == d.fold_of
+    other = replace(d, trials=d.trials | {body: d.trials[d.bodies[1]]})
+    with pytest.raises(ValueError, match='other calibration holds'):
+        folds.add_hip(other, tiny_hip)

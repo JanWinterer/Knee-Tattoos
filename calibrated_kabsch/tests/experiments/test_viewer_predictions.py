@@ -143,3 +143,27 @@ def test_rank_k_sets_the_ranking(tiny, tiny_predictions, tmp_path):
         records[body] = (dict(np.load(out / f'{body}.npz')), json.loads((out / f'{body}.json').read_text()))
     at_1 = pred.body_ranking(records, 1)
     assert at_1['improvement_deg'].is_monotonic_decreasing and list(at_1['rank']) == list(range(1, 7))
+
+
+@pytest.mark.slow
+def test_the_hip_adds_methods_and_a_motion_and_changes_nothing_else(
+    tiny, tiny_hip, tiny_predictions, tiny_ks, tmp_path
+):
+    before, _ = tiny_predictions
+    index = pred.write_predictions(tiny, tmp_path, ks=tiny_ks, hip_folder=tiny_hip)
+    assert index['hip']['dataset'] == 'tiny_hip' and index['hip']['config_hash'] != index['config_hash']
+    assert (tmp_path / pred.RANKING_CSV).read_bytes() == (before / pred.RANKING_CSV).read_bytes()
+    names = {f'{m}_{k}' for k in tiny_ks for m in pred.WITH_HIP}
+    for body in index['bodies']:
+        old, new = np.load(before / f'{body}.npz'), np.load(tmp_path / f'{body}.npz')
+        for key in old.files:
+            np.testing.assert_array_equal(old[key], new[key], err_msg=key)
+        record, was = (json.loads((folder / f'{body}.json').read_text()) for folder in (tmp_path, before))
+        assert record['motions'] == was['motions'] and record['extra_motions'] == ['knee_hip']
+        assert set(record['methods']) == {*was['methods'], *names}
+        assert [h['motion'] for h in record['hip_holds'][:3]] == ['calibration_holds', 'calibration_holds', 'hip_holds']
+        error = {n: np.nanmean(np.abs(new[f'knee_hip__{n}__flexion_err_deg'])) for n in ('kabsch', *names)}
+        assert all(np.isfinite(v) for v in error.values())
+    old, new = (json.loads((folder / 'priors.json').read_text())['folds']['0'] for folder in (before, tmp_path))
+    assert {k: new[k] for k in old} == old and set(new) == {*old, *(f'hip_{k}' for k in tiny_ks)}
+    assert np.load(tmp_path / 'priors.npz')['0__hip_1__mean'].shape == (2, 84)

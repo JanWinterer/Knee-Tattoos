@@ -2,7 +2,7 @@
    selectors of the page (state) and offers the numbers as a table and as CSV. Needs base.js and plot.js. */
 'use strict';
 const DATA = window.DATA, METHOD = Object.fromEntries(DATA.methods.map(m => [m.id, m])), DOF = Object.fromEntries(DATA.dofs.map(d => [d.id, d]));
-const COLOR = Object.fromEntries(DATA.methods.map(m => [m.id, m.color])), LINES = DATA.methods.map(m => m.id), MAIN = LINES.at(-1);
+const COLOR = Object.fromEntries(DATA.methods.map(m => [m.id, m.color])), LINES = DATA.methods.map(m => m.id), MAIN = DATA.main;
 const runK = (method, k) => method === 'kabsch' ? 0 : k;   // Kabsch takes no holds: one run, shown at every K
 const TABLES = DATA.results;
 
@@ -32,7 +32,8 @@ function chartCard(title, spec, size = '', badge = null) {
 }
 const BADGE = {REPORT: 'absolute errors may be reported', QUALIFY: 'absolute errors with a qualifier, and changes at matched flexion', CHANGE_ONLY: 'only changes at matched flexion may be reported', WITHHOLD: 'diagnostic display, not a result'};
 const badgeOf = dof => { const p = DOF[dof].policy; return el('span', {class: `badge ${p}`, title: `Reporting rule: ${BADGE[p]}`}, p.replace('_', ' ').toLowerCase()); };
-const shown = () => LINES.filter(m => state.show[m]);
+/* the methods switched on that the table of the open tab has */
+const shown = () => { const {tables} = TABS[state.tab], have = tables ? unique(tables[0], 'method') : LINES; return LINES.filter(m => state.show[m] && have.includes(m)); };
 const max = list => extent(list, 0, 0)[1] * 1.06;
 /* the selected value if the table has it, else flexion, with a note */
 function dofFor(name, note) {
@@ -40,8 +41,8 @@ function dofFor(name, note) {
   note.push(`This table has ${have.map(d => DOF[d].name.toLowerCase()).join(', ')} only, so flexion is shown.`); return 'flexion_deg';
 }
 /* error over K: Kabsch is one value, drawn at every K */
-function kLines(find, ks, value = 'rmse') {
-  return shown().map(m => ({name: METHOD[m].name, color: COLOR[m], points: 4, y: ks.map(k => { const r = find(m, runK(m, k)); return r ? r[value] : null; })}));
+function kLines(find, ks, methods = shown()) {
+  return methods.map(m => ({name: METHOD[m].name, color: COLOR[m], points: 4, y: ks.map(k => { return find(m, runK(m, k))?.rmse ?? null; })}));
 }
 const unitOf = d => DOF[d].unit === '°' ? '°' : ' mm';
 const kAxis = ks => ({x: ks, xTicks: ks.map(k => [k, String(k)]), xName: 'extra holds K', title: i => `K = ${ks[i]}`});
@@ -129,7 +130,7 @@ const TABS = {
   }},
   placements: {name: 'Tattoo placement', tables: ['placements'], optional: true, build(out) {
     const d = state.dof, k = state.k, u = unitOf(d), ids = DATA.placements.map(p => p.id), names = DATA.placements.map(p => p.name), axis = {x: ids.map((_, i) => i), xTicks: names.map((n, i) => [i, n]), title: i => names[i], note: i => DATA.placements[i].about, pick: i => setPlace(ids[i]), unit: u};
-    out.append(el('p', {class: 'sub'}, 'The same bodies and motions with the tattoos somewhere else, every tattoo on. The assumed skin slide is as large high on the thigh as in the middle and fades out towards the knee; on real legs it likely grows towards the hip, which is not modelled. So read this as a test of the method, not as advice where to put tattoos. Only the medium placement keeps to the sites a surgeon could use. Click a chart to see a placement on the leg.'), legend(shown()));
+    out.append(el('p', {class: 'sub'}, 'The same bodies and motions with the tattoos somewhere else, every tattoo on. The assumed skin slide of the thigh grows from the knee towards the hip, while the skin of the body model itself moves most near the knee. Neither is measured on real legs at these places. So read this as a test of the method, not as advice where to put tattoos. Only the medium placement keeps to the sites a surgeon could use. Click a chart to see a placement on the leg.'), legend(shown()));
     const find = (dof, prior) => { const rows = pick('placements', {dof, prior}); return (m, id) => rows.find(r => r.method === m && r.holds === runK(m, k) && r.placement === id)?.rmse ?? null; };
     const by = (dof, get = find(dof, 'own')) => shown().map(m => ({name: METHOD[m].name, color: COLOR[m], points: 5, onlyPoints: true, y: ids.map(id => get(m, id))}));
     const grid = el('div', {class: 'grid two'}), main = chartCard(`${DOF[d].name}, RMSE (${DOF[d].unit}) by placement at K = ${k}`, {...axis, series: by(d)}, '', d); main.append(matrix(names, by(d))); grid.append(main);
@@ -140,6 +141,23 @@ const TABS = {
     out.append(grid, el('p', {class: 'rowname'}, 'Every value:')); const all = el('div', {class: 'grid three small'}); all.style.marginTop = '10px';
     for (const q of DATA.dofs) all.append(chartCard(`${q.name}, RMSE (${q.unit})`, {...axis, series: by(q.id), unit: unitOf(q.id)}, '', q.id));
     out.append(all); return 'placements';
+  }},
+  hip: {name: 'Hip angle', tables: ['hip'], optional: true, build(out) {
+    const d = state.dof, u = unitOf(d), most = Math.max(...pick('hip', {method: 'prior_hip'}).map(r => r.holds)), k = Math.min(state.k, most), moving = meta.extra[0], usual = unique('hip', 'motion').filter(m => m !== moving), ids = DATA.placements.map(p => p.id), names = DATA.placements.map(p => p.name);
+    const all = pick('hip', {dof: d}), at = (motions, m, k, place) => { const r = all.filter(r => motions.includes(r.motion) && r.method === m && r.holds === runK(m, k) && r.placement === place), n = r.reduce((a, b) => a + b.n, 0); return n ? Math.sqrt(r.reduce((a, b) => a + b.rmse ** 2 * b.n, 0) / n) : null; };
+    const poses = list => list.map(([knee, hip]) => `${knee}/${hip}`).join(', ');
+    out.append(el('p', {class: 'sub'}, `The skin of the thigh also moves when the hip bends. The three usual methods know only the knee angle, and in their holds the hip bends half as much as the knee (heel on the table). The two methods with the hip use other holds, knee/hip in degrees: ${poses(meta.hip_holds)}. K counts the holds after the first, so K = ${most} is all of them. Their correction follows both angles, and their prior was also trained on motions in which the hip bends on its own. Every method is shown here, also those switched off above.${k === state.k ? '' : ` There are no more than ${most} such holds, so K = ${k} is shown.`}`), legend(LINES));
+    const tools = el('div', {class: 'tools'}), show = el('button', {type: 'button'}, `Show ${motionName(moving).toLowerCase()} on the leg`); show.onclick = () => { for (const m of DATA.methods) state.show[m.id] = m.hip === true || m.id === MAIN; state.k = k; setMotion(moving); $('#h-leg').scrollIntoView({behavior: 'smooth'}); }; tools.append(show); out.append(tools);
+    const by = motions => LINES.map(m => ({name: METHOD[m].name, color: COLOR[m], points: 5, onlyPoints: true, y: ids.map(id => at(motions, m, k, id))})), over = motions => kLines((m, k) => ({rmse: at(motions, m, k, state.place)}), DATA.ks, LINES);
+    const cards = [[`motion ${motionName(moving).toLowerCase()}: both bend on their own`, [moving]], [`usual motions (${usual.map(motionName).join(', ').toLowerCase()})`, usual]], grid = el('div', {class: 'grid two'});
+    for (const [series, title, axis, columns] of [
+      [by, `by placement at K = ${k}`, {x: ids.map((_, i) => i), xTicks: names.map((n, i) => [i, n]), title: i => names[i], pick: i => setPlace(ids[i])}, names],
+      [over, `placement ${PLACE[state.place].name.toLowerCase()}`, kAxis(DATA.ks), DATA.ks.map(k => `K = ${k}`)]]) {
+      if (series === by && ids.length < 2) continue;
+      const pair = cards.map(([, motions]) => series(motions)), top = max(pair.flat().flatMap(s => s.y).filter(fin));
+      cards.forEach(([name], i) => { const card = chartCard(`${DOF[d].name}, RMSE (${DOF[d].unit}), ${name}, ${title}`, {...axis, series: pair[i], yRange: [0, top], unit: u}, '', d); card.append(matrix(columns, pair[i])); grid.append(card); });
+    }
+    out.append(grid, el('p', {class: 'sub'}, 'Left and right have the same scale. Simulated legs, ASSUMED slides: the hip part of the skin slide is one of the assumptions, so this shows what the method can correct, not how large the effect is on a real leg.')); return 'hip';
   }},
   layout: {name: 'First and strict layout', tables: ['layout'], optional: true, build(out) {
     const note = [], d = dofFor('layout', note); out.append(el('p', {class: 'sub'}, `The first layout against the strict one, which keeps to the sites a surgeon could use. Exam and random motions only, because the third motion differs. c00, c05, c09: ASSUMED share of the skin slide that all bodies have in common (0, 0.5, 0.9). ${note.join(' ')}`), legend(shown(), ['angle-space floor (a reference, never a result)']));

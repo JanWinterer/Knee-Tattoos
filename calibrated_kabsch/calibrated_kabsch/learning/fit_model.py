@@ -76,7 +76,7 @@ def fit_all_families(
     d: FoldData, bodies: list[str], tag: str, ks: tuple[int, ...], n_folds: int = N_FOLDS
 ) -> tuple[TunedPrior, PredictiveNoise]:
     """The main method on these training bodies: the tuned residual prior and the noise of its predictive sd at ks.
-    tag names the dataset and fold in the prior's label."""
+    tag names the dataset and fold in the prior's label. d.with_hip gives the same method over knee and hip."""
     tuned = tuned_residual_prior(d, bodies, f'{ALL_FAMILIES_LABEL}: {tag}', ks, n_folds)
     return tuned, prior_noise(d, bodies, tuned.prior, ks, n_folds)
 

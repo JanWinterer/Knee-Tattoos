@@ -1,7 +1,10 @@
 /* Fits the tattoos that are switched on, in the page: Kabsch per bone, the lines through the calibration holds, and the
    prior updated by the holds. The same steps as in Python, and the names of its files: core/segment_fit.py,
-   core/correction/{piecewise,basis,posterior,residual,band,noise,se3}.py, dof_sd of core/correction/calibration.py. The prior
-   was trained in Python with every tattoo on (viewers/placements.py); nothing is trained here. Needs unpack.js.
+   core/correction/{piecewise,hip,basis,posterior,residual,band,noise,se3}.py, dof_sd of core/correction/calibration.py. The
+   prior was trained in Python with every tattoo on (viewers/placements.py); nothing is trained here. Needs unpack.js.
+
+   An angle x is the knee flexion, or [knee, hip] for a correction that knows the hip; a band is a list of [low, high], or
+   {knee, hip} of two such lists.
 
    Everything is written in the true frame of each bone: a tattoo p is where it sits on the true bone, so a fit E is the
    estimated bone seen from the true one (identity: no error), the target of the correction is log(inv(E)), and the
@@ -46,6 +49,13 @@ function kneePose([flexion, varus, ie, ml, ap, pd], s) {
   return [cb * cc, -cb * sc, sb, q1 + q3 * sb, ca * sc + sa * sb * cc, ca * cc - sa * sb * sc, ey, q2 * ez / n + q3 * ey, sa * sc - ca * sb * cc, sa * cc + ca * sb * sc, ez, -q2 * ey / n + q3 * ez];
 }
 
+/* hip flexion at frame p, hip_flexion of core/correction/hip.py: the thigh's own direction in the axes of the reference
+   femur; thigh: the true femur's rotation since the reference hold, E: the estimated femur seen from the true one */
+function hipFlexion(thigh, p, E = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]) {
+  const [y, z] = [1, 2].map(i => [0, 1, 2].reduce((sum, j) => sum + thigh.data[(3 * i + j) * thigh.P + p] * E[4 * j + 2], 0));
+  return Math.atan2(-y, z) / DEG;
+}
+
 /* eigenvalues and eigenvectors (columns of V) of a small symmetric matrix, by Jacobi rotations */
 function eigen(A) {
   const n = A.length, V = A.map((_, i) => A.map((_, j) => +(i === j))); A = A.map(r => r.slice());
@@ -79,13 +89,17 @@ function middleSpread(P) {   // rms spread along the second principal direction:
   return Math.sqrt(Math.max(0, eigen(S).values.sort((a, b) => b - a)[1]));
 }
 
-/* flexion bands: a list of [low, high] */
-const inBand = (band, x) => band.some(([lo, hi]) => x >= lo && x <= hi);
+/* bands */
+const inBand = (band, x) => Array.isArray(x) ? inBand(band.knee, x[0]) && inBand(band.hip, x[1]) : band.some(([lo, hi]) => x >= lo && x <= hi);
+const rangeOf = list => [[Math.min(...list), Math.max(...list)]];
+const bandOf = xs => Array.isArray(xs[0]) ? {knee: rangeOf(xs.map(x => x[0])), hip: rangeOf(xs.map(x => x[1]))} : rangeOf(xs);
+const union = (a, b) => b.knee ? {knee: union(a.knee, b.knee), hip: union(a.hip, b.hip)} : joined([...a, ...b].map(i => i.slice()));
 const joined = band => band.sort((a, b) => a[0] - b[0]).reduce((out, [lo, hi]) => { const last = out[out.length - 1]; if (last && lo <= last[1]) last[1] = Math.max(last[1], hi); else out.push([lo, hi]); return out; }, []);
-const nearest = (band, x) => band.map(([lo, hi]) => Math.min(Math.max(x, lo), hi)).reduce((a, b) => Math.abs(b - x) < Math.abs(a - x) ? b : a);
+const nearest = (band, x) => Array.isArray(x) ? [nearest(band.knee, x[0]), nearest(band.hip, x[1])] : band.map(([lo, hi]) => Math.min(Math.max(x, lo), hi)).reduce((a, b) => Math.abs(b - x) < Math.abs(a - x) ? b : a);
 
-/* the clamped B-spline basis at a flexion, core/correction/basis.py */
+/* the clamped B-spline basis at a flexion, core/correction/basis.py; at [knee, hip]: the same times 1 and times the hip */
 function basisAt(x) {
+  if (Array.isArray(x)) { const phi = basisAt(x[0]); return [...phi, ...phi.map(v => v * x[1] / DATA.fit.hip_full_deg)]; }
   const {knots_deg: knots, degree} = DATA.fit, last = knots[knots.length - 1], u = [...Array(degree).fill(knots[0]), ...knots, ...Array(degree).fill(last)];
   x = Math.min(Math.max(x, knots[0]), last);
   let N = u.slice(1).map((_, i) => +(x >= u[i] && (x < u[i + 1] || (x === last && u[i] < last && u[i + 1] === last))));
@@ -104,14 +118,31 @@ function solve(S, B) {
   return X;
 }
 
+/* holds only: the twist per bone at an angle, through holds {x, y: twist per bone}, the edge value outside them */
+function throughLine(holds) {   // core/correction/piecewise.py
+  const line = holds.slice().sort((a, b) => a.x - b.x), last = line.length - 1;
+  return x => {
+    let i = line.findIndex(h => h.x >= x); if (i < 0) i = last;
+    const a = line[Math.max(i - 1, 0)], b = line[i], f = i === 0 || x >= b.x ? 1 : (x - a.x) / (b.x - a.x);
+    return [0, 1].map(s => b.y[s].map((v, d) => f === 1 ? v : a.y[s][d] + f * (v - a.y[s][d])));
+  };
+}
+function throughSurface(holds, band) {   // HoldSurface of core/correction/hip.py: one term per hold
+  const terms = ([knee, hip]) => { const [k, h] = [knee / DATA.fit.hip_full_deg, hip / DATA.fit.hip_full_deg]; return [1, k, h, k * h, 1 - Math.abs(2 * k - 1)].slice(0, holds.length); };
+  const A = holds.map(h => terms(h.x)), index = holds.map((_, i) => i), AtA = index.map(i => index.map(j => A.reduce((sum, a) => sum + a[i] * a[j], 0)));
+  const weights = [0, 1].map(s => solve(AtA, index.map(i => [0, 1, 2, 3, 4, 5].map(d => A.reduce((sum, a, h) => sum + a[i] * holds[h].y[s][d], 0)))));
+  return x => { const at = terms(nearest(band, x)); return weights.map(w => [0, 1, 2, 3, 4, 5].map(d => at.reduce((sum, v, i) => sum + v * w[i][d], 0))); };
+}
+
 const priorNumbers = {};   // placement id -> its numbers, decoded once
-/* mean, cov and noise of one bone in the prior of a fold and K */
-function priorOf(placement, fold, k) {
-  const {folds, data} = placement.priors, entry = folds[fold][k], all = priorNumbers[placement.id] ??= dec(data, Float32Array), n = 6 * basisAt(0).length;
-  const bone = s => { const at = entry.start + s * (n + n * n + 36); return {mean: all.subarray(at, at + n), cov: all.subarray(at + n, at + n + n * n), noise: all.subarray(at + n + n * n, at + n + n * n + 36)}; };
+/* mean, cov and noise of one bone in the prior of a fold and K (viewers/placements.py, priors_payload) */
+function priorOf(placement, fold, k, hip) {
+  const {folds, data} = placement.priors, entry = folds[fold][hip ? `hip_${k}` : k], all = priorNumbers[placement.id] ??= dec(data, Float32Array), n = 6 * basisAt(hip ? [0, 0] : 0).length, half = n * (n + 1) / 2;
+  const square = lower => { const out = new Float32Array(n * n); for (let i = 0, at = 0; i < n; i++) for (let j = 0; j <= i; j++, at++) out[i * n + j] = out[j * n + i] = lower[at]; return out; };
+  const bone = s => { const at = entry.start + s * (n + half + 36); return {mean: all.subarray(at, at + n), cov: square(all.subarray(at + n, at + n + half)), noise: all.subarray(at + n + half, at + n + half + 36)}; };
   return {band: entry.band, noise: entry.noise_var, bones: entry.band && [bone(0), bone(1)]};
 }
-/* The residual prior after holds at the flexions x, where the residual is 0 by construction (posterior.fine_tune). The
+/* The residual prior after holds at the angles x, where the residual is 0 by construction (posterior.fine_tune). The
    design row of component i at hold h is the basis at x[h] in block i. */
 function posterior({mean, cov, noise}, x) {
   const phi = x.map(basisAt), p = phi[0].length, n = 6 * p, rows = x.flatMap((_, h) => [0, 1, 2, 3, 4, 5].map(i => [h, i]));
@@ -125,10 +156,12 @@ function posterior({mean, cov, noise}, x) {
 /* The tattoos of one body in one placement, those of on (one boolean per tattoo) taking part. get: arrays of the body
    (openBody), meta: its record, placement: an entry of DATA.placements. */
 return class {
+  static hipFlexion = hipFlexion;
   constructor(get, meta, placement, on) {
     this.get = get; this.meta = meta; this.placement = placement; this.on = on; this.mine = meta.tattoos[placement.id];
-    this.sign = meta.side === 'left' ? -1 : 1; this.P0 = this.mine.P0_mm.map(p => p.map(v => v === null ? NaN : v / 1000)); this.spreads = new Map(); this.done = {};
-    this.corrections = this.calibrate(this.kabsch(DATA.fit.holds, get('holds/truth')));
+    this.sign = meta.side === 'left' ? -1 : 1; this.P0 = this.mine.P0_mm.map(p => p.map(v => v === null ? NaN : v / 1000)); this.spreads = new Map(); this.done = {}; this.totals = {};
+    const shards = new Set([...meta.hold_frames, ...(meta.hip_hold_frames || [])].map(([shard]) => shard));
+    this.corrections = this.calibrate(Object.fromEntries([...shards].map(shard => [shard, this.kabsch(shard)])));
   }
   /* the fit of one bone at frame p of a motion: {E or null, rms (mm), status}; moved: how far each tattoo is from P0 */
   bone(seg, moved, p) {
@@ -140,35 +173,34 @@ return class {
     const E = rigidFit(P, Q), sq = P.reduce((sum, x, i) => { const y = at_(E, ...x); return sum + (y[0] - Q[i][0]) ** 2 + (y[1] - Q[i][1]) ** 2 + (y[2] - Q[i][2]) ** 2; }, 0);
     return {E, rms: 1000 * Math.sqrt(sq / ids.length), status: 'OK'};
   }
-  /* every frame of a motion without correction; truth: its true DOF values. A frame needs both bones. */
-  kabsch(motion, truth) {
-    const moved = this.get(`tattoos/${this.placement.id}/${motion}`);
+  /* every frame of a motion or holds shard without correction. A frame needs both bones. */
+  kabsch(motion) {
+    const moved = this.get(`tattoos/${this.placement.id}/${motion}`), truth = this.get(`${motion}/truth`), thigh = this.meta.hip_holds && this.get(`thigh/${motion}`);
     return Array.from({length: truth.P}, (_, p) => {
       const fits = BONES.map(seg => this.bone(seg, moved, p)), T = kneePose([0, 1, 2, 3, 4, 5].map(i => truth.data[i * truth.P + p]), this.sign), bad = fits.find(f => f.status !== 'OK');
       const E = bad ? null : fits.map(f => f.E), knee = E && mul(mul(inv(E[0]), T), E[1]);
-      return {T, E, knee, flexion: E ? kneeValues(knee, this.sign)[0] : NaN, rms: fits.map(f => f.rms), status: bad ? bad.status : 'OK'};
+      return {T, E, knee, flexion: E ? kneeValues(knee, this.sign)[0] : NaN, hip: E && thigh ? hipFlexion(thigh, p, E[0]) : NaN, rms: fits.map(f => f.rms), status: bad ? bad.status : 'OK'};
     });
   }
-  /* per run of the body: the correction from its holds, null for Kabsch, undefined when one of its holds has no usable frame */
+  /* per run of the body: the correction from its holds, null for Kabsch, undefined when one of its holds has no usable frame;
+     frames: holds shard -> its frames */
   calibrate(frames) {
-    const holds = this.meta.hold_frames.map(rows => {
-      const used = rows.map(r => frames[r]).filter(f => f.E); if (!used.length) return null;
-      const mean = list => list.reduce((a, b) => a + b, 0) / list.length, logs = used.map(f => f.E.map(E => log(inv(E))));
-      return {x: mean(used.map(f => f.flexion)), y: [0, 1].map(s => [0, 1, 2, 3, 4, 5].map(i => mean(logs.map(l => l[s][i]))))};
-    });
+    const observed = hip => ([shard, rows]) => {
+      const used = rows.map(r => frames[shard][r]).filter(f => f.E); if (!used.length) return null;
+      const mean = list => list.reduce((a, b) => a + b, 0) / list.length, logs = used.map(f => f.E.map(E => log(inv(E)))), knee = mean(used.map(f => f.flexion));
+      return {x: hip ? [knee, mean(used.map(f => f.hip))] : knee, y: [0, 1].map(s => [0, 1, 2, 3, 4, 5].map(i => mean(logs.map(l => l[s][i]))))};
+    };
+    const holds = this.meta.hold_frames.map(observed(false)), varied = (this.meta.hip_hold_frames || []).map(observed(true));
     return this.meta.runs.map(([method, k]) => {
       if (method === 'kabsch') return null;
-      const mine = holds.slice(0, k + 1); if (mine.length < k + 1 || mine.includes(null)) return undefined;
-      const prior = priorOf(this.placement, this.meta.fold, k), line = mine.slice().sort((a, b) => a.x - b.x), range = [line[0].x, line[k].x], with_ = method === 'row_A' && prior.bones, x = mine.map(h => h.x);
-      const band = with_ ? joined([range, ...prior.band].map(b => b.slice())) : [range];
-      return {line, band, noise: prior.noise[method], residual: with_ ? prior.bones.map(b => posterior(b, x)) : null, sd: true};
+      const hip = METHOD[method].hip === true, mine = (hip ? varied : holds).slice(0, k + 1); if (mine.length < k + 1 || mine.includes(null)) return undefined;
+      const prior = priorOf(this.placement, this.meta.fold, k, hip), x = mine.map(h => h.x), range = bandOf(x), with_ = !method.startsWith('holds') && prior.bones;
+      return {hip, through: hip ? throughSurface(mine, range) : throughLine(mine), band: with_ ? union(range, prior.band) : range, noise: prior.noise[method], residual: with_ ? prior.bones.map(b => posterior(b, x)) : null};
     });
   }
-  /* the twist of a correction at a flexion, per bone; phi: the basis there (null: no residual) */
+  /* the twist of a correction at an angle, per bone; phi: the basis there (null: no residual) */
   twist(c, x, phi) {
-    const {line} = c, last = line.length - 1; let i = line.findIndex(h => h.x >= x); if (i < 0) i = last;
-    const a = line[Math.max(i - 1, 0)], b = line[i], f = i === 0 || x >= b.x ? 1 : (x - a.x) / (b.x - a.x);
-    return [0, 1].map(s => b.y[s].map((v, d) => (f === 1 ? v : a.y[s][d] + f * (v - a.y[s][d])) + (phi ? phi.reduce((sum, w, j) => sum + w * c.residual[s].mean[d * phi.length + j], 0) : 0)));
+    return c.through(x).map((y, s) => y.map((v, d) => v + (phi ? phi.reduce((sum, w, j) => sum + w * c.residual[s].mean[d * phi.length + j], 0) : 0)));
   }
   /* posterior variance (deg^2) of flexion and varus: the residual's covariance through the knee pose (dof_sd) */
   variance(c, knee, twist, phi) {
@@ -182,7 +214,7 @@ return class {
   /* the arrays of a motion as the saved ones (viewers/explorer.py): error, sd, flag, status, rms, R, t */
   motion(name) {
     if (this.done[name]) return this.done[name];
-    const {meta, sign} = this, truth = this.get(`${name}/truth`), P = truth.P, N = meta.runs.length, frames = this.kabsch(name, truth);
+    const {meta, sign} = this, truth = this.get(`${name}/truth`), P = truth.P, N = meta.runs.length, frames = this.kabsch(name);
     const array = (...shape) => ({shape: [...shape, P], P, data: new Float32Array(shape.reduce((a, b) => a * b, P)).fill(NaN)});
     const out = {error: array(N, 9), sd: array(N, 2), flag: array(N), status: array(), rms: array(2), R: array(N, 2, 9), t: array(N, 2, 3)}, set = (a, r, p, v) => { a.data[r * P + p] = v; };
     out.flag.data.fill(0); const [R0, t0] = [this.get(`${name}/true_R`), this.get(`${name}/true_t`)], edges = DATA.fit.noise_edges_deg;
@@ -192,27 +224,27 @@ return class {
       const band = Math.min(Math.max(edges.filter(e => e <= f.flexion).length - 1, 0), edges.length - 2);
       this.corrections.forEach((c, r) => {
         if (c === undefined) return;
-        const phi = c && c.residual ? basisAt(nearest(c.band, f.flexion)) : null, twist = c && this.twist(c, f.flexion, phi), E = c ? f.E.map((T, s) => mul(T, exp(twist[s]))) : f.E;
+        const x = c && c.hip ? [f.flexion, f.hip] : f.flexion, phi = c && c.residual ? basisAt(nearest(c.band, x)) : null, twist = c && this.twist(c, x, phi), E = c ? f.E.map((T, s) => mul(T, exp(twist[s]))) : f.E;
         kneeValues(mul(mul(inv(E[0]), f.T), E[1]), sign).forEach((v, i) => set(out.error, 9 * r + i, p, v - values[i]));
         [3, 7, 11].forEach((i, a) => set(out.error, 9 * r + 6 + a, p, 1000 * E[0][i]));
         E.forEach((T, s) => { const W = mul(world[s], T); for (let i = 0; i < 3; i++) { for (let j = 0; j < 3; j++) set(out.R, 9 * (2 * r + s) + 3 * i + j, p, W[4 * i + j]); set(out.t, 3 * (2 * r + s) + i, p, W[4 * i + 3]); } });
         if (!c) return;
         const own = phi ? this.variance(c, f.knee, twist, phi) : [0, 0];
         ['flexion_deg', 'varus_deg'].forEach((dof, i) => set(out.sd, 2 * r + i, p, Math.sqrt(own[i] + c.noise[dof][band])));
-        set(out.flag, r, p, +!inBand(c.band, f.flexion));
+        set(out.flag, r, p, +!inBand(c.band, x));
       });
     });
     return this.done[name] = out;
   }
-  /* over every motion of the body: RMSE per run of the six DOFs and the joint centre distance, and the share of frames without an estimate */
-  summary() {
-    if (this.total) return this.total;
+  /* over these motions of the body: RMSE per run of the six DOFs and the joint centre distance, and the share of frames without an estimate */
+  summary(motions) {
+    if (this.totals[motions]) return this.totals[motions];
     const sums = this.meta.runs.map(() => new Array(7).fill(0)), n = this.meta.runs.map(() => 0); let all = 0;
-    for (const name in this.meta.frames) {
+    for (const name of motions) {
       const {data, P} = this.motion(name).error; all += P;
       sums.forEach((sum, r) => { for (let p = 0; p < P; p++) { const e = i => data[(9 * r + i) * P + p]; if (!Number.isFinite(e(0))) continue; n[r]++; for (let i = 0; i < 6; i++) sum[i] += e(i) ** 2; sum[6] += e(6) ** 2 + e(7) ** 2 + e(8) ** 2; } });
     }
-    return this.total = {rmse: sums.map((sum, r) => sum.map(v => n[r] ? Math.sqrt(v / n[r]) : null)), missing: n.map(v => 1 - v / all)};
+    return this.totals[motions] = {rmse: sums.map((sum, r) => sum.map(v => n[r] ? Math.sqrt(v / n[r]) : null)), missing: n.map(v => 1 - v / all)};
   }
 };
 })();

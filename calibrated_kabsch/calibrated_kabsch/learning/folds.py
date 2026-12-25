@@ -2,12 +2,16 @@
 
 Split: k folds by body, stratified by artefact mix, so every body is tested once and no body is in both the training
 and the test set. The skin family of a body is the first family of its mix.
+
+With the hip: a second dataset of the same bodies and tattoos (dataset config key layout_from) adds holds and a motion with
+the hip moved on its own. FoldData.with_hip is the training data of a correction that knows the hip: every motion of both
+datasets. What the knee-only methods train on does not change.
 """
 
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cached_property
 from pathlib import Path
 
@@ -15,13 +19,14 @@ import numpy as np
 import pandas as pd
 
 from calibrated_kabsch.core.correction.basis import FlexionBasis
+from calibrated_kabsch.core.correction.hip import KneeHipBasis
 from calibrated_kabsch.core.estimate import EstimatorConfig
 from calibrated_kabsch.core.segments import SEGMENTS
 from calibrated_kabsch.data import dataset
-from calibrated_kabsch.data.dataset import HOLDS_MOTION, SHARDS_DIR
+from calibrated_kabsch.data.dataset import HIP_HOLDS_MOTION, HOLDS_MOTION, SHARDS_DIR
 from calibrated_kabsch.data.trial import Trial
 from calibrated_kabsch.learning.fit_population import RIDGE, BodyRows, fit_population
-from calibrated_kabsch.learning.holds import HoldObservation, hold_observations, hold_order
+from calibrated_kabsch.learning.holds import HoldObservation, hip_hold_order, hold_observations, hold_order
 from calibrated_kabsch.learning.residual import fit_residual_prior
 from calibrated_kabsch.learning.targets import Targets, ok_rows, trial_targets
 from calibrated_kabsch.learning.tuning import TuningBody
@@ -70,16 +75,16 @@ def body_targets(trials: dict[str, Trial], config: EstimatorConfig | None = None
 
 
 def motions_without_holds(targets: dict[str, Targets]) -> dict[str, Targets]:
-    """The motions a method is tested on: all but the holds shard."""
-    return {motion: t for motion, t in targets.items() if motion != HOLDS_MOTION}
+    """The motions a method is tested on: all but the holds."""
+    return {motion: t for motion, t in targets.items() if motion not in (HOLDS_MOTION, HIP_HOLDS_MOTION)}
 
 
-def training_rows(body_id: str, targets: dict[str, Targets]) -> BodyRows:
-    """Every usable frame of every shard of a body, the holds shard included."""
+def training_rows(body_id: str, targets: dict[str, Targets], hip: bool = False) -> BodyRows:
+    """Every usable frame of every shard of a body, the holds included. hip: rows (knee, hip) instead of flexions."""
     keep = {motion: ok_rows(t) for motion, t in targets.items()}
     return BodyRows(
         body_id=body_id,
-        flexion_deg=np.concatenate([t.flexion_deg[keep[m]] for m, t in targets.items()]),
+        flexion_deg=np.concatenate([(t.knee_hip_deg if hip else t.flexion_deg)[keep[m]] for m, t in targets.items()]),
         y={seg: np.concatenate([t.y[seg][keep[m]] for m, t in targets.items()]) for seg in SEGMENTS},
     )
 
@@ -98,7 +103,9 @@ class FoldData:
     targets: dict[str, dict[str, Targets]]
     train_rows: dict[str, BodyRows]
     orders: dict[str, list[HoldObservation]]
-    basis: FlexionBasis
+    basis: FlexionBasis | KneeHipBasis
+    hip: bool = False  # training rows, holds and basis are over knee and hip
+    with_hip: FoldData | None = None
 
     @property
     def bodies(self) -> list[str]:
@@ -122,6 +129,44 @@ class FoldData:
         return lambda train, label: fit_residual_prior(
             train, self.train_rows, self.orders, ks_fit, self.basis, RIDGE, label
         )
+
+
+def add_hip(d: FoldData, folder: str | Path) -> FoldData:
+    """d with with_hip, from the dataset with the hip moved on its own. Refused unless its holds shards are those of d."""
+    folder = Path(folder)
+    manifest = dataset.read_manifest(folder)
+    trials, targets = {}, {}
+    for b in d.bodies:
+        new = body_trials(folder, manifest.shards, b)
+        mine, theirs = d.trials[b][HOLDS_MOTION], new.pop(HOLDS_MOTION)
+        same_markers = all(
+            mine.markers[f].keys() == seen.keys()
+            and all(np.array_equal(mine.markers[f][m], x) for m, x in seen.items())
+            for f, seen in theirs.markers.items()
+        )
+        if not same_markers or not np.array_equal(mine.truth.B_F, theirs.truth.B_F):
+            raise ValueError(f'{folder}: {b} has other calibration holds than in {d.folder}')
+        trials[b] = d.trials[b] | new
+        targets[b] = d.targets[b] | {m: trial_targets(t, calibration_trial=mine) for m, t in new.items()}
+    orders = {}
+    for b in d.bodies:
+        varied = hold_observations(trials[b][HIP_HOLDS_MOTION], targets[b][HIP_HOLDS_MOTION], HIP_HOLDS_MOTION)
+        orders[b] = hip_hold_order([*d.orders[b], *varied])
+    rows = {b: training_rows(b, targets[b], hip=True) for b in d.bodies}
+    more = FoldData(
+        folder,
+        manifest,
+        manifest.shards,
+        d.n_folds,
+        d.family_of,
+        trials,
+        targets,
+        rows,
+        orders,
+        KneeHipBasis(),
+        hip=True,
+    )
+    return replace(d, with_hip=more)
 
 
 def load_fold_data(folder: str | Path, n_folds: int = N_FOLDS, bodies: list[str] | None = None) -> FoldData:

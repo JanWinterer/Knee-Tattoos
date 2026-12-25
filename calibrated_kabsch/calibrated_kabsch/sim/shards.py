@@ -18,6 +18,7 @@ only dropout removes tattoos. (A fixed camera would not see every thigh tattoo t
 
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -149,6 +150,24 @@ def body_layout(npz: dict, n_per_segment: int) -> BodyLayout:
         vertices=tuple(int(v) for segment in SEGMENTS for v in sites[segment]),
         segments=tuple(segment for segment in SEGMENTS for _ in sites[segment]),
         T_world_cam=layout_camera(np.asarray(npz['joints'], dtype=float)[0, tibia], side),
+    )
+
+
+def layout_of_shard(shard: Shard) -> BodyLayout:
+    """The layout a shard was made with (shard_trial's extras)."""
+    extras = json.loads(str(shard['trial']))['extras']
+
+    def camera(values) -> np.ndarray:
+        return np.asarray(values, dtype=float).reshape(4, 4)
+
+    surface = 'tattoo_triangles' in extras
+    return BodyLayout(
+        vertices=tuple(extras['tattoo_vertices']),
+        segments=tuple(str(s) for s in shard['marker_segment']),
+        T_world_cam=camera(extras['T_world_cam']),
+        triangles=np.asarray(extras['tattoo_triangles'], dtype=int) if surface else None,
+        weights=np.asarray(extras['tattoo_weights'], dtype=float) if surface else None,
+        T_world_cams={s: camera(T) for s, T in extras['T_world_cams'].items()} if 'T_world_cams' in extras else None,
     )
 
 

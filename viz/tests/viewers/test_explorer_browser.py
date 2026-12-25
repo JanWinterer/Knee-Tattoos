@@ -237,3 +237,48 @@ def test_the_address_sets_the_placement_and_the_tattoos(tmp_path):
         'on': [True, False, True, True, True, True, True, False],
         'status': 'estimate OK',
     }
+
+
+HIP_STEPS = """<script>
+(async () => {
+  const out = {};
+  const look = () => ({motion: state.motion, k: state.k, clock: $('#clock').textContent, info: $('#holdInfo').textContent, status: $('#status').textContent, methods: [...document.querySelectorAll('#values thead th')].slice(2).map(th => th.textContent), flexion: [...document.querySelector('#values tbody tr').children].slice(1).map(td => td.textContent), chosen: $('#compare tr.sel').textContent, check: $('#fitCheck').textContent, charts: [...document.querySelectorAll('#all h3')].map(h => h.textContent)});
+  try {
+    await ready; out.start = look(); out.tabs = [...$('#tabs').children].map(b => b.dataset.tab);
+    await setBody('b1'); state.k = 1; $('#tabs [data-tab=hip]').click();
+    out.tab = {titles: [...document.querySelectorAll('#panel h3')].map(h => h.firstChild.textContent), text: $('#panel').textContent, drawn: [...document.querySelectorAll('#panel svg')].filter(s => s.querySelector('.dot')).length, legend: $('#panel .legend').children.length};
+    $('#panel .tools button').click(); setFrame(2); out.shown = look(); out.visible = leg.bones.prior_hip.FEMUR.visible;
+    setPlace('elsewhere'); setFrame(2); out.elsewhere = look(); out.csv = csvText(motionTable()).trim().split('\\n').at(-1).split(',').at(-1);
+    $('#tabs [data-tab=coverage]').click(); out.coverage = $('#panel .legend').textContent;
+    await new Promise(r => setTimeout(r, 400)); out.address = location.hash;
+  } catch (e) { out.error = String(e.stack || e); }
+  const pre = document.createElement('pre'); pre.id = 'selftest'; pre.textContent = JSON.stringify(out); document.body.append(pre);
+})();
+</script>"""
+
+
+def test_the_hip_has_its_motion_its_methods_and_its_tab(tmp_path):
+    html = with_steps(explorer.write_explorer(ef.write_inputs(tmp_path, hip=True), tmp_path / 'page.html'), HIP_STEPS)
+    dom, errors = open_page(html, '', tmp_path / 'profile', virtual_ms=4000)
+    used = element_json(dom, 'selftest')
+    assert not errors and 'error' not in used, used.get('error')
+    assert used['start']['methods'] == ['Kabsch', 'Holds only', 'Prior + holds']  # the new ones are off at first
+    assert 'hip' in used['tabs'] and 'other holds' not in used['start']['info']
+    tab = used['tab']
+    assert tab['drawn'] == len(tab['titles']) == 4 and tab['legend'] == 5
+    assert tab['titles'][0] == 'Flexion, RMSE (°), motion knee and hip: both bend on their own, by placement at K = 1'
+    assert '0/0, 90/45' in tab['text'] and 'ASSUMED' in tab['text']
+    shown = used['shown']
+    assert (shown['motion'], shown['methods']) == (
+        'knee_hip',
+        ['Prior + holds', 'Holds only, hip', 'Prior + holds, hip'],
+    )
+    assert shown['flexion'] == ['80.0°', '81.0 +1.00', '81.5 +1.50', '80.3 +0.25'] and used['visible']
+    assert shown['clock'] == 'Frame 2 of 2, true flexion 80.0°, hip 80.0°'
+    assert shown['info'].endswith('The methods with the hip use other holds, knee/hip: 0/0, 90/45.')
+    assert 'True angles (°), knee solid, hip faint' in shown['charts']
+    elsewhere = used['elsewhere']  # fitted in the page: the tattoos are fixed to the bones, so every error is 0
+    assert [cell[-5:] for cell in elsewhere['flexion'][1:]] == ['+0.00'] * 3
+    assert 'Motion: Knee and hip' in elsewhere['check'] and 'repeats the saved Python results' in elsewhere['check']
+    assert float(used['csv']) == pytest.approx(80, abs=0.01)
+    assert 'hip' not in used['coverage'] and 'methods=row_A.holds_hip.prior_hip' in used['address']

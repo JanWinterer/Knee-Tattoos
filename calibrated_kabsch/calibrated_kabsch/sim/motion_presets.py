@@ -13,6 +13,11 @@
     calibration_holds  still holds at 0, 30, 60 and 90 deg flexion joined by smooth moves, hip flexing by half
                 the knee flexion as in exam: the calibration poses of a multi-pose calibration
                 (core/calibration/multi_pose/); calibration_hold_frames gives each hold's frames
+    hip_holds   still holds at HIP_HOLD_POSES_DEG, where the hip does not follow the knee: the extra holds of a
+                correction that knows the hip angle
+    knee_hip    a slow path through KNEE_HIP_PATH_DEG, knee and hip on their own, none of its corners a hold
+
+In the last two the hip is never below half the knee flexion: lower, the heel would have to go through the table.
 
 ASSUMED: every amplitude in this file (stress sizes, the screw-home rotation, the random limits) is a
 choice made for testing the estimator, not a measured value. The exam stress sizes for rotation and
@@ -67,6 +72,11 @@ EXAM_HIP_PER_KNEE = 0.5  # heel slide: the hip flexes by half the knee flexion, 
 CALIBRATION_HOLD_FLEXIONS_DEG = (0.0, 30.0, 60.0, 90.0)
 CALIBRATION_HOLD_S = 1.0  # duration of each still hold
 CALIBRATION_MOVE_S = 1.5  # duration of each move between holds
+
+# Knee and hip flexion (deg) moved on their own: ASSUMED test settings, hip >= half the knee flexion (heel on the table).
+HIP_HOLD_POSES_DEG = ((0.0, 0.0), (0.0, 45.0), (45.0, 45.0), (90.0, 90.0))
+KNEE_HIP_PATH_DEG = ((0.0, 0.0), (0.0, 60.0), (60.0, 85.0), (90.0, 60.0), (40.0, 25.0), (10.0, 60.0), (0.0, 0.0))
+KNEE_HIP_MOVE_S = 2.0  # slow, so that the skin slide that grows with speed stays small
 
 # ASSUMED screw-home size: internal rotation reached after the first 20 deg of flexion.
 SCREW_HOME_DEG = 5.0
@@ -337,6 +347,46 @@ def smooth_random_curve(rng: np.random.Generator, n_frames: int) -> np.ndarray:
     return curve / largest if largest > 0 else curve
 
 
+def pose_path(poses_deg, hold_s: float, move_s: float, fps: float) -> tuple[pd.DataFrame, list[list[int]]]:
+    """Smooth moves from pose to pose, a still hold of hold_s at each, nothing but knee and hip flexion.
+
+    Args:
+        poses_deg: (knee flexion, hip flexion) of each pose, deg; the first must be (0, 0), the rest pose.
+        hold_s, move_s: durations of each hold (0: none) and each move, s.
+        fps: frames per second.
+
+    Returns:
+        The validated motion table and the frames of each hold.
+    """
+    if tuple(poses_deg[0]) != (0.0, 0.0):
+        raise ValueError(f'the first pose must be the rest pose (0, 0), got {poses_deg[0]}')
+    n_hold, n_move = int(round(hold_s * fps)), int(round(move_s * fps))
+    parts, holds, start = [], [], 0
+    for index, pose in enumerate(poses_deg):
+        if index > 0:
+            progress = np.arange(n_move) / n_move
+            parts.append(
+                np.column_stack([cosine_ease(a, b, progress) for a, b in zip(poses_deg[index - 1], pose, strict=True)])
+            )
+            start += n_move
+        parts.append(np.tile(np.asarray(pose, dtype=float), (n_hold, 1)))
+        holds.append(list(range(start, start + n_hold)))
+        start += n_hold
+    table = empty_table(start)
+    table[['flexion_deg', 'hip_flex_deg']] = np.concatenate(parts)
+    return validate_motion_table(table), holds
+
+
+def hip_holds(fps: float = 10.0) -> pd.DataFrame:
+    """Still holds at HIP_HOLD_POSES_DEG, timed as the calibration holds."""
+    return pose_path(HIP_HOLD_POSES_DEG, CALIBRATION_HOLD_S, CALIBRATION_MOVE_S, fps)[0]
+
+
+def knee_hip(fps: float = 10.0) -> pd.DataFrame:
+    """The path through KNEE_HIP_PATH_DEG without a stop."""
+    return pose_path(KNEE_HIP_PATH_DEG, 0.0, KNEE_HIP_MOVE_S, fps)[0]
+
+
 def random_motion(seed: int = 0, n_frames: int = 60, limits: dict | None = None) -> pd.DataFrame:
     """Smooth random motion of all nine angles and shifts, within ASSUMED limits.
 
@@ -368,6 +418,8 @@ PRESETS = {
     'screw_home_supine': screw_home_supine,
     'random': random_motion,
     'calibration_holds': calibration_holds,
+    'hip_holds': hip_holds,
+    'knee_hip': knee_hip,
 }
 
 
@@ -382,6 +434,8 @@ def preset_phase_frames(name: str, fps: float = PRESET_FPS) -> list[tuple[str, i
 
 def preset_hold_frames(name: str) -> list[list[int]] | None:
     """Frames of each hold of make_preset(name), its Trial.calib_poses; None for a preset without holds."""
+    if name == 'hip_holds':
+        return pose_path(HIP_HOLD_POSES_DEG, CALIBRATION_HOLD_S, CALIBRATION_MOVE_S, PRESET_FPS)[1]
     return calibration_hold_frames(PRESET_FPS) if name == 'calibration_holds' else None
 
 

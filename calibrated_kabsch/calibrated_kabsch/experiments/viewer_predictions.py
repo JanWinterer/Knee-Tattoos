@@ -27,6 +27,11 @@ Files in <out>/ (poses in the camera frame of the shard, metres; angles in deg):
                       body with ranks
     priors.npz, .json the fitted priors, one per fold and K (prior_record, prior_arrays)
 
+With the hip (hip_folder, learning/folds.add_hip) also: the motion with the hip moved on its own, for every method; the
+methods holds_hip_<K> and prior_hip_<K>; in <body>.npz the arrays of the second holds shard, as those of the first; in
+<body>.json extra_motions and hip_holds (knee, hip, shard and frames of each hold); in predictions.json hip (the second
+dataset); in the priors the entries 'hip_<K>', whose band is {knee, hip}. The ranking and everything else stay as without.
+
 Saved names: prior_A is prior plus holds (method id row_A). Synthetic data, ASSUMED artefact amplitudes and population
 consistency, oracle calibration and simulator holds: TRACKING-ONLY.
 """
@@ -41,19 +46,21 @@ import numpy as np
 import pandas as pd
 
 from calibrated_kabsch.core.correction.band import OUT_OF_FLEX_BAND
+from calibrated_kabsch.core.correction.hip import KneeHipBand
 from calibrated_kabsch.core.correction.residual import is_zero
 from calibrated_kabsch.core.segments import SEGMENTS
-from calibrated_kabsch.data.dataset import HOLDS_MOTION
+from calibrated_kabsch.data.dataset import HIP_HOLDS_MOTION, HIP_MOTION, HOLDS_MOTION
 from calibrated_kabsch.data.holds import reference_calibration
 from calibrated_kabsch.data.trial import Trial
 from calibrated_kabsch.experiments.evaluate import BodyResult, FoldResult, evaluate, kfold
-from calibrated_kabsch.learning.folds import HOLDS, N_FOLDS, load_fold_data
+from calibrated_kabsch.learning.folds import HOLDS, N_FOLDS, FoldData, add_hip, load_fold_data
 from calibrated_kabsch.learning.holds import EXTRA_HOLD_ORDER_DEG, HoldObservation
 from calibrated_kabsch.learning.labels import dataset_label, dataset_record
 from calibrated_kabsch.learning.targets import Targets
 
 RANK_HOLDS = 2  # K of the ranking
 SAVED_AS = {'kabsch': 'kabsch', 'holds_only': 'holds_only', 'row_A': 'prior_A'}  # method id -> name in the files
+WITH_HIP = ('holds_hip', 'prior_hip')  # method ids, saved under the same names
 INDEX_JSON = 'predictions.json'
 RANKING_CSV = 'ranking.csv'
 PRIORS = 'priors'  # .npz and .json
@@ -76,9 +83,10 @@ def marker_array(trial: Trial, frames: list[int], ids: list[int]) -> np.ndarray:
 
 
 def saved_runs(result: BodyResult) -> dict[str, tuple[str, int]]:
-    """Name in the files -> (method id, K): Kabsch, then holds only and prior plus holds for each K."""
+    """Name in the files -> (method id, K): Kabsch, then holds only and prior plus holds for each K, then with the hip."""
     per_k = {f'{SAVED_AS[m]}_{k}': (m, k) for k in result.body.ks for m in SAVED_AS if m != 'kabsch'}
-    return {'kabsch': ('kabsch', 0), **per_k}
+    hip = {f'{m}_{e.holds}': (m, e.holds) for m in WITH_HIP for e in result.estimates.get(m, [])}
+    return {'kabsch': ('kabsch', 0), **per_k, **hip}
 
 
 def body_arrays(result: BodyResult, trials: dict[str, Trial]) -> dict[str, np.ndarray]:
@@ -107,6 +115,15 @@ def body_arrays(result: BodyResult, trials: dict[str, Trial]) -> dict[str, np.nd
     return arrays
 
 
+def holds_arrays(motion: str, trial: Trial, holds: Targets) -> dict[str, np.ndarray]:
+    """The tattoos and true bones of a holds shard (module docstring)."""
+    return {
+        **{f'{motion}__true__{seg}': holds.B_true[seg] for seg in SEGMENTS},
+        f'{motion}__frames': np.asarray(holds.frames),
+        f'{motion}__markers': marker_array(trial, holds.frames, sorted(trial.segment_map)),
+    }
+
+
 def calibration_arrays(trial: Trial, holds: Targets) -> dict[str, np.ndarray]:
     """What the calibration of a body is made from: its holds shard and the reference hold (module docstring)."""
     ids = sorted(trial.segment_map)
@@ -116,40 +133,47 @@ def calibration_arrays(trial: Trial, holds: Targets) -> dict[str, np.ndarray]:
     for seg in SEGMENTS:
         positions, bone = calibration.reference(seg)
         arrays[f'calibration__{seg}'] = bone
-        arrays[f'{HOLDS_MOTION}__true__{seg}'] = holds.B_true[seg]
         for marker, xyz in positions.items():
             P0[ids.index(marker)] = xyz
-    return arrays | {
-        'calibration__P0': P0,
-        f'{HOLDS_MOTION}__frames': np.asarray(holds.frames),
-        f'{HOLDS_MOTION}__markers': marker_array(trial, holds.frames, ids),
-    }
+    return arrays | {'calibration__P0': P0} | holds_arrays(HOLDS_MOTION, trial, holds)
 
 
 def prior_arrays(fold: FoldResult) -> dict[str, np.ndarray]:
     """The residual priors of a fold as the holds update them (tau and noise scale applied), per K: '<K>__mean'
     (2, 6 p), '<K>__cov' (2, 6 p, 6 p), '<K>__noise' (2, 6, 6), femur then tibia (core/correction/model.py)."""
-    prior, _ = fold.fitted['row_A']
     out = {}
-    for k in fold.fold.ks:
-        model = prior.model(k)
-        for name, part in (('mean', model.mean), ('cov', model.cov), ('noise', model.noise)):
-            out[f'{k}__{name}'] = np.stack([part[seg] for seg in SEGMENTS])
+    for method, prefix in (('row_A', ''), ('prior_hip', 'hip_')):
+        if method not in fold.fitted:
+            continue
+        prior, noise = fold.fitted[method]
+        for k in noise.ks:
+            model = prior.model(k)
+            for name, part in (('mean', model.mean), ('cov', model.cov), ('noise', model.noise)):
+                out[f'{prefix}{k}__{name}'] = np.stack([part[seg] for seg in SEGMENTS])
     return out
 
 
 def prior_record(fold: FoldResult) -> dict:
     """The rest of a fold's priors, per K: the flexion band of the prior (None where its strength is 0, which is holds
     only) and the noise variances (deg^2) of the predictive sd, per method and DOF."""
-    prior, noise = fold.fitted['row_A']
-    noises = {'row_A': noise, 'holds_only': fold.fitted['holds_only']}
-    return {
-        str(k): {
-            'band': None if is_zero(prior.strength(k)[0]) else [list(i) for i in prior.models[k].band.intervals],
-            'noise_var': {m: {dof: v.tolist() for dof, v in n.var[k].items()} for m, n in noises.items()},
-        }
-        for k in fold.fold.ks
-    }
+
+    def intervals(band):
+        if isinstance(band, KneeHipBand):
+            return {'knee': intervals(band.knee), 'hip': intervals(band.hip)}
+        return [list(i) for i in band.intervals]
+
+    out = {}
+    for method, holds, prefix in (('row_A', 'holds_only', ''), ('prior_hip', 'holds_hip', 'hip_')):
+        if method not in fold.fitted:
+            continue
+        prior, noise = fold.fitted[method]
+        noises = {method: noise, holds: fold.fitted[holds]}
+        for k in noise.ks:
+            out[f'{prefix}{k}'] = {
+                'band': None if is_zero(prior.strength(k)[0]) else intervals(prior.models[k].band),
+                'noise_var': {m: {dof: v.tolist() for dof, v in n.var[k].items()} for m, n in noises.items()},
+            }
+    return out
 
 
 def write_priors(out: Path, folds: dict[int, tuple[dict, dict]], basis: dict, edges_deg: tuple[float, ...]) -> None:
@@ -175,6 +199,15 @@ def hold_record(rank: int, hold: HoldObservation) -> dict:
     }
 
 
+def hip_hold_record(hold: HoldObservation) -> dict:
+    return {
+        'knee_deg': float(hold.true_flexion_deg),
+        'hip_deg': float(hold.true_hip_deg),
+        'motion': hold.motion,
+        'frames': [int(f) for f in hold.frames],
+    }
+
+
 def method_record(result: BodyResult, method: str, k: int) -> dict:
     """What the page says about one saved method."""
     if method == 'kabsch':
@@ -188,19 +221,22 @@ def method_record(result: BodyResult, method: str, k: int) -> dict:
         }
     label = f'{result.body.body_id}, reference hold and {k} extra holds'
     return {
-        'method': SAVED_AS[method],
+        'method': SAVED_AS.get(method, method),
         'row': 'A' if method == 'row_A' else '',
         'holds': k,
         'holds_used': list(range(k + 1)),
         'band': next(iter(result.of(method, k).values())).band.to_dict(),
-        'label': label if method == 'row_A' else f'holds only; {label}',
+        'label': f'holds only; {label}' if method.startswith('holds') else label,
     }
 
 
 def body_record(fold: FoldResult, result: BodyResult) -> dict:
     """The JSON of one test body."""
     d, body = fold.fold.test_data, result.body
-    motions = list(body.targets)
+    motions = [m for m in body.targets if m != HIP_MOTION]
+    hip = (
+        {'extra_motions': [HIP_MOTION], 'hip_holds': [hip_hold_record(h) for h in body.hip_order]} if d.with_hip else {}
+    )
     first = d.trials[body.body_id][motions[0]]
     ids = sorted(first.segment_map)
     prior, _ = fold.fitted['row_A']
@@ -223,6 +259,7 @@ def body_record(fold: FoldResult, result: BodyResult) -> dict:
         'T_world_cam': [float(x) for x in first.extras['T_world_cam']],
         'tattoo_vertices': [int(v) for v in first.extras['tattoo_vertices']],
         'tau_per_k': {str(k): list(prior.strength(k)) for k in sorted(prior.per_k)},
+        **hip,
     }
 
 
@@ -267,29 +304,44 @@ def chosen_bodies(ranking: pd.DataFrame) -> dict:
     return {'median': pick((n + 1) // 2), 'worst': pick(n)}
 
 
+def hip_record(d: FoldData) -> dict:
+    """The second dataset, for predictions.json."""
+    if d.with_hip is None:
+        return {}
+    manifest = d.with_hip.manifest
+    return {'hip': {'dataset': manifest.name, 'config_hash': manifest.config_hash, 'config': manifest.config}}
+
+
 def write_predictions(
     folder: str | Path,
     out: str | Path,
     ks: tuple[int, ...] = HOLDS,
     n_folds: int = N_FOLDS,
     rank_holds: int = RANK_HOLDS,
+    hip_folder: str | Path | None = None,
 ) -> dict:
     """Write <out>/<body>.npz and .json for every body, ranking.csv (at rank_holds) and predictions.json; returns the
-    predictions.json record."""
+    predictions.json record. hip_folder: the dataset with the hip moved on its own (module docstring)."""
     if rank_holds not in ks:
         raise ValueError(f'the ranking needs K = {rank_holds} among the holds computed, {ks}')
     d = load_fold_data(folder, n_folds)
+    if hip_folder is not None:
+        d = add_hip(d, hip_folder)
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     records, priors = {}, {}
-    for fold in evaluate(kfold(d, ks, n_folds), SAVED_AS):
+    for fold in evaluate(kfold(d, ks, n_folds), [*SAVED_AS, *(WITH_HIP if d.with_hip else ())]):
         number = int(d.fold_of[fold.fold.test_bodies[0]])
         priors[number] = prior_arrays(fold), prior_record(fold)
         edges = fold.fitted['row_A'][1].edges_deg
         for result in fold.bodies:
             body = result.body.body_id
-            arrays, record = body_arrays(result, d.trials[body]), body_record(fold, result)
+            trials = (d.with_hip or d).trials[body]
+            arrays, record = body_arrays(result, trials), body_record(fold, result)
             arrays |= calibration_arrays(d.trials[body][HOLDS_MOTION], d.targets[body][HOLDS_MOTION])
+            if d.with_hip:
+                varied = d.with_hip.targets[body][HIP_HOLDS_MOTION]
+                arrays |= holds_arrays(HIP_HOLDS_MOTION, trials[HIP_HOLDS_MOTION], varied)
             np.savez_compressed(out / f'{body}.npz', **arrays)
             (out / f'{body}.json').write_text(json.dumps(record, indent=1))
             records[body] = (arrays, record)
@@ -310,6 +362,7 @@ def write_predictions(
         'ranking': 'improvement of row A over holds only, median |flexion error| per body over its motions (deg)',
         'bodies': sorted(records),
         **chosen_bodies(ranking),
+        **hip_record(d),
     }
     (out / INDEX_JSON).write_text(json.dumps(index, indent=1))
     return index

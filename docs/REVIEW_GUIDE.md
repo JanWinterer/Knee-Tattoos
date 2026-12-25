@@ -182,9 +182,21 @@ Commits: `git log --grep '^M15c'`.
 - **How it works:** the page fits again in the browser ([fit.js](../viz/knee_viz/static/explorer/fit.js)). It compares itself with the saved Python results of the same body and shows a warning if they differ. A test compares the two frame by frame.
 - **The prior depends on the placement.** Its training target is the step from the Kabsch bone to the true bone, and that changes with the tattoo spots. So every placement has its own prior. Tattoos you switch off do not change the prior: it was trained with all of them on.
 - **What it costs to use the wrong prior:** a lot without an extra hold, almost nothing from one hold on (tab "Tattoo placement", K = 0 and K = 1). Near the knee at K = 0, the prior of the medium placement gives 8.26 deg flexion RMSE, its own prior 3.72 deg, plain Kabsch 5.36 deg. At K = 1 it is 1.54 against 1.52 deg.
-- **No advice where to put tattoos.** Real skin likely slides more towards the hip, which the simulation leaves out.
+- **No advice where to put tattoos.** How far skin really moves at each place is assumed here, not measured.
 
 Commits: `git log --grep '^M15d'`.
+
+## 9. Added later: the hip angle, an experiment
+
+- **Why:** thigh skin also moves when the hip bends. The usual methods know only the knee angle, and in their holds the hip always bends half as much as the knee. So they cannot tell the two apart.
+- **What is new:** five holds that vary both angles (knee/hip 0/0, 90/45, 0/45, 90/90, 45/45), one motion in which both bend on their own, and two methods: holds only with the hip, and the prior with the hip.
+- **See it:** tab "Hip angle", then the button "Show knee and hip on the leg". Compare green (today) with magenta (with the hip). The two new methods are off at first, so the rest of the page looks as before.
+- **Result, four extra holds each, medium placement:** varus RMSE 3.27 to 0.97 deg when the hip moves on its own; no loss in the usual motions (flexion 0.87 and 0.86 deg). Very high on the thigh: flexion 5.01 to 0.76 deg.
+- **Today's methods did not change:** all 48,160 saved arrays of the five placements are bit for bit the same.
+- **Where in the code:** [hip.py](../calibrated_kabsch/calibrated_kabsch/core/correction/hip.py) (the mathematics), [holds_hip.py](../calibrated_kabsch/calibrated_kabsch/experiments/methods/holds_hip.py) and [prior_hip.py](../calibrated_kabsch/calibrated_kabsch/experiments/methods/prior_hip.py) (the methods), `add_hip` in [folds.py](../calibrated_kabsch/calibrated_kabsch/learning/folds.py) (the second dataset).
+- **Limits:** how much hip bending moves the skin is assumed. The hip angle is read from the thigh tattoos and assumes that the pelvis lies still. `fit`, `estimate` and the stress tests do not know the hip.
+
+Commits: `git log --grep '^M15e'`.
 
 ## Decisions for you
 

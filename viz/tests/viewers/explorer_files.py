@@ -7,6 +7,8 @@ its K = 2 is missing. The last exam frame of b0 has no estimate.
 Two placements. In the page's own one the tattoos move like the saved Kabsch bones, so a fit in the page must give the
 saved Kabsch errors; the other saved errors are free numbers that no fit repeats, and the page must say so. Elsewhere the
 tattoos are fixed to the true bones: every error is 0, saved and fitted.
+
+With hip=True also what viewer-files --hip adds: the motion knee_hip (3 frames), the holds HIP_HOLDS and two more methods.
 """
 
 from __future__ import annotations
@@ -20,18 +22,25 @@ import pandas as pd
 from calibrated_kabsch.core import knee_angles
 from calibrated_kabsch.core.correction.se3 import se3_exp
 from calibrated_kabsch.core.rigid_transforms import apply_T, inv_T
-from calibrated_kabsch.data.dataset import HOLDS_MOTION
+from calibrated_kabsch.data.dataset import HIP_HOLDS_MOTION, HIP_MOTION, HOLDS_MOTION
 from calibrated_kabsch.experiments.stress import FITS, STRESSES
 from knee_viz.results import BANDS
 from knee_viz.viewers.explorer import DOFS, ExplorerInputs
 
 DATASET, ELSEWHERE = 'toy_strict_c00', 'toy_elsewhere'
 HASH = 'a' * 40
+HIP_HASH = 'b' * 40
 FRAMES = {'exam': 5, 'random': 4}
+HIP_DEG = (0.0, 40.0, 80.0)  # true hip flexion in the motion knee_hip
+ALL_FRAMES = FRAMES | {HIP_MOTION: len(HIP_DEG)}
 BODIES = {'b0': (6, 2), 'b1': (8, 1)}  # tattoos, extra holds
 HOLD_DEG = (0.0, 90.0, 30.0)  # true flexion of the holds, two frames each
 FLEXION_ERROR = {'kabsch': 8.0, 'holds_only_0': 6.0, 'prior_A_0': 3.0, 'holds_only_1': 2.0, 'prior_A_1': 1.0}
 FLEXION_ERROR |= {'holds_only_2': 0.75, 'prior_A_2': 0.5}  # deg, every frame
+HIP_ERROR = {'holds_hip_0': 5.0, 'prior_hip_0': 4.0, 'holds_hip_1': 1.5, 'prior_hip_1': 0.25}
+HIP_ERROR |= {'holds_hip_2': 0.7, 'prior_hip_2': 0.2}
+HIP_HOLDS = ((0.0, 0.0), (90.0, 45.0), (0.0, 45.0))  # true knee and hip flexion; the first is the reference hold
+REFERENCE = se3_exp(np.array([0.1, 0.3, 0, 0, 0.05, 0.9]))  # the femur at the reference hold
 VARUS_DEG, VARUS_ERROR = 2.0, -0.25
 FEMUR_SHIFT_M = 0.003  # every estimated femur, along its own x axis: 3 mm of joint centre error
 SD_DEG = 0.4
@@ -43,7 +52,7 @@ STORY = '# Story\n\n## The limit\n\nThe **shared** slide.\n\n## Findings so far\
 
 
 def flexion(motion: str) -> np.ndarray:
-    return np.linspace(0, 80, FRAMES[motion])
+    return np.linspace(0, 80, ALL_FRAMES[motion])
 
 
 def knees(flexion_deg: np.ndarray, varus_deg: float) -> np.ndarray:
@@ -63,29 +72,39 @@ def carried(bones: list[np.ndarray], local: np.ndarray) -> np.ndarray:
     )
 
 
-def hold_arrays(body: str) -> dict:
-    """The holds shard and the calibration, the tattoos fixed to the true bones."""
-    n_tattoos, extra = BODIES[body]
-    angles = np.repeat(HOLD_DEG[: extra + 1], 2)
-    femur = np.tile(se3_exp(np.array([0.1, 0.3, 0, 0, 0.05, 0.9])), (len(angles), 1, 1))
-    tibia = femur @ knees(angles, VARUS_DEG)
-    markers = carried([femur, tibia], sites(n_tattoos))
+def thighs(hip_deg) -> np.ndarray:
+    """(P, 4, 4) the reference femur turned forward by hip_deg."""
+    return np.stack([REFERENCE @ se3_exp(np.array([np.deg2rad(h), 0, 0, 0, 0, 0])) for h in hip_deg])
+
+
+def shard_arrays(body: str, motion: str, knee_deg, hip_deg) -> dict:
+    """A holds shard with two frames per hold, the tattoos fixed to the true bones."""
+    femur = thighs(np.repeat(hip_deg, 2))
+    tibia = femur @ knees(np.repeat(knee_deg, 2), VARUS_DEG)
     return {
-        f'{HOLDS_MOTION}__frames': np.arange(len(angles)),
-        f'{HOLDS_MOTION}__markers': markers,
-        f'{HOLDS_MOTION}__true__FEMUR': femur,
-        f'{HOLDS_MOTION}__true__TIBIA': tibia,
-        'calibration__P0': markers[0],
-        'calibration__FEMUR': femur[0],
-        'calibration__TIBIA': tibia[0],
+        f'{motion}__frames': np.arange(len(femur)),
+        f'{motion}__markers': carried([femur, tibia], sites(BODIES[body][0])),
+        f'{motion}__true__FEMUR': femur,
+        f'{motion}__true__TIBIA': tibia,
     }
 
 
-def motion_arrays(body: str, motion: str, perfect: bool = False) -> dict:
+def hold_arrays(body: str, hip: bool = False) -> dict:
+    """The holds shards and the calibration."""
+    used = BODIES[body][1] + 1
+    out = shard_arrays(body, HOLDS_MOTION, HOLD_DEG[:used], np.zeros(used))
+    first = {key: out[f'{HOLDS_MOTION}__{key}'][0] for key in ('markers', 'true__FEMUR', 'true__TIBIA')}
+    out |= {'calibration__P0': first['markers']}
+    out |= {f'calibration__{seg}': first[f'true__{seg}'] for seg in ('FEMUR', 'TIBIA')}
+    return out | (shard_arrays(body, HIP_HOLDS_MOTION, *np.transpose(HIP_HOLDS[:used])) if hip else {})
+
+
+def motion_arrays(body: str, motion: str, perfect: bool = False, hip: bool = False) -> dict:
     """The arrays of one motion as experiments/viewer_predictions.py names them. perfect: every error is 0."""
     n_tattoos, extra = BODIES[body]
-    P, true_flexion = FRAMES[motion], flexion(motion)
+    P, true_flexion = ALL_FRAMES[motion], flexion(motion)
     femur = np.stack([se3_exp(np.array([0.1 * p, 0.2, 0, 0, 0.05, 0.9])) for p in range(P)])
+    femur = thighs(HIP_DEG) if motion == HIP_MOTION else femur
     status = np.array(['OK'] * P, dtype=object)
     if (body, motion) == ('b0', 'exam'):
         status[-1] = 'TOO_FEW'
@@ -107,7 +126,7 @@ def motion_arrays(body: str, motion: str, perfect: bool = False) -> dict:
         'rms_mm__FEMUR': np.where(failed, np.nan, 1.25),
         'rms_mm__TIBIA': np.where(failed, np.nan, 1.5),
     }
-    for name, error in FLEXION_ERROR.items():
+    for name, error in (FLEXION_ERROR | (HIP_ERROR if hip else {})).items():
         if name[-1].isdigit() and int(name[-1]) > extra:
             continue
         error, varus_error = scale * error, scale * VARUS_ERROR
@@ -124,14 +143,19 @@ def motion_arrays(body: str, motion: str, perfect: bool = False) -> dict:
     return {f'{motion}__{key}': value for key, value in out.items()}
 
 
-def write_priors(predictions: Path) -> None:
+def write_priors(predictions: Path, hip: bool) -> None:
     """One fold; a prior without a shape of its own (mean 0), so it adds nothing to the holds."""
-    p, arrays, per_k = 42, {}, {}
-    for k in (0, 1, 2):
-        arrays |= {f'0__{k}__mean': np.zeros((2, p)), f'0__{k}__cov': np.stack([1e-9 * np.eye(p)] * 2)}
-        arrays[f'0__{k}__noise'] = np.stack([1e-6 * np.eye(6)] * 2)
-        noise = {dof: [SD_DEG**2] * 7 for dof in ('flexion_deg', 'varus_deg')}
-        per_k[str(k)] = {'band': [[0.0, 100.0]], 'noise_var': {'row_A': noise, 'holds_only': noise}}
+    arrays, per_k = {}, {}
+    band = [[0.0, 100.0]]
+    kinds = [('', 42, band, ('row_A', 'holds_only'))]
+    kinds += [('hip_', 84, {'knee': band, 'hip': band}, ('prior_hip', 'holds_hip'))] if hip else []
+    for prefix, p, band, methods in kinds:
+        for k in (0, 1, 2):
+            at = f'{prefix}{k}'
+            arrays |= {f'0__{at}__mean': np.zeros((2, p)), f'0__{at}__cov': np.stack([1e-9 * np.eye(p)] * 2)}
+            arrays[f'0__{at}__noise'] = np.stack([1e-6 * np.eye(6)] * 2)
+            noise = {dof: [SD_DEG**2] * 7 for dof in ('flexion_deg', 'varus_deg')}
+            per_k[at] = {'band': band, 'noise_var': dict.fromkeys(methods, noise)}
     np.savez(predictions / 'priors.npz', **arrays)
     basis = {'kind': 'flexion_bspline', 'knots_deg': [0.0, 30.0, 60.0, 90.0, 120.0], 'degree': 3}
     edges = [-5.0, 15.0, 30.0, 45.0, 60.0, 75.0, 90.0, 105.0]
@@ -144,13 +168,13 @@ def placement_rules(femur_mm: list[int]) -> dict:
     return {'femur': {'distance': femur_mm, 'distance_unit': 'mm'}, 'tibia': tibia}
 
 
-def write_viewer_files(root: Path, dataset: str = DATASET) -> Path:
+def write_viewer_files(root: Path, dataset: str = DATASET, hip: bool = False) -> Path:
     """The viewer files of one placement: DATASET or ELSEWHERE (tattoos fixed to the true bones)."""
     perfect = dataset == ELSEWHERE
     predictions, mesh = root / 'predictions', root / 'mesh'
     predictions.mkdir(parents=True)
     mesh.mkdir()
-    write_priors(predictions)
+    write_priors(predictions, hip)
     label = 'synthetic toy files' + (', stress test only' if perfect else '')
     index = {
         'dataset': dataset,
@@ -168,11 +192,15 @@ def write_viewer_files(root: Path, dataset: str = DATASET) -> Path:
         'median': {'body_id': 'b0'},
         'worst': {'body_id': 'b1'},
     }
+    if hip:
+        config = {'name': f'{dataset}_hip', 'label': label, 'motions': [HIP_HOLDS_MOTION, HIP_MOTION]}
+        index['hip'] = {'dataset': config['name'], 'config_hash': HIP_HASH, 'config': config}
     (predictions / 'predictions.json').write_text(json.dumps(index))
     pd.DataFrame({'body_id': list(BODIES), 'rank': [1, 2]}).to_csv(predictions / 'ranking.csv', index=False)
     for body, (n_tattoos, extra) in BODIES.items():
-        arrays = {key: a for motion in FRAMES for key, a in motion_arrays(body, motion, perfect).items()}
-        np.savez(predictions / f'{body}.npz', **arrays, **hold_arrays(body))
+        motions = ALL_FRAMES if hip else FRAMES
+        arrays = {key: a for motion in motions for key, a in motion_arrays(body, motion, perfect, hip).items()}
+        np.savez(predictions / f'{body}.npz', **arrays, **hold_arrays(body, hip))
         record = {
             'body_id': body,
             'config_hash': HASH,
@@ -181,7 +209,7 @@ def write_viewer_files(root: Path, dataset: str = DATASET) -> Path:
             'fold': 0,
             'side': 'right',
             'motions': list(FRAMES),
-            'methods': {n: {} for n in FLEXION_ERROR if not n[-1].isdigit() or int(n[-1]) <= extra},
+            'methods': {n: {} for n in (*FLEXION_ERROR, *HIP_ERROR) if f'exam__{n}__flags' in arrays},
             'T_world_cam': T_WORLD_CAM.tolist(),
             'marker_segments': ['FEMUR'] * (n_tattoos // 2) + ['TIBIA'] * (n_tattoos // 2),
             'holds': [
@@ -189,15 +217,26 @@ def write_viewer_files(root: Path, dataset: str = DATASET) -> Path:
                 for i, d in enumerate(HOLD_DEG[: extra + 1])
             ],
         }
+        if hip:
+            shard = [HOLDS_MOTION, *[HIP_HOLDS_MOTION] * extra]
+            record |= {
+                'extra_motions': [HIP_MOTION],
+                'hip_holds': [
+                    {'knee_deg': knee, 'hip_deg': angle, 'motion': shard[i], 'frames': [2 * i, 2 * i + 1]}
+                    for i, (knee, angle) in enumerate(HIP_HOLDS[: extra + 1])
+                ],
+            }
         (predictions / f'{body}.json').write_text(json.dumps(record))
-        for motion, P in FRAMES.items():
+        for motion, P in motions.items():
             path = mesh / f'{body}__{motion}.npz'
             skin = np.random.default_rng(P).normal(0, 0.05, (P, 6, 3)) + [0, 0.9, 0]
             bones = {f'{b}_{k}': v for b in ('femur', 'tibia') for k, v in (('verts', TETRA), ('faces', TETRA_FACES))}
             faces = np.array([[0, 1, 2], [3, 4, 5]])
             skin = {'skin_verts': skin, 'skin_faces': faces, 'tissue_mm': TISSUE_MM + np.arange(P)}
             np.savez(path, frames=np.arange(P), T_world_cam=T_WORLD_CAM, **skin, **bones)
-            path.with_suffix('.json').write_text(json.dumps({'config_hash': HASH}))
+            path.with_suffix('.json').write_text(
+                json.dumps({'config_hash': HIP_HASH if motion == HIP_MOTION else HASH})
+            )
     return root
 
 
@@ -251,8 +290,8 @@ def write_stress(folder: Path) -> None:
     pd.DataFrame(rows).to_csv(folder / 'stress.csv', index=False)
 
 
-def write_inputs(root: Path) -> ExplorerInputs:
-    """Everything the page can show."""
+def write_inputs(root: Path, hip: bool = False) -> ExplorerInputs:
+    """Everything the page can show; hip: also the methods that know the hip."""
     runs = root / 'experiments'
     e0, coverage, stress, sta_off = (runner_folder(runs, n) for n in ('e0', 'coverage', 'stress', 'sta_off'))
     write_summary(e0, DATASET)
@@ -264,8 +303,8 @@ def write_inputs(root: Path) -> ExplorerInputs:
     write_errors(shift, {ELSEWHERE: 7.0})
     story = root / 'STORY.md'
     story.write_text(STORY)
-    files = write_viewer_files(root / 'files')
-    placements = {'Medium': files, 'Elsewhere': write_viewer_files(root / 'elsewhere', ELSEWHERE)}
+    files = write_viewer_files(root / 'files', hip=hip)
+    placements = {'Medium': files, 'Elsewhere': write_viewer_files(root / 'elsewhere', ELSEWHERE, hip)}
     saved = {'e0': e0, 'coverage': coverage, 'stress': stress, 'sta_off': sta_off, 'shift': shift, 'story': story}
     return ExplorerInputs(files, placements=placements, note='Toy.', **saved)
 

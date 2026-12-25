@@ -2,7 +2,7 @@
 
 import pytest
 
-from calibrated_kabsch.learning.holds import HoldObservation, hold_order
+from calibrated_kabsch.learning.holds import HoldObservation, hip_hold_order, hold_order
 
 
 def hold(index: int, true_flexion: float) -> HoldObservation:
@@ -22,3 +22,13 @@ def test_hold_order_is_the_reference_then_the_fixed_order():
         hold_order([hold(1, 30.0)])
     with pytest.raises(ValueError, match='within'):
         hold_order([hold(0, 0.0), hold(1, 29.0), hold(2, 31.0)])
+
+
+def test_holds_with_the_hip_come_in_the_order_the_surface_needs():
+    def at(index: int, knee: float, hip: float) -> HoldObservation:
+        return HoldObservation(index, [index], knee, knee, {}, hip, hip)
+
+    poses = ((0, 0), (90, 45), (30, 15), (0, 45), (45, 45), (90, 90), (91, 46))
+    holds = [at(i, *pose) for i, pose in enumerate(poses)]
+    assert [h.index for h in hip_hold_order(holds)] == [0, 1, 3, 5, 4]  # the first of two at the same pose
+    assert [h.index for h in hip_hold_order(holds[:3] + holds[4:])] == [0, 1]  # later ones need the missing 0/45

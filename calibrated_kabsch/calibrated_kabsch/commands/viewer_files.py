@@ -8,7 +8,7 @@ import argparse
 from pathlib import Path
 
 from calibrated_kabsch import paths
-from calibrated_kabsch.data.dataset import read_manifest, resolve_dataset
+from calibrated_kabsch.data.dataset import HIP_MOTION, read_manifest, resolve_dataset
 from calibrated_kabsch.experiments import viewer_predictions
 from calibrated_kabsch.sim.body_view import write_views
 from calibrated_kabsch.sim.dataset_config import check_config_hash, load_dataset_config
@@ -30,7 +30,10 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
         '--rank-k', type=int, default=viewer_predictions.RANK_HOLDS, help='K of the body ranking (default %(default)s)'
     )
     parser.add_argument('--workers', type=int, help='bodies meshed at a time (default: cores, at most 8; 2 for SKEL)')
-    parser.add_argument('--only', choices=['predictions', 'mesh'], help='write only these files')
+    parser.add_argument(
+        '--hip', help='dataset of the same bodies with the hip moved on its own: also the methods that know it'
+    )
+    parser.add_argument('--only', choices=['predictions', 'mesh', 'hip-mesh'], help='write only these files')
 
 
 def run(a: argparse.Namespace) -> None:
@@ -39,8 +42,11 @@ def run(a: argparse.Namespace) -> None:
     if check_config_hash(folder) is None:
         raise ValueError(f'{folder}: no config file for {folder.name} in {paths.DATASET_CONFIGS}; the meshes need it')
     config = load_dataset_config(paths.DATASET_CONFIGS / f'{folder.name}.json')
-    if a.only != 'mesh':
-        index = viewer_predictions.write_predictions(folder, out / 'predictions', tuple(a.holds), rank_holds=a.rank_k)
+    hip = resolve_dataset(a.hip) if a.hip else None
+    if a.only in (None, 'predictions'):
+        index = viewer_predictions.write_predictions(
+            folder, out / 'predictions', tuple(a.holds), rank_holds=a.rank_k, hip_folder=hip
+        )
         print(index['label'])
         for which in ('median', 'worst'):
             b = index[which]
@@ -49,8 +55,12 @@ def run(a: argparse.Namespace) -> None:
                 f'holds only {b["holds_only_median_abs_deg"]:.2f}, prior + holds {b["prior_A_median_abs_deg"]:.2f} deg '
                 f'at K = {index["rank_holds"]}'
             )
-    if a.only != 'predictions':
-        bodies = sorted(read_manifest(folder).shards['body_id'].unique())
+    bodies = sorted(read_manifest(folder).shards['body_id'].unique())
+    if a.only in (None, 'mesh'):
         write_views(config, folder, bodies, out / 'mesh', workers=a.workers)
         print(f'meshes of {len(bodies)} bodies')
+    if hip and a.only in (None, 'hip-mesh'):
+        config = load_dataset_config(paths.DATASET_CONFIGS / f'{hip.name}.json')
+        write_views(config, hip, bodies, out / 'mesh', motions=[HIP_MOTION], workers=a.workers)
+        print(f'meshes of {len(bodies)} bodies in the motion {HIP_MOTION}')
     print(f'Wrote {out}')

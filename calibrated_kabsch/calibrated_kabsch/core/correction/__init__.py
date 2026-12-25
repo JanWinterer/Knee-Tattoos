@@ -6,6 +6,7 @@
     model.py       CorrectionModel: Gaussian coefficients per segment, predict, correct
     posterior.py   fine_tune on calibration holds (Gaussian posterior), flat_prior for the holds-only fit
     piecewise.py   PiecewiseLinearCorrection: holds only, straight lines between the holds
+    hip.py         the same with the hip angle as a second input: KneeHipBasis, KneeHipBand, HoldSurface
     residual.py    ResidualPrior, ResidualCorrection: the line through the holds plus a learned residual
     store.py       FittedCorrection, save and load (model.npz and model.json)
     holds.py       Hold (a calibration hold with measured bone poses), order_holds

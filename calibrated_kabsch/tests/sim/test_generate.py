@@ -234,3 +234,21 @@ def test_skel_bodies(skel_models, tmp_path):
         trial = dataset.trial_from_shard(shard)
         assert np.allclose(trial.truth.T_FT[0], np.eye(4), atol=1e-6)  # rest pose at frame 0
         assert len(trial.markers[0]) == 2 * config.n_tattoos_per_segment
+
+
+def test_layout_from_takes_the_tattoos_of_another_dataset(tiny, tmp_path):
+    """The same bodies, tattoos and calibration holds, with other motions."""
+    config = config_from_dict(TINY | {'name': 'hip', 'motions': ['hip_holds'], 'layout_from': str(tiny)})
+    out = gen.generate(config, tmp_path / 'hip', workers=1)
+    assert dataset.check_manifest(out) == []
+    rows = {folder: dataset.read_manifest(folder).shards.set_index(['body_id', 'motion']) for folder in (tiny, out)}
+    for body in ('standin_000', 'standin_001'):
+        mine, theirs = (np.load(f / SHARDS_DIR / rows[f].loc[(body, HOLDS_MOTION), 'file']) for f in (out, tiny))
+        for key in theirs.files:
+            if key not in ('meta', 'trial'):
+                np.testing.assert_array_equal(mine[key], theirs[key], err_msg=key)
+        extras = [json.loads(str(shard['trial']))['extras']['tattoo_vertices'] for shard in (mine, theirs)]
+        assert extras[0] == extras[1]
+        assert rows[out].loc[(body, 'hip_holds'), 'n_frames'] == 85
+    with pytest.raises(ValueError, match='layout_from'):
+        gen.layout_elsewhere(config, 'standin_999')

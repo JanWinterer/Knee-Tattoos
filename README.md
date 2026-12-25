@@ -59,6 +59,7 @@ What the page shows. The selectors at the top (body, motion, tattoo placement, e
 | Bad tracking | Camera noise, missing tattoos, outliers and fewer tattoos: error, frames without an estimate, and the 95 % band, for three fits |
 | No skin artefacts | The same run with every skin-artefact model switched off |
 | Tattoo placement | Error of every placement over all bodies, and what it costs to use a prior trained on another placement |
+| Hip angle | An experiment: holds that also vary the hip, and a prior over knee and hip angle, against the usual methods, on a motion where both bend on their own. Its two methods are off at first (button "Methods") |
 | Bone under the skin | Errors before and after the skin repair that keeps the bone inside the leg, and the thinnest tissue over the bone of every body |
 
 Every tab offers its numbers as a table and as CSV, and names the saved run they come from.
@@ -70,12 +71,12 @@ The page shows the repaired legs (`skel_pop32_covered_c00`: `sim/skin_cover.py` 
   --stress stress_strict --sta-off e0_strict_sta_off --story none --out outputs/viz/demo_skel_before_repair.html
 ```
 
-`make demo-skel` reads saved results. On a machine with the SKEL licence and the datasets they are made with (the eight datasets `configs/datasets/skel_pop32_covered_*.json` before that, `generate --config <file>`; times in `docs/plan/PROGRESS.md`, M15c and M15d):
+`make demo-skel` reads saved results. On a machine with the SKEL licence and the datasets they are made with (the eight datasets `configs/datasets/skel_pop32_covered_*.json` and then the five `skel_pop32_hip_*.json` before that, `generate --config <file>`; times in `docs/plan/PROGRESS.md`, M15c to M15e):
 
 ```bash
-.venv/bin/python -m calibrated_kabsch viewer-files --dataset skel_pop32_covered_c00
+.venv/bin/python -m calibrated_kabsch viewer-files --dataset skel_pop32_covered_c00 --hip skel_pop32_hip_c00
 for p in close high very_high spread; do
-  .venv/bin/python -m calibrated_kabsch viewer-files --dataset skel_pop32_covered_$p --only predictions
+  .venv/bin/python -m calibrated_kabsch viewer-files --dataset skel_pop32_covered_$p --hip skel_pop32_hip_$p --only predictions
 done
 for e in e0_covered e0_covered_coverage e0_covered_sta_off stress_covered placement_shift; do
   .venv/bin/python -m calibrated_kabsch experiment run configs/experiments/$e.json

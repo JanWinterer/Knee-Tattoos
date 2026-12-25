@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from calibrated_kabsch.core.correction.band import FlexionBand
+from calibrated_kabsch.core.correction.hip import band_of
 from calibrated_kabsch.core.correction.model import N_COMPONENTS, CorrectionModel, design
 
 FLAT_VARIANCE = 1.0  # per coefficient, rad^2 or m^2: far above any correction, so the holds alone decide
@@ -34,7 +34,7 @@ def fine_tune(
 
     Args:
         model: the prior.
-        flexion_deg: (K,) first-pass flexion of each hold, deg.
+        flexion_deg: (K,) first-pass flexion of each hold, deg; (K, 2) knee and hip for a prior with the hip (hip.py).
         y: segment -> (K, 6) twist of each hold (rad, m).
         meas_cov: segment -> (6, 6) measurement covariance of a hold (0 for simulator holds, the default).
         label: of the result; default: the prior's label plus the number of holds.
@@ -58,7 +58,7 @@ def fine_tune(
         mean[seg] = m + G @ (Y.ravel() - Phi @ m)
         posterior = C - G @ Phi @ C
         cov[seg] = (posterior + posterior.T) / 2.0
-    band = FlexionBand.of(x).union(model.band)
+    band = band_of(x).union(model.band)
     return CorrectionModel(model.basis, mean, cov, dict(model.noise), label, band)
 
 

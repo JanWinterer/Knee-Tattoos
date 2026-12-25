@@ -68,6 +68,16 @@ def tiny(tmp_path_factory) -> Path:
 
 
 @pytest.fixture(scope='session')
+def tiny_hip(tiny, tmp_path_factory) -> Path:
+    """The tiny bodies and tattoos with the hip moved on its own."""
+    from calibrated_kabsch.sim import generate
+    from calibrated_kabsch.sim.dataset_config import config_from_dict
+
+    config = TINY | {'name': 'tiny_hip', 'motions': ['hip_holds', 'knee_hip'], 'layout_from': str(tiny)}
+    return generate.generate(config_from_dict(config), tmp_path_factory.mktemp('data') / 'tiny_hip', workers=1)
+
+
+@pytest.fixture(scope='session')
 def tiny_ks() -> tuple[int, ...]:
     """The K of tiny_predictions; the tiny bodies have 3 extra holds."""
     return (0, 1, 2, 3)

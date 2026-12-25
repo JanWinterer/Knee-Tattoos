@@ -120,9 +120,10 @@ def measurement_covariance(holds: list[Hold]) -> dict[str, np.ndarray] | None:
 def dof_sd(correction, side: str, knee_poses: np.ndarray, flexion_deg) -> dict[str, np.ndarray]:
     """CorrectionCalibration.posterior_sd for many frames at once (coverage): sd (deg) of flexion and varus,
     (N,) each, of the corrected knee poses (N, 4, 4) at their first-pass flexions (N,) deg, by the same delta
-    method. correction: anything with predict(segment, flexion_deg) -> (mean (N, 6), cov (N, 6, 6))."""
+    method. correction: anything with predict(segment, flexion_deg) -> (mean (N, 6), cov (N, 6, 6)); with the hip
+    (hip.py) flexion_deg is (N, 2)."""
     T = np.asarray(knee_poses, dtype=float).reshape(-1, 4, 4)
-    x = np.asarray(flexion_deg, dtype=float).reshape(-1)
+    x = np.atleast_1d(np.asarray(flexion_deg, dtype=float))
     means, covs = zip(*(correction.predict(seg, x) for seg in SEGMENTS), strict=True)
     c0 = np.concatenate(means, axis=1)  # (N, 12) femur twist, tibia twist
     steps = np.concatenate([np.eye(12), -np.eye(12)]) * JACOBIAN_STEP  # (24, 12)

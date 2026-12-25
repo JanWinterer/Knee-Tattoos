@@ -1,5 +1,5 @@
-"""Features of the correction. The first-pass flexion only, from the Kabsch bone poses.
-Candidates for more: the femur rotation change (a hip proxy) and the body anthropometrics."""
+"""Features of the correction, from the Kabsch bone poses: the first-pass knee flexion, and for a correction that knows the
+hip its flexion too (core/correction/hip.py)."""
 
 from __future__ import annotations
 

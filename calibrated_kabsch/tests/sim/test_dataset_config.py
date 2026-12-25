@@ -229,3 +229,14 @@ def test_every_skin_and_marker_family_names_its_amplitudes():
         if family.kind != 'holds':
             params = load_family_config(REPO / 'configs' / 'artefacts' / f'{name}.json')[1]
             assert family.amplitudes and all(getattr(params, key) > 0 for key in family.amplitudes), name
+
+
+def test_layout_from_is_recorded_only_when_it_is_used():
+    plain = load_dataset_config(REPO / 'configs' / 'datasets' / 'skel_pop32_covered_c00.json')
+    assert plain.layout_from is None and 'layout_from' not in plain.to_dict()
+    for name in ('c00', 'close', 'high', 'very_high', 'spread'):
+        hip = load_dataset_config(REPO / 'configs' / 'datasets' / f'skel_pop32_hip_{name}.json').to_dict()
+        base = load_dataset_config(REPO / 'configs' / 'datasets' / f'skel_pop32_covered_{name}.json').to_dict()
+        assert hip.pop('layout_from') == base['name'] and hip['motions'] == ['hip_holds', 'knee_hip']
+        differ = {key for key in base if hip[key] != base[key]}
+        assert differ == {'name', 'label', 'motions'} and base['name'] in hip['label']

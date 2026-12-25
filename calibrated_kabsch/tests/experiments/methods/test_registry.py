@@ -8,7 +8,7 @@ from calibrated_kabsch.experiments.features import FEATURE_SETS, feature_set
 from calibrated_kabsch.experiments.methods import METHODS
 from calibrated_kabsch.experiments.methods.base import eval_body
 from calibrated_kabsch.learning import fit_model
-from calibrated_kabsch.learning.folds import load_fold_data
+from calibrated_kabsch.learning.folds import add_hip, load_fold_data
 
 NEED_BONES = [m for m in METHODS if m != 'oracle_angle']  # the angle oracle corrects angles only
 
@@ -24,6 +24,8 @@ def test_registry_ids_never_change():
         'oracle_angle',
         'prior_spline',
         'prior_spline_untuned',
+        'holds_hip',
+        'prior_hip',
     ]
     assert [m for m, x in METHODS.items() if x.oracle] == ['oracle_floor', 'oracle_angle']
     assert [m for m, x in METHODS.items() if x.same_family] == ['row_B']
@@ -40,8 +42,8 @@ def test_only_knee_angle_is_built():
 
 
 @pytest.fixture(scope='module')
-def first_fold(tiny):
-    d = load_fold_data(tiny)
+def first_fold(tiny, tiny_hip):
+    d = add_hip(load_fold_data(tiny), tiny_hip)
     return next(evaluate(kfold(d, (0, 1, 2))[:1], METHODS))
 
 

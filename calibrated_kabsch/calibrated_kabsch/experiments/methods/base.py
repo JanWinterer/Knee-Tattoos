@@ -15,11 +15,12 @@ import pandas as pd
 
 from calibrated_kabsch.core.correction.band import FlexionBand, flags
 from calibrated_kabsch.core.correction.calibration import SD_DOFS, dof_sd
+from calibrated_kabsch.core.correction.hip import KneeHipBand
 from calibrated_kabsch.core.correction.noise import PredictiveNoise
 from calibrated_kabsch.core.rigid_transforms import inv_T
 from calibrated_kabsch.learning.folds import FoldData, motions_without_holds
 from calibrated_kabsch.learning.holds import Correction, HoldObservation, Prior, prior_plus_holds
-from calibrated_kabsch.learning.targets import Targets, knee_errors
+from calibrated_kabsch.learning.targets import Targets, inputs_for, knee_errors
 
 
 @dataclass(frozen=True)
@@ -57,6 +58,7 @@ class EvalBody:
     ks: tuple[int, ...]
     tags: dict = field(default_factory=dict)  # extra columns of its rows, e.g. the stress test
     lost_ks: tuple[int, ...] = ()  # K it reaches normally, but not in this version
+    hip_order: list[HoldObservation] = field(default_factory=list)  # the holds of a method that knows the hip
 
     @property
     def extra_holds(self) -> int:
@@ -70,15 +72,18 @@ def make_eval_body(
     order: list[HoldObservation],
     ks: tuple[int, ...],
     tags: dict | None = None,
+    hip_order: list[HoldObservation] | None = None,
 ) -> EvalBody:
     """A test body from the targets of all its shards; a K above its number of extra holds is left out."""
     reach = tuple(k for k in ks if k <= len(order) - 1)
-    return EvalBody(body_id, family, motions_without_holds(targets), order, reach, tags or {})
+    return EvalBody(body_id, family, motions_without_holds(targets), order, reach, tags or {}, (), hip_order or [])
 
 
 def eval_body(d: FoldData, body: str, ks: tuple[int, ...]) -> EvalBody:
-    """A body of a loaded dataset as a test body."""
-    return make_eval_body(body, d.family_of[body], d.targets[body], d.orders[body], ks)
+    """A body of a loaded dataset as a test body, with the motions and holds of d.with_hip if there are any."""
+    hip = d.with_hip
+    targets, hip_order = (hip.targets[body], hip.orders[body]) if hip else (d.targets[body], None)
+    return make_eval_body(body, d.family_of[body], targets, d.orders[body], ks, hip_order=hip_order)
 
 
 @dataclass(frozen=True)
@@ -91,16 +96,16 @@ class Estimate:
     targets: Targets
     errors: dict[str, np.ndarray]  # DOF -> estimate minus truth (deg, mm), NaN without an estimate
     bones: dict[str, np.ndarray] | None = None  # segment -> (P, 4, 4) corrected bone poses
-    band: FlexionBand | None = None  # the flexion range the correction was made for
+    band: FlexionBand | KneeHipBand | None = None  # the range of angles the correction was made for
     sd: dict[str, np.ndarray] = field(default_factory=dict)  # posterior sd (deg) of flexion and varus
     predictive_sd: dict[str, np.ndarray] = field(default_factory=dict)  # posterior plus frame-level noise
 
     @property
     def out_of_band(self) -> np.ndarray:
-        """(P,) True where the first-pass flexion lies outside the band."""
+        """(P,) True where the first-pass angles lie outside the band."""
         if self.band is None:
             return np.zeros(len(self.targets.frames), bool)
-        return self.band.out_of_band(self.targets.flexion_deg)
+        return self.band.out_of_band(inputs_for(self, self.targets))
 
     def table(self) -> pd.DataFrame:
         """One row per frame: the columns of an experiment's errors.csv that a method decides."""
@@ -133,10 +138,10 @@ def apply(
     noise: adds the predictive sd, with a posterior sd of 0 when the correction has none."""
     out = []
     for motion, t in body.targets.items():
-        bones = dict(t.K) if correction is None else correction.correct(t.K, t.flexion_deg)
+        bones = dict(t.K) if correction is None else correction.correct(t.K, inputs_for(correction, t))
         sd, predictive = {}, {}
         if with_sd:
-            sd = dof_sd(correction, t.side, t.T_FT, t.flexion_deg)
+            sd = dof_sd(correction, t.side, t.T_FT, inputs_for(correction, t))
         if noise is not None:
             zero = np.zeros(len(t.frames))
             predictive = {d: noise.predictive_sd(holds, d, sd.get(d, zero), t.flexion_deg) for d in SD_DOFS}

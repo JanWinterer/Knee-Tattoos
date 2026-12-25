@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 from calibrated_kabsch import paths
+from calibrated_kabsch.core.correction.hip import hip_flexion
 from calibrated_kabsch.core.rigid_transforms import apply_T, inv_T
 from knee_viz import cli
 from knee_viz.commands import explorer as command
@@ -64,7 +65,7 @@ def test_poses_are_in_the_skel_world_and_tattoos_in_their_bone(payload):
     R, t = unpack(data['pack'], 'exam/true_R'), unpack(data['pack'], 'exam/true_t')
     for s, seg in enumerate(('FEMUR', 'TIBIA')):
         world = ef.T_WORLD_CAM @ saved[f'exam__true__{seg}']
-        np.testing.assert_allclose(R[s].T.reshape(-1, 3, 3), world[:, :3, :3], atol=4e-5)
+        np.testing.assert_allclose(R[s].T.reshape(-1, 3, 3), world[:, :3, :3], atol=6e-5)
         np.testing.assert_allclose(t[s].T, world[:, :3, 3], atol=3e-5)  # the toy leg spans 3 m, so the step grows
     P0 = {place: np.array(t['P0_mm'])[:, :, None] / 1000 for place, t in data['tattoos'].items()}
     tattoos = P0['medium'] + unpack(data['pack'], 'tattoos/medium/exam')  # (N, 3, P)
@@ -76,8 +77,8 @@ def test_poses_are_in_the_skel_world_and_tattoos_in_their_bone(payload):
     assert np.isnan(tattoos[-1, :, 1]).all() and np.isfinite(tattoos[0]).all()
     np.testing.assert_allclose(unpack(data['pack'], 'tattoos/elsewhere/exam')[0], 0, atol=1e-5)  # fixed to the bone
     np.testing.assert_allclose(P0['elsewhere'][:, :, 0], ef.sites(8), atol=1e-6)
-    np.testing.assert_allclose(unpack(data['pack'], 'holds/truth')[0], [0, 0, 90, 90], atol=1e-3)
-    assert data['hold_frames'] == [[0, 1], [2, 3]]
+    np.testing.assert_allclose(unpack(data['pack'], 'calibration_holds/truth')[0], [0, 0, 90, 90], atol=1e-3)
+    assert data['hold_frames'] == [['calibration_holds', [0, 1]], ['calibration_holds', [2, 3]]]
 
 
 def test_the_error_table_pools_frames_not_bodies(payload):
@@ -108,8 +109,10 @@ def test_labels_policies_and_every_result_are_there(payload):
         'cover',
         'tissue',
         'placements',
+        'hip',
     }
-    assert all(payload['results'].values())
+    assert [name for name, table in payload['results'].items() if not table] == ['hip']  # no second dataset
+    assert [m['id'] for m in payload['methods']] == ['kabsch', 'holds_only', 'row_A'] and payload['main'] == 'row_A'
     assert payload['results']['stress']['source'] == 'stress (cccccccccccc)'
     json.dumps(payload, allow_nan=False)  # a NaN would not be JSON
 
@@ -138,9 +141,10 @@ def test_placements_carry_their_place_their_priors_and_their_results(payload):
         'thigh 200 to 300 mm above the knee, shin 25 to 50 % of the way from the knee to the ankle'
     )
     numbers = np.frombuffer(base64.b64decode(medium['priors']['data']), '<f4')
-    entry, size = medium['priors']['folds']['0'], 2 * (42 + 42 * 42 + 36)
+    lower = 42 * 43 // 2  # of the covariance
+    entry, size = medium['priors']['folds']['0'], 2 * (42 + lower + 36)
     assert [entry[k]['start'] for k in '012'] == [0, size, 2 * size] and len(numbers) == 3 * size
-    assert numbers[size + 42] == pytest.approx(1e-9) and numbers[size + 42 + 42 * 42] == pytest.approx(1e-6)
+    assert numbers[size + 42] == pytest.approx(1e-9) and numbers[size + 42 + lower] == pytest.approx(1e-6)
     assert payload['fit']['min_markers'] == 3 and payload['fit']['holds'] == 'calibration_holds'
     table = payload['results']['placements']
     rows = {tuple(r[:5]): r[5] for r in table['rows']}
@@ -149,6 +153,32 @@ def test_placements_carry_their_place_their_priors_and_their_results(payload):
     exam_random_screw_home = np.sqrt((7.0**2 + 7.0**2 + 70.0**2) / 3)
     assert rows['elsewhere', 'standard', 'row_A', 1, 'varus_deg'] == pytest.approx(exam_random_screw_home, rel=1e-4)
     assert ('elsewhere', 'standard', 'kabsch', 0, 'flexion_deg') not in rows  # Kabsch has no prior
+
+
+def test_files_with_the_hip_add_a_motion_two_methods_and_their_table(tmp_path, payload):
+    inputs = ef.write_inputs(tmp_path, hip=True)
+    page = explorer.explorer_payload(inputs)
+    assert [m['id'] for m in page['methods']][3:] == ['holds_hip', 'prior_hip'] and page['main'] == 'row_A'
+    data = page['bodies']['b1']
+    assert data['extra'] == ['knee_hip'] and data['frames'] == ef.ALL_FRAMES
+    assert data['runs'][-2:] == [('holds_hip', 1), ('prior_hip', 1)]
+    assert data['hip_holds'] == [[0, 0], [90, 45]]
+    assert data['hip_hold_frames'] == [['calibration_holds', [0, 1]], ['hip_holds', [2, 3]]]
+    R = unpack(data['pack'], 'thigh/knee_hip').T.reshape(-1, 3, 3)
+    np.testing.assert_allclose(hip_flexion(np.pad(R, ((0, 0), (0, 1), (0, 1))), np.eye(4)), ef.HIP_DEG, atol=0.01)
+    rows = {tuple(r[:5]): r[5:] for r in page['results']['hip']['rows']}
+    assert rows['medium', 'knee_hip', 'prior_hip', 1, 'flexion_deg'] == [pytest.approx(0.25, abs=1e-4), 6]
+    assert rows['elsewhere', 'exam', 'holds_hip', 1, 'flexion_deg'][0] == pytest.approx(0, abs=1e-6)
+    entry = page['placements'][0]['priors']['folds']['0']
+    assert entry['hip_1']['start'] - entry['hip_0']['start'] == 2 * (84 + 84 * 85 // 2 + 36)
+    old = {tuple(r) for r in payload['results']['vs_k']['rows']}
+    assert old < {
+        tuple(r) for r in page['results']['vs_k']['rows']
+    }  # the motion with the hip is not in the usual table
+    assert page['results']['tissue'] == payload['results']['tissue']
+    lean = ef.write_viewer_files(tmp_path / 'lean', ef.ELSEWHERE)
+    with pytest.raises(ValueError, match='not the same bodies.*hip motions'):
+        explorer.explorer_payload(explorer.ExplorerInputs(inputs.files, placements={'A': inputs.files, 'B': lean}))
 
 
 def test_refuses_a_placement_of_other_bodies(inputs, tmp_path):

@@ -201,3 +201,20 @@ def test_phase_frames_cover_the_preset_frames():
     assert [list(range(a, b)) for name, a, b in holds if name.startswith('hold')] == (
         motion_presets.calibration_hold_frames()
     )
+
+
+def test_hip_presets_hold_still_and_keep_the_heel_on_the_table():
+    holds, path = motion_presets.hip_holds(), motion_presets.knee_hip()
+    frames = motion_presets.preset_hold_frames('hip_holds')
+    for pose, still in zip(motion_presets.HIP_HOLD_POSES_DEG, frames, strict=True):
+        angles = holds.loc[still, ['flexion_deg', 'hip_flex_deg']]
+        np.testing.assert_allclose(angles, [pose] * len(still))
+    assert len(path) == 120 and path['hip_flex_deg'].max() == pytest.approx(85)
+    for table in (holds, path):
+        assert (table['hip_flex_deg'] >= table['flexion_deg'] / 2 - 1e-9).all()
+        others = table.drop(columns=['frame', 'flexion_deg', 'hip_flex_deg'])
+        assert (others == holds.iloc[0][others.columns]).all().all()  # nothing else moves
+    speed = np.abs(np.diff(path[['flexion_deg', 'hip_flex_deg']], axis=0)).max() * motion_presets.PRESET_FPS
+    assert speed < 50  # deg/s
+    with pytest.raises(ValueError, match='rest pose'):
+        motion_presets.pose_path(((10, 0), (20, 0)), 1.0, 1.0, 10.0)

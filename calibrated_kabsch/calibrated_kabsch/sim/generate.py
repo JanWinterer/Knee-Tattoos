@@ -18,6 +18,7 @@ body split (body_split, seeded), and 'family:<name>' for every family of the sha
 
 With a placement (sim/placement.py), every motion of a body is exported before its layout is chosen (the
 camera check covers every frame), and layout/<body_id>.npz records the layout (strict_layout.layout_record).
+With layout_from, the layout is the one of the same body in that dataset.
 With skin_cover (sim/skin_cover.py), the layout is still chosen on the skin before the repair, so a dataset and its
 repaired version have their tattoos on the same skin spots.
 """
@@ -47,6 +48,9 @@ from calibrated_kabsch.data.dataset import (
     ShardInfo,
     check_manifest,
     manifest_row,
+    read_manifest,
+    read_shard,
+    resolve_dataset,
     shard_file_name,
     write_manifest,
     write_shard,
@@ -55,7 +59,15 @@ from calibrated_kabsch.sim.artefacts.registry import make_artefact
 from calibrated_kabsch.sim.dataset_config import DatasetConfig, Split
 from calibrated_kabsch.sim.motion_presets import PRESET_FPS, calibration_hold_frames, calibration_holds, make_preset
 from calibrated_kabsch.sim.population import derived_seed, measured, population_body
-from calibrated_kabsch.sim.shards import body_layout, body_npz, layout_sites, make_shard, strict_body_layout
+from calibrated_kabsch.sim.shards import (
+    BodyLayout,
+    body_layout,
+    body_npz,
+    layout_of_shard,
+    layout_sites,
+    make_shard,
+    strict_body_layout,
+)
 from calibrated_kabsch.sim.skin_cover import BodyCover
 from calibrated_kabsch.sim.skin_source import body_rest, bone_fixed_npz
 from calibrated_kabsch.sim.strict_layout import layout_record
@@ -98,6 +110,16 @@ def moved_body(config: DatasetConfig, body, folder: str) -> Iterator[tuple]:
         yield motion, npz, export, table, hold_frames
 
 
+def layout_elsewhere(config: DatasetConfig, body_id: str) -> BodyLayout:
+    """The layout of this body in the dataset config.layout_from (from its holds shard)."""
+    folder = resolve_dataset(config.layout_from)
+    rows = read_manifest(folder).shards
+    mine = rows[(rows['body_id'] == body_id) & (rows['motion'] == HOLDS_MOTION)]
+    if len(mine) != 1:
+        raise ValueError(f'{folder}: {len(mine)} holds shards of {body_id}, expected 1 (layout_from)')
+    return layout_of_shard(read_shard(folder / SHARDS_DIR / mine['file'].iloc[0]))
+
+
 @dataclass(frozen=True)
 class BodyTask:
     """What a worker needs to write the shards of one body."""
@@ -118,7 +140,9 @@ def body_shards(task: BodyTask) -> list[dict]:
     with tempfile.TemporaryDirectory(prefix=f'{body.body_id}_') as tmp:
         layout = rest = cover = None
         moved = moved_body(config, body, tmp)
-        if config.placement is not None:  # the strict layout checks every frame of every motion: all first
+        if config.layout_from is not None:
+            layout = layout_elsewhere(config, body.body_id)
+        elif config.placement is not None:  # the strict layout checks every frame of every motion: all first
             moved = list(moved)
             layout, segments = strict_body_layout([m[1] for m in moved], config.placement, config.n_tattoos_per_segment)
             (task.folder / LAYOUT_DIR).mkdir(exist_ok=True)

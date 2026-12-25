@@ -61,6 +61,8 @@ SKEL_GENDERS = ('male', 'female')
 ARTEFACT_LABEL = 'ASSUMED amplitudes, not measured'
 NO_ARTEFACT = 'none'  # family of a shard without artefacts
 HOLDS_MOTION = 'calibration_holds'  # motion of the one holds shard of every body
+HIP_HOLDS_MOTION = 'hip_holds'  # more holds, and
+HIP_MOTION = 'knee_hip'  # a motion, with the hip moved on its own: in datasets made for a correction that knows the hip
 # Body.anthropometrics names (sim/anthropometrics.py measures them at pose 0). Metres.
 ANTHROPOMETRICS = (
     'height_m',

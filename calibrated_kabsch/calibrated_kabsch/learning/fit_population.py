@@ -15,8 +15,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from calibrated_kabsch.core.correction.band import FlexionBand
 from calibrated_kabsch.core.correction.basis import FlexionBasis
+from calibrated_kabsch.core.correction.hip import KneeHipBasis, band_of
 from calibrated_kabsch.core.correction.model import N_COMPONENTS, CorrectionModel
 from calibrated_kabsch.core.segments import SEGMENTS
 
@@ -25,7 +25,8 @@ RIDGE = 1.0  # penalty on each coefficient, next to the basis Gram matrix (basis
 
 @dataclass(frozen=True)
 class BodyRows:
-    """One training body: first-pass flexion (N,) deg and the targets per segment (N, 6). Finite rows only."""
+    """One training body: first-pass flexion (N,) deg, for a basis with the hip rows (knee, hip) (N, 2), and the targets per
+    segment (N, 6). Finite rows only."""
 
     body_id: str
     flexion_deg: np.ndarray
@@ -66,7 +67,7 @@ def ledoit_wolf(samples: np.ndarray) -> tuple[np.ndarray, float]:
 
 
 def fit_population(
-    bodies: list[BodyRows], basis: FlexionBasis, ridge: float = RIDGE, label: str = 'population prior'
+    bodies: list[BodyRows], basis: FlexionBasis | KneeHipBasis, ridge: float = RIDGE, label: str = 'population prior'
 ) -> tuple[CorrectionModel, dict]:
     """The population prior from the training bodies, and a summary (bodies, rows, flexion range, shrinkage).
 
@@ -88,16 +89,17 @@ def fit_population(
         mean[seg] = coefficients.mean(axis=0)
         cov[seg], shrinkage[seg] = ledoit_wolf(coefficients)
         noise[seg] = residuals.T @ residuals / (len(residuals) - len(bodies) * basis.size)
+    knee = [b.flexion_deg if np.ndim(b.flexion_deg) == 1 else b.flexion_deg[:, 0] for b in bodies]
     info = {
         'n_bodies': len(bodies),
         'n_rows': int(sum(len(body.flexion_deg) for body in bodies)),
         'flexion_range_deg': [
-            float(min(b.flexion_deg.min() for b in bodies)),
-            float(max(b.flexion_deg.max() for b in bodies)),
+            float(min(x.min() for x in knee)),
+            float(max(x.max() for x in knee)),
         ],
         'ridge': ridge,
         'shrinkage': shrinkage,
         'n_coefficients': N_COMPONENTS * basis.size,
     }
-    band = FlexionBand.of(np.concatenate([b.flexion_deg for b in bodies]))
+    band = band_of(np.concatenate([b.flexion_deg for b in bodies]))
     return CorrectionModel(basis, mean, cov, noise, label, band), info

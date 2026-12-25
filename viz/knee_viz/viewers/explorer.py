@@ -29,7 +29,16 @@ from calibrated_kabsch.core.segments import SEGMENTS
 from calibrated_kabsch.evaluation.policy import WITHHOLD, policy_of
 from knee_viz import results
 from knee_viz.viewers import page
-from knee_viz.viewers.estimates import DOFS, METHODS, motion_errors, runs_of, saved_name, vs_k_table
+from knee_viz.viewers.estimates import (
+    DOFS,
+    MAIN_METHOD,
+    METHODS,
+    by_motion_table,
+    motion_errors,
+    runs_of,
+    saved_name,
+    vs_k_table,
+)
 from knee_viz.viewers.payload import Pack, read_json
 from knee_viz.viewers.placements import (
     Placement,
@@ -44,8 +53,8 @@ TEMPLATE = 'explorer.html'
 TITLE = 'Knee tattoos: what does the skin tell us about the bone?'
 LABELS = ('SYNTHETIC', 'ASSUMED amplitudes', 'TRACKING-ONLY', 'Research prototype, not clinically valid')
 FIT_STATUSES = {'OK', 'TOO_FEW', 'COLLINEAR'}  # what the fit in the page can say (core/segment_fit.py)
-# steps of the packed numbers: angles and mm 0.001, skin 0.1 mm, bone poses 0.02 mm and 3e-5 (0.002 deg)
-STEP_VALUE, STEP_SKIN_M, STEP_BONE_M, STEP_ROTATION = 1e-3, 1e-4, 2e-5, 3.1e-5
+# steps of the packed numbers: angles and mm 0.001; what is only drawn: skin 0.5 mm, bones 0.02 mm and 1e-4 (0.006 deg)
+STEP_VALUE, STEP_SKIN_M, STEP_BONE_M, STEP_ROTATION = 1e-3, 5e-4, 2e-5, 1e-4
 
 
 @dataclass
@@ -106,39 +115,45 @@ def add_motion(pack: Pack, motion: str, pred: dict, mesh: dict, record: dict, ru
 
 def body_payload(
     folder: Path, body: str, index: dict, rank: dict, placements: list[Placement]
-) -> tuple[dict, dict[str, list[dict]], list[dict]]:
-    """(page data of one body, its rows of the error table per placement, its rows of the tissue table)."""
+) -> tuple[dict, dict[str, dict[str, list[dict]]], list[dict]]:
+    """(page data of one body, its rows of the error tables per placement (add_tattoos), its rows of the tissue table). The
+    motion with the hip moved on its own is only in the tables made for it."""
     record = read_json(folder / 'predictions' / f'{body}.json')
     pred = dict(np.load(folder / 'predictions' / f'{body}.npz'))
     if f'{record["motions"][0]}__status' not in pred:
         raise ValueError(f'{folder}: older viewer files; run python -m calibrated_kabsch viewer-files again')
     runs = runs_of(record, index['holds'])
     statuses = sorted({str(s) for m in record['motions'] for s in pred[f'{m}__status']} | FIT_STATUSES)
-    pack, tissue, frames = Pack(), [], {}
-    for motion in record['motions']:
+    pack, tissue, frames, extra = Pack(), [], {}, record.get('extra_motions', [])
+    for motion in (*record['motions'], *extra):
         path = folder / 'mesh' / f'{body}__{motion}.npz'
         mesh_record = read_json(path.with_suffix('.json'))
-        for name, found in (('predictions', record['config_hash']), ('mesh', mesh_record['config_hash'])):
-            if found != index['config_hash']:
-                raise ValueError(f'{body}: {name} config hash {found[:12]}, the index has {index["config_hash"][:12]}')
+        mesh_hash = (index['hip'] if motion in extra else index)['config_hash']
+        for name, found, expected in (
+            ('predictions', record['config_hash'], index['config_hash']),
+            ('mesh', mesh_record['config_hash'], mesh_hash),
+        ):
+            if found != expected:
+                raise ValueError(f'{body}: {name} config hash {found[:12]}, the index has {expected[:12]}')
         mesh = dict(np.load(path))
         add_motion(pack, motion, pred, mesh, record, runs, statuses)
-        tissue += tissue_rows(body, motion, tissue_of(mesh))
+        tissue += [] if motion in extra else tissue_rows(body, motion, tissue_of(mesh))
         frames[motion] = len(mesh['frames'])
     for part in ('femur', 'tibia'):
         pack.add(part, mesh[f'{part}_verts'].T, STEP_BONE_M)
         pack.add_ints(f'{part}_faces', mesh[f'{part}_faces'].T)
     pack.add_ints('skin_faces', mesh['skin_faces'].T)
-    hold_frames = add_holds(pack, pred, record)
+    holds = add_holds(pack, pred, record)
     tattoos = {p.id: add_tattoos(pack, p, body, index, pred) for p in placements}
     data = {
         **{key: record[key] for key in ('family', 'mix', 'fold', 'side')},
         'rank': int(rank['rank']),
         'frames': frames,
+        'extra': extra,
         'runs': runs,
         'statuses': statuses,
         'tattoos': {id: page_data for id, (page_data, _) in tattoos.items()},
-        'hold_frames': hold_frames,
+        **holds,
         'holds': [[h['nominal_deg'], round(h['true_flexion_deg'], 2)] for h in record['holds']],
         'pack': pack.encoded(),
     }
@@ -222,13 +237,17 @@ def explorer_payload(inputs: ExplorerInputs) -> dict:
     placements = load_placements(inputs.files, index, inputs.placements)
     bodies, tissue = {}, []
     rows: dict[str, list[dict]] = {p.id: [] for p in placements}
+    by_motion: list[dict] = []
     for body in index['bodies']:
         bodies[body], errors, thinnest = body_payload(inputs.files, body, index, ranking.loc[body], placements)
         tissue += thinnest
         for id in rows:
-            rows[id] += errors[id]
+            rows[id] += errors[id].pop('all')
+            by_motion += [{**r, 'placement': id, 'motion': m} for m, motion in errors[id].items() for r in motion]
     tables = {p.id: vs_k_table(rows[p.id]) for p in placements}
     main = next(p for p in placements if p.files == inputs.files)
+    hip = by_motion_table(by_motion) if 'hip' in index else None
+    source = f'viewer files of {len(placements)} placements, every body, each motion on its own'
     policy = {d['id']: WITHHOLD if d['id'] == 'jc_mm' else policy_of(d['id']) for d in DOFS}
     return {
         'title': inputs.title,
@@ -241,13 +260,17 @@ def explorer_payload(inputs: ExplorerInputs) -> dict:
         'rank_holds': index['rank_holds'],
         'median': index['median']['body_id'],
         'worst': index['worst']['body_id'],
-        'methods': METHODS,
+        'methods': [m for m in METHODS if 'hip' in index or not m.get('hip')],
+        'main': MAIN_METHOD,
         'dofs': [{**d, 'policy': policy[d['id']]} for d in DOFS],
         'bodies': bodies,
         'placements': [placement_payload(p, inputs.files) for p in placements],
         'fit': fit_settings(main.folder),
         'results': result_tables(inputs, index['dataset'], tables[main.id], pd.DataFrame(tissue))
-        | {'placements': placement_results(inputs.shift, index['dataset'], placements, tables)},
+        | {
+            'placements': placement_results(inputs.shift, index['dataset'], placements, tables),
+            'hip': None if hip is None else table_payload(hip, source),
+        },
         'story': None if inputs.story is None else results.story_points(inputs.story),
     }
 

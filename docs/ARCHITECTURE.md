@@ -64,6 +64,13 @@ compares itself with the saved errors of the body shown and warns if they differ
 compares it with Python frame by frame, also with tattoos switched off. A change to the fit, the correction or the bands
 must change `fit.js` too; that test fails otherwise.
 
+The hip is an optional second input. Thigh skin also moves when the hip bends, and a correction over the knee angle alone
+cannot follow that. `core/correction/hip.py` has the parts over (knee, hip): the angle from the thigh's pose since the
+reference hold, the band, the basis and the surface through the holds. An angle is then a row (knee, hip) instead of a
+number, and the same posterior, residual and tuning code runs on it. The methods are `holds_hip` and `prior_hip`. Their
+holds and training motion come from a second dataset of the same bodies and tattoos (config key `layout_from`), read with
+`folds.add_hip`; today's methods never see it. The commands `fit` and `estimate` and the stress tests do not know the hip.
+
 The correction is learned for one placement: its target is the step from the Kabsch bone to the true one, and that depends
 on where the tattoos sit. So every placement on the page has its own prior. The experiment `placement_shift` measures what
 happens without that. Switching tattoos off never trains again.
@@ -93,6 +100,7 @@ see the truth, and Python figures can never compute a new result.
 | a stress test | one function and one line in `STRESSES` (`experiments/stress.py`); then name it with its levels under `stress` in a config |
 | a method on the demo page | its line in `SAVED_AS` (`experiments/viewer_predictions.py`) and in `METHODS` and `SAVED_AS` (`viz/knee_viz/viewers/estimates.py`), and in `static/explorer/fit.js`; then `viewer-files` again |
 | a tattoo placement on the demo page | a dataset config that extends the main one and changes `placement` only; `generate`, then `viewer-files --only predictions`; one line in `PLACEMENTS` (`viz/knee_viz/commands/explorer.py`) |
+| the hip methods on the demo page | a dataset config that extends the placement's one with `motions` `hip_holds`, `knee_hip` and `layout_from`; `generate`, then `viewer-files --dataset <placement> --hip <it>`. Every placement on one page needs it, or none |
 | a tab on the demo page | a table in `knee_viz/results.py`, a line in `result_tables` (`viewers/explorer.py`), an entry in `TABS` (`static/explorer/results.js`) |
 | a dataset variant | one JSON in `configs/datasets/` with `extends` and only what differs (e.g. `skin_scale`, `mixes`, `skin_cover`); then `generate --config <file>` |
 | a skin artefact or a recording error | one file in `sim/artefacts/` with `FAMILY`, one line in `registry.py`, one JSON in `configs/artefacts/` whose notes say ASSUMED |

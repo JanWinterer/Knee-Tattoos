@@ -21,6 +21,7 @@ from functools import cached_property
 import numpy as np
 
 from calibrated_kabsch.core import knee_angles
+from calibrated_kabsch.core.correction.hip import KneeHipBand, hip_flexion
 from calibrated_kabsch.core.correction.se3 import se3_log
 from calibrated_kabsch.core.estimate import EstimatorConfig, estimate_frame
 from calibrated_kabsch.core.rigid_transforms import inv_T
@@ -44,6 +45,7 @@ class Targets:
     y: dict[str, np.ndarray]  # segment -> (P, 6) target, NaN where the frame failed
     side: str
     rms_mm: dict[str, np.ndarray] | None = None  # segment -> (P,) Kabsch fit rms residual (mm), NaN where it failed
+    femur_reference: np.ndarray | None = None  # (4, 4) the femur of the reference hold, where the hip flexion is 0
 
     @property
     def T_FT(self) -> np.ndarray:
@@ -54,6 +56,15 @@ class Targets:
     def flexion_deg(self) -> np.ndarray:
         """(P,) plain Kabsch flexion, the first-pass flexion a correction can be evaluated at."""
         return first_pass_flexion(self.K, self.side)
+
+    @cached_property
+    def knee_hip_deg(self) -> np.ndarray:
+        """(P, 2) first-pass knee and hip flexion, both from the plain Kabsch poses."""
+        return np.column_stack([self.flexion_deg, hip_flexion(self.K['FEMUR'], self.femur_reference)])
+
+    @cached_property
+    def true_hip_deg(self) -> np.ndarray:
+        return hip_flexion(self.B_true['FEMUR'], self.femur_reference)
 
     @cached_property
     def true_angles(self) -> dict[str, np.ndarray]:
@@ -76,9 +87,14 @@ def knee_errors(T_FT: np.ndarray, targets: Targets) -> dict[str, np.ndarray]:
     return {dof: np.asarray(est[dof]) - targets.true_angles[dof] for dof in knee_angles.DOF}
 
 
+def inputs_for(model, targets: Targets) -> np.ndarray:
+    """The first-pass angles this correction is a function of: knee (P,), or knee and hip (P, 2)."""
+    return targets.knee_hip_deg if isinstance(model.band, KneeHipBand) else targets.flexion_deg
+
+
 def corrected_knee(model, targets: Targets) -> np.ndarray:
-    """(P, 4, 4) knee pose from the corrected bone poses K @ se3_exp(prediction at the first-pass flexion)."""
-    B = model.correct(targets.K, targets.flexion_deg)
+    """(P, 4, 4) knee pose from the corrected bone poses K @ se3_exp(prediction at the first-pass angles)."""
+    B = model.correct(targets.K, inputs_for(model, targets))
     return inv_T(B['FEMUR']) @ B['TIBIA']
 
 
@@ -117,4 +133,5 @@ def trial_targets(
         K[seg] = np.stack([r.B[seg] for r in results]) if results else np.zeros((0, 4, 4))
         K[seg][failed] = np.nan  # a failed frame: no pose, even if this segment's fit worked
         y[seg] = se3_log(inv_T(K[seg]) @ true[seg])
-    return Targets(frames=list(frames), status=status, K=K, B_true=true, y=y, side=trial.side, rms_mm=rms)
+    femur = calib.reference('FEMUR')[1]
+    return Targets(list(frames), status, K, true, y, trial.side, rms, femur)

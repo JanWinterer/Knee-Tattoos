@@ -15,7 +15,8 @@ from calibrated_kabsch.core import knee_angles
 from calibrated_kabsch.core.rigid_transforms import inv_T
 from calibrated_kabsch.core.segments import SEGMENTS
 
-# The methods shown, the main one last; its uncertainty band is drawn. color: a colour of static/explorer/explorer.css
+# The methods shown. color: a colour of static/explorer/explorer.css. hip: also a function of the hip angle, with its own
+# calibration holds; only in viewer files made with a second dataset for the hip
 METHODS = [
     {'id': 'kabsch', 'name': 'Kabsch', 'color': '--kabsch', 'about': 'rigid fit to the tattoos, no correction'},
     {'id': 'holds_only', 'name': 'Holds only', 'color': '--holds', 'about': 'lines between the calibration holds'},
@@ -25,8 +26,30 @@ METHODS = [
         'color': '--prior',
         'about': 'prior from other bodies, updated by the holds',
     },
+    {
+        'id': 'holds_hip',
+        'name': 'Holds only, hip',
+        'color': '--holds-hip',
+        'about': 'a surface over knee and hip through holds that vary both',
+        'hip': True,
+    },
+    {
+        'id': 'prior_hip',
+        'name': 'Prior + holds, hip',
+        'color': '--prior-hip',
+        'about': 'prior over knee and hip from other bodies, updated by holds that vary both',
+        'hip': True,
+    },
 ]
-SAVED_AS = {'kabsch': 'kabsch', 'holds_only': 'holds_only', 'row_A': 'prior_A'}  # method id -> name in the viewer files
+MAIN_METHOD = 'row_A'  # its uncertainty band is drawn
+# method id -> name in the viewer files
+SAVED_AS = {
+    'kabsch': 'kabsch',
+    'holds_only': 'holds_only',
+    'row_A': 'prior_A',
+    'holds_hip': 'holds_hip',
+    'prior_hip': 'prior_hip',
+}
 DOFS = [
     {'id': 'flexion_deg', 'name': 'Flexion', 'unit': '°'},
     {'id': 'varus_deg', 'name': 'Varus', 'unit': '°'},
@@ -73,7 +96,7 @@ def motion_errors(pred: dict, motion: str, name: str, true: dict, side: str) -> 
 
 
 def error_rows(body: str, runs: list, errors: np.ndarray) -> list[dict]:
-    """Per run and DOF: the squared error sum and the number of frames of one body, all motions."""
+    """Per run and DOF: the squared error sum and the number of frames of one body, all frames given."""
     rows = []
     for (method, k), e in zip(runs, errors, strict=True):
         seven = [*e[:6], np.linalg.norm(e[6:], axis=0)]
@@ -82,6 +105,18 @@ def error_rows(body: str, runs: list, errors: np.ndarray) -> list[dict]:
             source = {'body': body, 'method': method, 'holds': k, 'dof': dof['id']}
             rows.append({**source, 'sq': float(np.sum(v**2)), 'n': len(v)})
     return rows
+
+
+def rmse_of(rows: list[dict], n_runs: int) -> np.ndarray:
+    """(R, 7) RMSE of the rows of error_rows, NaN without an estimate."""
+    return np.reshape([np.sqrt(r['sq'] / r['n']) if r['n'] else np.nan for r in rows], (n_runs, -1))
+
+
+def by_motion_table(rows: list[dict]) -> pd.DataFrame:
+    """RMSE per placement, motion, method, K and DOF, every frame of every body pooled; rows of error_rows with both."""
+    keys = ['placement', 'motion', 'method', 'holds', 'dof']
+    table = pd.DataFrame(rows).groupby(keys, sort=False)[['sq', 'n']].sum().reset_index()
+    return table.assign(rmse=np.sqrt(table['sq'] / table['n']))[[*keys, 'rmse', 'n']]
 
 
 def vs_k_table(rows: list[dict]) -> pd.DataFrame:

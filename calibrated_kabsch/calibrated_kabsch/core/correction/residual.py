@@ -14,6 +14,9 @@ Per DOF: tau and the noise scale may each be 6 values, one per twist component (
 ry varus, rz internal rotation, tx, ty, tz; the bone's own anatomical frame): component d of a residual draw times
 sqrt(tau_d), so mean_d x sqrt(tau_d), covariance block (i, j) x sqrt(tau_i tau_j), noise (i, j) x sqrt(s_i s_j).
 tau_d = 0: component d of prior plus holds is holds only's exactly. One value is the scalar scaling above.
+
+With the hip as a second input (hip.py) L is the surface through the holds, and every flexion_deg here is (N, 2) rows
+(knee, hip).
 """
 
 from __future__ import annotations
@@ -23,12 +26,14 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from calibrated_kabsch.core.correction.band import FlexionBand
+from calibrated_kabsch.core.correction.hip import HoldSurface, KneeHipBand
 from calibrated_kabsch.core.correction.model import N_COMPONENTS, CorrectionModel
 from calibrated_kabsch.core.correction.piecewise import PiecewiseLinearCorrection
 from calibrated_kabsch.core.correction.posterior import fine_tune, hold_log_likelihood
 from calibrated_kabsch.core.correction.se3 import se3_exp
 
 Strength = float | tuple[float, ...]  # one value, or one per twist component (N_COMPONENTS)
+Line = PiecewiseLinearCorrection | HoldSurface
 
 
 def as_strength(value) -> Strength:
@@ -54,7 +59,7 @@ def is_zero(tau: Strength) -> bool:
 class ResidualCorrection:
     """One body's correction: the line through its holds plus the residual posterior (None: holds only)."""
 
-    line: PiecewiseLinearCorrection
+    line: Line
     residual: CorrectionModel | None
     label: str
 
@@ -63,7 +68,7 @@ class ResidualCorrection:
         return self.line.segments
 
     @property
-    def band(self) -> FlexionBand:
+    def band(self) -> FlexionBand | KneeHipBand:
         """The holds' range, joined with the residual's band (its training range) when there is a residual."""
         return self.line.band if self.residual is None else self.line.band.union(self.residual.band)
 
@@ -80,7 +85,13 @@ class ResidualCorrection:
         return {seg: K[seg] @ se3_exp(self.predict(seg, flexion_deg)[0]) for seg in K}
 
 
-def holds_residual(line: PiecewiseLinearCorrection, flexion_deg, y: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
+def through_holds(flexion_deg, y: dict[str, np.ndarray], label: str) -> Line:
+    """L: straight lines through holds at flexions (H,), the surface through holds at rows (knee, hip) (H, 2)."""
+    kind = PiecewiseLinearCorrection if np.ndim(flexion_deg) == 1 else HoldSurface
+    return kind.from_holds(flexion_deg, y, label)
+
+
+def holds_residual(line: Line, flexion_deg, y: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
     """y - L at the given flexions, per segment (N, 6)."""
     return {
         seg: np.asarray(v, dtype=float).reshape(-1, N_COMPONENTS) - line.predict(seg, flexion_deg)[0]
@@ -107,6 +118,11 @@ class ResidualPrior:
             t, n = np.asarray(as_strength(tau)), np.asarray(as_strength(s))
             if not (np.isfinite(t).all() and (t >= 0).all() and np.isfinite(n).all() and (n > 0).all()):
                 raise ValueError(f'tau {tau} must be >= 0 and noise_scale {s} > 0, all finite')
+
+    @property
+    def hip(self) -> bool:
+        """True for a prior over knee and hip."""
+        return isinstance(next(iter(self.models.values())).band, KneeHipBand)
 
     def scaled(self, tau: Strength, noise_scale: Strength = 1.0, label: str | None = None) -> ResidualPrior:
         """The same fitted models with this prior strength and noise scale for every K (not compounded)."""
@@ -168,7 +184,7 @@ class ResidualPrior:
         meas_cov: segment -> (6, 6) measurement covariance of a hold for the residual (None: exact holds)."""
         x = np.atleast_1d(np.asarray(flexion_deg, dtype=float))
         label = label if label is not None else f'{self.label}; reference hold and {len(x) - 1} extra holds'
-        line = PiecewiseLinearCorrection.from_holds(x, y, label=f'{label}: line')
+        line = through_holds(x, y, f'{label}: line')
         if is_zero(self.strength(len(x) - 1)[0]):
             return ResidualCorrection(line, None, label)
         residual = fine_tune(
@@ -186,6 +202,6 @@ class ResidualPrior:
             k = min(k, len(x) - 1)
             if is_zero(self.strength(k)[0]):
                 raise ValueError(f'tau 0 at K = {k} has no residual likelihood')
-            line = PiecewiseLinearCorrection.from_holds(x[: k + 1], {s: v[: k + 1] for s, v in y.items()}, 'line')
+            line = through_holds(x[: k + 1], {s: v[: k + 1] for s, v in y.items()}, 'line')
             total += hold_log_likelihood(self.model(k), x, holds_residual(line, x, y))
         return total

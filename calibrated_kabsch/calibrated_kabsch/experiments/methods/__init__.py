@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from calibrated_kabsch.experiments.methods import (
+    holds_hip,
     holds_only,
     kabsch,
     oracle_angle,
     oracle_floor,
     prior_all_families,
+    prior_hip,
     prior_same_family,
     prior_spline,
     prior_spline_untuned,
@@ -25,6 +27,8 @@ METHODS: dict[str, Method] = {
         oracle_angle,
         prior_spline,
         prior_spline_untuned,
+        holds_hip,
+        prior_hip,
     )
 }
 

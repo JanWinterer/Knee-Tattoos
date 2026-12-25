@@ -31,6 +31,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M15b Slimmer code, robustness experiment, interactive demo | WAITING FOR REVIEW (user), branch `slim-down`, pushed 2026-12-25; `docs/REVIEW_GUIDE.md` | see `git log --grep '^M15b'` | 2026-12-24 |
 | M15c Bone stays under the skin, also on the demo page | WAITING FOR REVIEW (user), branch `slim-down`, pushed 2026-12-25; MAIN_DATASET = skel_pop32_covered_c00 | see `git log --grep '^M15c'` | 2026-12-25 |
 | M15d Tattoo placements and tattoo switches on the demo page | WAITING FOR REVIEW, branch `slim-down`, pushed 2026-12-25 | see `git log --grep '^M15d'` | 2026-12-25 |
+| M15e Hip angle in the calibration and in the prior | WAITING FOR REVIEW, branch `slim-down`, local only, not pushed | see `git log --grep '^M15e'` | 2026-12-25 |
 
 Status values: TODO, IN PROGRESS, WAITING FOR REVIEW, DONE, BLOCKED (with reason).
 
@@ -38,6 +39,46 @@ Status values: TODO, IN PROGRESS, WAITING FOR REVIEW, DONE, BLOCKED (with reason
 
 Newest entry on top. Per milestone: plan, what changed (files), commands run with results, open issues, next step.
 Entries M0 to M15: `docs/archive/PROGRESS_M0_M15.md`.
+
+### M15e Hip angle in the calibration and in the prior (2026-12-25, waiting for review)
+
+**Plan** (user, 2026-12-25: the holds with a varied hip as an experiment to look at in the demo, the hip angle in the prior too, no major changes). (1) Second datasets `skel_pop32_hip_*`: the bodies and tattoos of `skel_pop32_covered_*`, with holds that vary the hip and one motion in which knee and hip bend on their own. Old datasets, hashes and results stay as they are. (2) Two more methods next to today's: `holds_hip`, a surface over knee and hip through the holds, and `prior_hip`, the prior as a function of both angles, trained with varied hip angles. (3) `viewer-files --hip <dataset>` saves them; without the option the files stay byte-identical, with it every array of today's methods must stay equal. (4) The page gets the motion, the two methods (off at first) and one result tab; `fit.js` learns the same steps and is checked against Python. (5) Not extended: `fit`, `estimate` and the stress tests. No push without the user's word.
+
+**What changed.** `core/correction/hip.py` (new): hip angle, band, basis (flexion spline, and the same times hip / 90 deg: 84 instead of 42 coefficients per bone) and the surface through the holds. `experiments/methods/holds_hip.py`, `prior_hip.py` (new). `learning/folds.py`: `add_hip`. `learning/holds.py`: hold order (knee, hip) (90,45), (0,45), (90,90), (45,45) after the reference hold. Simulation: motions `hip_holds` and `knee_hip`, dataset key `layout_from`, five configs `skel_pop32_hip_*`. `viewer-files --hip`. Page: motion "Knee and hip", two methods (off at first), tab "Hip angle", hip angle in the values, address key `methods`. The skin on the page is stored to 0.5 instead of 0.1 mm to keep the file below 40 MB; no visible difference in a close-up.
+
+**Corrected.** The page, `STORY.md` and `REVIEW_GUIDE.md` said the simulated slide does not grow towards the hip. It does: see "Placement" under the caveats of `STORY.md`.
+
+**Commands and results** (one Mac, one BLAS thread per process; synthetic, ASSUMED amplitudes, TRACKING-ONLY; all placements but medium are outside the surgical sites, stress test only)
+
+| Command | Result |
+|---|---|
+| `generate --config configs/datasets/skel_pop32_hip_{c00,very_high,close,high,spread}.json` | 1,010, 586, 795, 794 s (3 workers) and 1,204 s (2 workers), two at a time, Mac also in other use. 96 shards each |
+| `viewer-files --dataset skel_pop32_covered_<p> --hip skel_pop32_hip_<p> --only predictions`, five at a time | 830 s for all. Against the files before: 48,160 arrays, 0 differ; rankings and priors of today's methods equal |
+| `viewer-files ... --only hip-mesh` (medium) | bone outside the skin in 0 of 3,840 frames of the new motion, thinnest tissue 2.95 mm |
+| `make demo-skel OPEN=` | 39.7 MB. The fit in the page against the saved Python errors, 32 bodies, 5 placements, every method and K: 51,520 RMSE values, largest difference 0.002 deg or mm |
+| `pytest viz/tests/viewers/test_fit_browser.py` | page against Python frame by frame, five methods, both motions, also with tattoos off: within 0.01, status and flags equal |
+| every test, slow ones too, in eight parallel parts; `ruff check`, `ruff format --check` | 1,970 passed, 0 failed, the regression tests included; both format checks clean |
+| `pytest -m "not slow"` | the new fast tests take about 6 s. On this Mac, in use, the parts took 201 s (method), 115 s (viz), 4 s (tracking), over the 90 s; the last CI run (M15d) took 35, 20 and 0.5 s. The limit is for CI, to be read again after a push |
+| `make demo OPEN=` | builds, 12 MB, without the hip: the stand-in demo has no companion dataset |
+
+RMSE, deg, flexion / varus / internal rotation, 32 bodies, four extra holds each (K = 4), prior + holds:
+
+| Placement | Knee and hip on their own: knee only | with the hip | Usual motions: knee only | with the hip |
+|---|---|---|---|---|
+| Near knee | 2.06 / 3.26 / 4.76 | 0.92 / 0.97 / 1.18 | 1.33 / 1.38 / 2.17 | 1.32 / 1.25 / 2.24 |
+| Medium | 0.94 / 3.27 / 4.84 | 0.61 / 0.97 / 1.27 | 0.87 / 1.40 / 1.95 | 0.86 / 1.30 / 1.84 |
+| High | 1.20 / 2.38 / 6.12 | 0.62 / 0.97 / 1.66 | 0.78 / 1.33 / 2.46 | 0.79 / 1.27 / 2.37 |
+| Very high | 5.01 / 2.89 / 6.86 | 0.76 / 1.05 / 1.97 | 1.27 / 1.35 / 2.72 | 0.98 / 1.27 / 2.58 |
+| Spread | 0.89 / 2.81 / 6.04 | 0.48 / 0.82 / 1.08 | 0.63 / 1.20 / 1.94 | 0.64 / 1.12 / 1.79 |
+
+What it says:
+- With all four extra holds the prior adds nothing over the surface through the holds (medium 0.62 / 0.96 / 1.27). With fewer it does: at K = 1, varus 3.52 deg for holds only, 1.70 deg for the prior with the hip; at K = 2, 2.14 and 1.42 deg.
+- At K = 2 and 3 the usual motions pay a little for the hip, because fewer holds are left for the knee: flexion 0.91 against 0.86 deg (medium), 1.45 against 1.31 deg (near knee), K = 2.
+- The 95 % band without the hip is wrong when the hip moves: varus inside in 60 % (medium), flexion in 38 % of the frames (very high). With the hip 97.6 and 96.2 % (K = 4).
+- Medium, new motion, K = 4: flexion gets better in 23 of 32 bodies, varus in 32. Worst body, flexion 2.03 to 1.83 deg, varus 6.04 to 1.98 deg.
+- One-off check, not a command in the repo: 49 still poses per leg over knee and hip 0 to 90 deg, not in the training. Medium, K = 4: 0.89 / 3.64 / 4.56 deg without the hip (K = 3, one hold less), 0.59 / 1.24 / 1.51 with it. So the prior did not just learn the one path of the new motion.
+
+**Open.** The hip part of the slide is ASSUMED; the size of the effect on real legs is unknown. The hip angle is read from the thigh tattoos and assumes a still pelvis. The hip is one angle: no abduction, no rotation of the hip. Whether a fixed camera sees the tattoos at 90 deg of hip flexion is not checked. `fit`, `estimate` and the stress tests do not know the hip. No runner experiment: the numbers come from the viewer files.
 
 ### M15d Tattoo placements and tattoo switches on the demo page (2026-12-25, waiting for review)
 

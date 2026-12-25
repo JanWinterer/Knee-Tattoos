@@ -37,6 +37,9 @@ Keys (all but name, label, generator, n_bodies, motions and mixes have defaults)
                             say it. Absent or false: out of the records, the data unchanged
     placement               optional: the strict tattoo placement rules (sim/placement.py: sectors, distance bands,
                             two cameras, surface points, spacing). Absent: today's layout, out of the records
+    layout_from             optional: a dataset (name or folder) with the same bodies, whose tattoo spots and cameras are
+                            taken as they are. For motions a fixed camera cannot follow: its view of them is not
+                            checked. Absent: out of the records
     skin_cover              optional: keep the bone under the skin (sim/skin_cover.py: minimum thicknesses, slide
                             limits). Tattoo spots do not depend on it. Absent: the skin as it is, out of the records
 
@@ -115,6 +118,7 @@ class DatasetConfig:
     skin_source: str = DEFAULT_SKIN_SOURCE
     placement: Placement | None = None
     skin_cover: SkinCover | None = None
+    layout_from: str | None = None
 
     def __post_init__(self):
         problems = []
@@ -207,6 +211,8 @@ class DatasetConfig:
             values[PLACEMENT] = self.placement.to_dict()
         if self.skin_cover is None:
             del values[SKIN_COVER]  # added later: out of to_dict when absent
+        if self.layout_from is None:
+            del values['layout_from']  # added later: out of to_dict when absent
         for key, default in HASHED_IF_SET.items():
             if tuple(values[key]) == default:
                 del values[key]
