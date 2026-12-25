@@ -124,8 +124,8 @@ def test_cli_reports_a_k_the_body_cannot_reach(previewed, tmp_path, capsys):
 
 
 def test_cli_defaults_to_the_main_dataset(previewed, tmp_path, monkeypatch, capsys):
-    """Without --dataset the preview runs on paths.MAIN_DATASET (skel_pop32_strict_c00 outside this test)."""
-    assert paths.MAIN_DATASET.name == 'skel_pop32_strict_c00'
+    """Without --dataset the preview runs on paths.MAIN_DATASET (skel_pop32_covered_c00 outside this test)."""
+    assert paths.MAIN_DATASET.name == 'skel_pop32_covered_c00'
     folder, body, _ = previewed
     monkeypatch.setattr(paths, 'MAIN_DATASET', folder)
     cli.main(['preview', '--body', body, '--out', str(tmp_path)])
