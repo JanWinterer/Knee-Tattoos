@@ -49,10 +49,27 @@ def test_floor_is_the_oracle_of_the_dataset_shown(inputs):
 
 
 def test_placement_compares_both_layouts_on_the_motions_they_share(inputs):
-    table = results.old_vs_strict_table(inputs.e0)
+    table = results.twins_table(inputs.e0, 'layout')
     by_set = table.groupby('dataset')['rmse'].unique()
     assert {d: list(v) for d, v in by_set.items()} == {'toy_c00': [4.0], ef.DATASET: [5.0]}  # not the third motion
     assert (table['n'] == 2).all()
+
+
+def test_skin_repair_is_compared_on_every_motion(inputs):
+    table = results.twins_table(inputs.e0, 'cover')
+    rmse = {d: v.iloc[0] for d, v in table.groupby('dataset')['rmse']}
+    pooled = np.sqrt((1 + 1 + 100) / 3)  # exam, random and ten times the error on the third motion
+    assert rmse == {ef.DATASET: pytest.approx(5 * pooled), 'toy_covered_c00': pytest.approx(6 * pooled)}
+    assert (table['n'] == 3).all()
+
+
+def test_a_dataset_without_its_twin_is_not_compared(tmp_path):
+    folder = ef.runner_folder(tmp_path, 'alone')
+    ef.write_errors(
+        folder, {'toy_covered_c00': 1.0, 'toy_covered_c05': 1.0, 'toy_strict_c05': 2.0, 'toy_strict_c09': 3.0}
+    )
+    assert set(results.twins_table(folder, 'cover')['dataset']) == {'toy_covered_c05', 'toy_strict_c05'}
+    assert results.twins_table(folder, 'layout').empty
 
 
 def test_coverage_stress_and_control_tables(inputs):

@@ -23,6 +23,7 @@ import numpy as np
 from scipy.sparse import coo_array
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
+from scipy.spatial.distance import cdist
 
 from calibrated_kabsch.data.skel import bone_indices, true_bone_frames
 from calibrated_kabsch.sim.tattoo_layout import SKEL_UP, outward_vertex_normals
@@ -84,10 +85,16 @@ def closest_on_triangles(points: np.ndarray, corners: np.ndarray) -> np.ndarray:
 
 def winding_number(points: np.ndarray, verts: np.ndarray, faces: np.ndarray) -> np.ndarray:
     """(N,) how often the closed surface goes round each point: about 1 (or more, in a skin fold) inside, 0 outside."""
-    a, b, c = (verts[faces[:, k]][None] - points[:, None] for k in range(3))
-    la, lb, lc = (np.linalg.norm(x, axis=-1) for x in (a, b, c))
-    above = np.einsum('nfi,nfi->nf', a, np.cross(b, c))
-    below = la * lb * lc + sum(np.einsum('nfi,nfi->nf', x, y) * z for x, y, z in ((a, b, lc), (b, c, la), (c, a, lb)))
+    a, b, c = (verts[faces[:, k]] for k in range(3))
+    far = cdist(points, verts)
+    la, lb, lc = (far[:, faces[:, k]] for k in range(3))  # (N, F) distance to each corner
+
+    def dot(lx, ly, x, y):  # of the two lines from a point to the corners x and y
+        return (lx**2 + ly**2 - np.sum((x - y) ** 2, axis=1)) / 2
+
+    ab, bc, ca = np.cross(a, b), np.cross(b, c), np.cross(c, a)
+    above = np.einsum('fi,fi->f', a, bc) - points @ (ab + bc + ca).T
+    below = la * lb * lc + dot(la, lb, a, b) * lc + dot(lb, lc, b, c) * la + dot(lc, la, c, a) * lb
     return np.abs(np.arctan2(above, below).sum(axis=1)) / (2.0 * np.pi)
 
 
@@ -105,6 +112,8 @@ class LegSkin:
         loop_of = connected_components(links, directed=False)[1]
         loops = np.unique(loop_of[rim[:, 0]])
         self.ends = [np.unique(rim[loop_of[rim[:, 0]] == loop]) for loop in loops]  # vertices of each open end
+        links = coo_array((np.ones(len(directed)), (directed[:, 0], directed[:, 1])), shape=(n_verts, n_verts))
+        self.piece_of = connected_components(links, directed=False)[1]  # SKEL: one piece; stand-in: thigh and shank
         fan_centre = n_verts + np.searchsorted(loops, loop_of[rim[:, 0]])
         self.closed_faces = np.vstack([self.faces, np.column_stack([rim[:, 1], rim[:, 0], fan_centre])])
         a, b, c = (self.closed(verts)[self.closed_faces[:, k]] for k in range(3))
@@ -150,28 +159,30 @@ class LegSkin:
 
 def judged_bone_points(npz: dict, skin: LegSkin) -> np.ndarray:
     """Vertices of the femur and of the tibia with the fibula, without the parts beyond an open end of the skin."""
-    femur, tibia = bone_indices(str(npz['side']))
-    index = np.flatnonzero(np.isin(np.asarray(npz['bone_label']), (femur, tibia)))
+    index = np.flatnonzero(np.isin(np.asarray(npz['bone_label']), bone_indices(str(npz['side']))))
     height = np.asarray(npz['bone_verts'], dtype=float)[0, index] @ SKEL_UP
     skin_height = np.asarray(npz['skin_verts_no_sta'], dtype=float)[0] @ SKEL_UP
-    knee = np.asarray(npz['joints'], dtype=float)[0, tibia] @ SKEL_UP
-    keep = np.ones(len(index), dtype=bool)
-    for end in skin.ends:
-        ends_above = skin_height[end].mean() > knee
-        keep &= (
-            height < skin_height[end].min() - END_MARGIN_M
-            if ends_above
-            else height > skin_height[end].max() + END_MARGIN_M
-        )
+    keep = np.zeros(len(index), dtype=bool)
+    for piece in np.unique(skin.piece_of[skin.faces]):  # a point counts where one piece of skin goes around it
+        own = skin_height[skin.piece_of == piece]
+        low, high = own.min(), own.max()
+        for end in (skin_height[end] for end in skin.ends if skin.piece_of[end[0]] == piece):
+            if end.mean() > own.mean():
+                high = end.min() - END_MARGIN_M
+            else:
+                low = end.max() + END_MARGIN_M
+        keep |= (low < height) & (height < high)
     return index[keep]
 
 
 def tissue_over_bone(npz: dict) -> np.ndarray:
-    """(P,) the thinnest tissue over the femur, tibia and fibula in each frame, metres; negative: bone outside the skin."""
+    """(2, P) the thinnest tissue over the femur and over the tibia with the fibula, metres; negative: bone outside."""
     verts, bones = np.asarray(npz['skin_verts'], dtype=float), np.asarray(npz['bone_verts'], dtype=float)
     skin = LegSkin(npz['skin_faces'], verts[0])
     points = judged_bone_points(npz, skin)
-    return np.array([skin.cover(v, b[points])[0].min() for v, b in zip(verts, bones, strict=True)])
+    label = np.asarray(npz['bone_label'])[points]
+    tissue = np.array([skin.cover(v, b[points])[0] for v, b in zip(verts, bones, strict=True)])
+    return np.stack([tissue[:, label == bone].min(axis=1) for bone in bone_indices(str(npz['side']))])
 
 
 class BodyCover:

@@ -252,7 +252,7 @@ wall time, workers, git state), the one file that differs between two runs. Hold
 `experiment run` compares methods on test bodies, with a 4-fold split by body:
 
 ```
-.venv/bin/python -m calibrated_kabsch fit --dataset skel_pop32_strict_c00
+.venv/bin/python -m calibrated_kabsch fit --dataset skel_pop32_covered_c00
 .venv/bin/python -m calibrated_kabsch estimate --trial <shard or trial> --model <model folder> --holds <holds shard> --out <folder>
 .venv/bin/python -m calibrated_kabsch experiment dry-run configs/experiments/e0_strict.json
 .venv/bin/python -m calibrated_kabsch experiment run configs/experiments/e0_strict.json
@@ -262,7 +262,7 @@ A config with a `stress` key disturbs the tracking of the test bodies and writes
 without an estimate and band coverage per disturbance, level, fit, method and K. The levels are test settings, not measurements:
 
 ```
-.venv/bin/python -m calibrated_kabsch experiment run configs/experiments/stress_strict.json   # about 4 min
+.venv/bin/python -m calibrated_kabsch experiment run configs/experiments/stress_covered.json   # about 4 min
 ```
 
 `preview` is the quick look at one test body: it fits on the `body:train` bodies, corrects the test body with its holds, and
@@ -273,7 +273,8 @@ without an estimate and band coverage per disturbance, level, fit, method and K.
 .venv/bin/python -m calibrated_kabsch preview [--dataset <name>] --body <id>   # only the numbers
 ```
 
-SKEL bodies with the strict tattoo placement (`skel_pop32_strict_c00`, `paths.MAIN_DATASET`) are the default. Stand-in datasets are
+SKEL bodies with the strict tattoo placement and the bone kept under the skin (`skel_pop32_covered_c00`, `paths.MAIN_DATASET`)
+are the default; `skel_pop32_strict_c00` is the same without the skin repair (`sim/skin_cover.py`). Stand-in datasets are
 for tests, CI and quick checks; their label calls them the CI and no-licence fallback. Everything is synthetic with ASSUMED
 amplitudes, oracle calibration and simulator holds: TRACKING-ONLY.
 

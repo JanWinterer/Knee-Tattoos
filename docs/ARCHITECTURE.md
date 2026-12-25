@@ -26,6 +26,7 @@ error from many simulated bodies (the prior) and from K extra calibration holds 
 
 ```
 sim/ + configs/datasets/     bodies, motions, skin artefacts     generate      -> output/.../datasets/<name>/
+  sim/skin_cover.py          keeps the bone under the skin: moves skin only, never bone or truth
 learning/                    prior, tuning, noise, one model     fit           -> outputs/models/<name>/
 experiments/evaluate.py      the loop: fold -> body -> method, K
 experiments/runner.py        all methods and K of one config     experiment run -> outputs/experiments/<name>/<hash>/
@@ -52,7 +53,8 @@ knee_viz/viewers/explorer.py        all of it as one payload, compressed per bod
 templates/explorer.html + static/explorer/   app.js (selectors, values), scene.js (3D), results.js (tabs), plot.js, unpack.js
 ```
 
-`python -m knee_viz explorer` writes one HTML file. A tab without saved results says "Not shown".
+`python -m knee_viz explorer` writes one HTML file. A tab without saved results says "Not shown"; a
+before/after tab (`TWINS` in `results.py`) appears only when the run has both datasets.
 
 ## Packages
 
@@ -79,7 +81,7 @@ see the truth, and figures can never compute a new result.
 | a stress test | one function and one line in `STRESSES` (`experiments/stress.py`); then name it with its levels under `stress` in a config |
 | a method on the demo page | its line in `SAVED_AS` (`experiments/viewer_predictions.py`) and in `METHODS` and `SAVED_AS` (`viz/knee_viz/viewers/explorer.py`); then `viewer-files` again |
 | a tab on the demo page | a table in `knee_viz/results.py`, a line in `result_tables` (`viewers/explorer.py`), an entry in `TABS` (`static/explorer/results.js`) |
-| a dataset variant | one JSON in `configs/datasets/` with `extends` and only what differs (e.g. `skin_scale`, `mixes`); then `generate --config <file>` |
+| a dataset variant | one JSON in `configs/datasets/` with `extends` and only what differs (e.g. `skin_scale`, `mixes`, `skin_cover`); then `generate --config <file>` |
 | a skin artefact or a recording error | one file in `sim/artefacts/` with `FAMILY`, one line in `registry.py`, one JSON in `configs/artefacts/` whose notes say ASSUMED |
 | a rigid fit | one entry in `FITTERS` (`core/segment_fit.py`); outlier handling: `core/robust/` |
 | a real calibration | one file in `core/calibration/`, one entry in `CALIBRATIONS` (`pipeline.py`) |

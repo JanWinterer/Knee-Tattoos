@@ -32,6 +32,7 @@ SD_DEG = 0.4
 T_WORLD_CAM = se3_exp(np.array([0.3, -0.2, 0.5, 0.1, 0.9, 1.5]))  # any camera pose
 TETRA = np.array([[0, 0, 0], [0.02, 0, 0], [0, 0.02, 0], [0, 0, 0.02]])
 TETRA_FACES = np.array([[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]])
+TISSUE_MM = np.array([[12.0], [4.5]])  # thinnest tissue over femur and tibia, one more mm per frame
 STORY = '# Story\n\n## The limit\n\nThe **shared** slide.\n\n## Findings so far\n\n1. **One hold** helps.\n2. Two.\n\n## Next\n'
 
 
@@ -119,7 +120,8 @@ def write_viewer_files(root: Path) -> Path:
             skin = np.random.default_rng(P).normal(0, 0.05, (P, 6, 3)) + [0, 0.9, 0]
             bones = {f'{b}_{k}': v for b in ('femur', 'tibia') for k, v in (('verts', TETRA), ('faces', TETRA_FACES))}
             faces = np.array([[0, 1, 2], [3, 4, 5]])
-            np.savez(path, frames=np.arange(P), T_world_cam=T_WORLD_CAM, skin_verts=skin, skin_faces=faces, **bones)
+            skin = {'skin_verts': skin, 'skin_faces': faces, 'tissue_mm': TISSUE_MM + np.arange(P)}
+            np.savez(path, frames=np.arange(P), T_world_cam=T_WORLD_CAM, **skin, **bones)
             path.with_suffix('.json').write_text(json.dumps({'config_hash': HASH}))
     return root
 
@@ -179,7 +181,7 @@ def write_inputs(root: Path) -> ExplorerInputs:
     runs = root / 'experiments'
     e0, coverage, stress, sta_off = (runner_folder(runs, n) for n in ('e0', 'coverage', 'stress', 'sta_off'))
     write_summary(e0, DATASET)
-    write_errors(e0, {'toy_c00': 4.0, DATASET: 5.0})
+    write_errors(e0, {'toy_c00': 4.0, DATASET: 5.0, 'toy_covered_c00': 6.0})
     write_summary(coverage, DATASET)
     write_stress(stress)
     write_errors(sta_off, {DATASET: 5.0, 'toy_strict_sta_off': 1.0})

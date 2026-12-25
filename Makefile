@@ -79,9 +79,9 @@ demo:
 # Main demo: the same page from the saved SKEL results on this machine, no recompute (README, "Demo", says how they are
 # made). OPEN= builds the page without opening the browser (timing, CI).
 OPEN ?= --open
-SKEL_FILES := output/calibrated_kabsch/viewer/skel_pop32_strict_c00
+SKEL_FILES := output/calibrated_kabsch/viewer/skel_pop32_covered_c00
 demo-skel:
-	@test -d $(SKEL_FILES) -a -d outputs/experiments/e0_strict -a -d outputs/experiments/stress_strict || { \
-		echo 'make demo-skel needs the saved SKEL results ($(SKEL_FILES), outputs/experiments/{e0_strict*,stress_strict}).'; \
+	@test -d $(SKEL_FILES) -a -d outputs/experiments/e0_covered -a -d outputs/experiments/stress_covered || { \
+		echo 'make demo-skel needs the saved SKEL results ($(SKEL_FILES), outputs/experiments/{e0_covered*,stress_covered}).'; \
 		echo 'README, "Demo", says how to make them. Without the SKEL licence run make demo (stand-in fallback).'; exit 2; }
 	$(PY) -m knee_viz explorer --out outputs/viz/demo_skel.html $(OPEN)

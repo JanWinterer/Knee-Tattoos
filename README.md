@@ -49,7 +49,7 @@ What the page shows. The selectors at the top (body, motion, extra holds K, valu
 | Part | Content |
 |---|---|
 | Leg in 3D | True and estimated bones, skin and tattoos of one of the 32 test bodies. Playback, camera views, error drawn ×5 or ×10, picture as PNG |
-| Values at the frame | Truth, estimate and error of all six DOFs and the joint centre per method, tattoos seen, fit residual, warnings |
+| Values at the frame | Truth, estimate and error of all six DOFs and the joint centre per method, tattoos seen, fit residual, thinnest tissue over the bone (negative: bone outside the skin), warnings |
 | Values over time | The chosen value with its 95 % band, small charts of all others. All values of the motion as CSV |
 | Findings | The limit and the findings of `docs/plan/STORY.md` |
 | Error and holds | RMSE against K: all bodies, the chosen body, and every body side by side |
@@ -57,15 +57,22 @@ What the page shows. The selectors at the top (body, motion, extra holds K, valu
 | Uncertainty bands | How often the truth falls inside the 68 % and 95 % bands |
 | Bad tracking | Camera noise, missing tattoos, outliers and fewer tattoos: error, frames without an estimate, and the 95 % band, for three fits |
 | No skin artefacts | The same run with every skin-artefact model switched off |
-| Tattoo placement | The first tattoo layout against the strict one |
+| Bone under the skin | Errors before and after the skin repair that keeps the bone inside the leg, and the thinnest tissue over the bone of every body |
 
 Every tab offers its numbers as a table and as CSV, and names the saved run they come from.
+
+The page shows the repaired legs (`skel_pop32_covered_c00`: `sim/skin_cover.py` keeps the bone under the skin, reasons in `docs/plan/STORY.md`). The legs before the repair are still there; their page also has a tab "Tattoo placement", the first tattoo layout against the strict one:
+
+```bash
+.venv/bin/python -m knee_viz explorer --dataset skel_pop32_strict_c00 --e0 e0_strict --coverage e0_strict_coverage \
+  --stress stress_strict --sta-off e0_strict_sta_off --story none --out outputs/viz/demo_skel_before_repair.html
+```
 
 `make demo-skel` reads saved results. On a machine with the SKEL licence and the datasets they are made with (about 35 min in all):
 
 ```bash
-.venv/bin/python -m calibrated_kabsch viewer-files --dataset skel_pop32_strict_c00
-for e in e0_strict e0_strict_coverage e0_strict_sta_off stress_strict; do
+.venv/bin/python -m calibrated_kabsch viewer-files --dataset skel_pop32_covered_c00
+for e in e0_covered e0_covered_coverage e0_covered_sta_off stress_covered; do
   .venv/bin/python -m calibrated_kabsch experiment run configs/experiments/$e.json
 done
 ```

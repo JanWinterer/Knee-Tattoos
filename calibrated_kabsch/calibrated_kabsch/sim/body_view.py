@@ -9,13 +9,13 @@ predictions were made on.
 Only the leg is kept: the skin vertices whose bone label is the femur or the tibia of the side, the faces among
 them, and the femur and tibia bone meshes in their true bone frame at frame 0 (anatomical frames,
 data.skel.true_bone_frames). Coordinates: SKEL world (metres, y up); T_world_cam moves the shard's camera-frame
-poses into it. The stand-in body has the same arrays (sim/standin.py).
+poses into it. The stand-in body has the same arrays (sim/standin.py) but tissue_mm.
 
 File <out>/<body>__<motion>.npz: skin_verts (P, V, 3) float32 with the skin artefacts, skin_faces (F, 3),
 tattoo_index (N,) into skin_verts (strict layouts: the vertex of the tattoo's triangle with the largest weight, a
 display anchor), femur_verts and tibia_verts (local, float32), femur_faces, tibia_faces,
-T_world_cam (4, 4), true_B_F and true_B_T (P, 4, 4) world, frames (P,), tissue_mm (P,) the thinnest tissue over the
-bones (negative: bone outside the skin, sim/skin_cover.py); and a JSON next to it with body_id, motion,
+T_world_cam (4, 4), true_B_F and true_B_T (P, 4, 4) world, frames (P,), tissue_mm (2, P) the thinnest tissue over
+femur and tibia (negative: bone outside the skin, sim/skin_cover.py); and a JSON next to it with body_id, motion,
 dataset, config_hash, the check's largest difference.
 """
 
@@ -172,8 +172,9 @@ def view_arrays(config, manifest, shard: dict, body, index: int, layout, npz: di
         'true_B_F': B_F,
         'true_B_T': B_T,
         'frames': np.arange(len(verts)),
-        'tissue_mm': (1000.0 * tissue_over_bone(skin)).astype(np.float32),
     }
+    if config.generator == 'skel':  # the stand-in's skin is simple tubes: its thickness says nothing
+        arrays['tissue_mm'] = (1000.0 * tissue_over_bone(skin)).astype(np.float32)
     record = {
         'format_version': FORMAT_VERSION,
         'body_id': body_id,

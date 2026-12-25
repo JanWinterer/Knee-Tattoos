@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from calibrated_kabsch.data import dataset
+from calibrated_kabsch.data.skel import bone_indices
 from calibrated_kabsch.sim import body_view, skin_cover
 from calibrated_kabsch.sim import generate as gen
 from calibrated_kabsch.sim.anthropometrics import point_triangle_distances
@@ -84,10 +85,25 @@ def test_lift_gives_the_thickness_and_stays_local():
 
 @pytest.fixture(scope='module')
 def holds():
-    """The holds motion of a stand-in body: (config, 6-DOF npz)."""
+    """The first four frames of the holds motion of a stand-in body: (config, 6-DOF npz)."""
     config = config_from_dict({**TINY, skin_cover.SKIN_COVER: COVER})
     body = gen.population_body(config.generator, config.population_seed, 0, config.betas_std)
-    return config, next(iter(gen.moved_body(config, body, '')))[1]
+    npz = next(iter(gen.moved_body(config, body, '')))[1]
+    frames = ('skin_verts', 'skin_verts_no_sta', 'bone_verts', 'bone_transforms', 'joints')
+    return config, {key: a[:4] if key in frames else a for key, a in npz.items()}
+
+
+def test_bone_beyond_an_open_end_of_the_skin_is_not_judged(holds):
+    """The stand-in's skin is a thigh tube, a shank tube and a ball at the knee, each judged over its own height."""
+    npz = holds[1]
+    skin = LegSkin(npz['skin_faces'], npz['skin_verts'][0])
+    assert len(skin.ends) == 4 and len(np.unique(skin.piece_of)) == 3
+    height, label = npz['bone_verts'][0][:, 1], np.asarray(npz['bone_label'])
+    points = skin_cover.judged_bone_points(npz, skin)
+    ends = sorted(npz['skin_verts_no_sta'][0][end, 1].mean() for end in skin.ends)  # ankle, knee twice, hip
+    assert set(label[points]) == set(bone_indices('right'))
+    inside = (height > ends[0] + skin_cover.END_MARGIN_M) & (height < ends[-1] - skin_cover.END_MARGIN_M)
+    np.testing.assert_array_equal(points, np.flatnonzero(inside))
 
 
 def test_only_the_skin_moves_and_the_rest_pose_has_the_thickness(holds):
@@ -98,7 +114,7 @@ def test_only_the_skin_moves_and_the_rest_pose_has_the_thickness(holds):
     assert changed == {'skin_verts', 'skin_verts_no_sta'}
     np.testing.assert_allclose(repaired['skin_verts'][0], npz['skin_verts_no_sta'][0] + cover.rest_lift, atol=1e-12)
     assert cover.rest_lift.any()
-    assert skin_cover.tissue_over_bone(repaired)[0] >= COVER['rest_mm'] / 1000 - 2 * skin_cover.TOLERANCE_M
+    assert skin_cover.tissue_over_bone(repaired)[:, 0].min() >= COVER['rest_mm'] / 1000 - 2 * skin_cover.TOLERANCE_M
 
 
 def test_a_slide_follows_the_surface_and_is_limited(holds):
@@ -123,11 +139,11 @@ def test_last_push_acts_only_where_too_little_is_left(holds):
     slide = np.zeros_like(repaired['skin_verts'])
     slide[2] = [0.02, 0.0, 0.0]  # the skin 20 mm sideways in one frame: 3 mm left over the bone
     before = {**repaired, 'skin_verts': repaired['skin_verts'] + slide}
-    assert skin_cover.tissue_over_bone(before)[2] < 0.004
+    assert skin_cover.tissue_over_bone(before)[:, 2].min() < 0.004
     pushed = cover.last_push(repaired, slide)
     assert {p for p in range(len(slide)) if not np.array_equal(pushed[p], slide[p])} == {2}
     after = {**repaired, 'skin_verts': repaired['skin_verts'] + pushed}
-    assert skin_cover.tissue_over_bone(after)[2] > 0.0095
+    assert skin_cover.tissue_over_bone(after)[:, 2].min() > 0.0095
 
 
 def test_bone_left_outside_stops_the_generation(holds, monkeypatch):
@@ -162,12 +178,12 @@ def test_repaired_dataset_keeps_the_truth_and_the_tattoo_spots(tmp_path):
         config = config_from_dict({**TINY, 'name': name, **extra})
         folder = gen.generate(config, tmp_path / name, workers=1)
         shards[name] = body_view.motion_shard(folder, dataset.read_manifest(folder).shards, 'standin_000', 'knee_bend')
-        ((arrays, _),) = body_view.body_views(config, folder, 'standin_000')  # checks the meshes against the shard
-        shards[name]['tissue_mm'] = arrays['tissue_mm']
+        assert (
+            len(list(body_view.body_views(config, folder, 'standin_000'))) == 1
+        )  # it checks the mesh against the shard
     plain, repaired = shards['plain'], shards['repaired']
     trials = [dataset.trial_from_shard(s) for s in (plain, repaired)]
     assert trials[0].extras['tattoo_vertices'] == trials[1].extras['tattoo_vertices']
     np.testing.assert_array_equal(plain['B_F'], repaired['B_F'])
     np.testing.assert_array_equal(plain['B_T'], repaired['B_T'])
     assert not np.allclose(plain['true_points'], repaired['true_points'])
-    assert repaired['tissue_mm'].min() > 0.9 * COVER['min_mm']

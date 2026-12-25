@@ -11,9 +11,10 @@ puts it minus where the true femur does, in the true femur's axes (X right, Y an
 
 Each body is one compressed block (payload.Pack), opened when it is selected. Names in the pack, per motion '<m>/':
 truth (6, P) true DOF values; error (R, 9, P) six DOFs and three joint centre components per run R; sd (R, 2, P)
-predictive sd of flexion and varus; flag (R, P); status (P,) index into statuses; rms (2, P) fit residual mm; true_R
-(2, 9, P), true_t (2, 3, P), R (R, 2, 9, P), t (R, 2, 3, P) bone poses; markers (N, 3, P); skin (V, 3, P). Per body:
-skin_faces (3, F), femur (3, V), femur_faces, tibia, tibia_faces.
+predictive sd of flexion and varus; flag (R, P); status (P,) index into statuses; rms (2, P) fit residual mm; tissue (2, P)
+thinnest tissue over femur and tibia mm, negative where bone is outside the skin, NaN if not saved; true_R (2, 9, P),
+true_t (2, 3, P), R (R, 2, 9, P), t (R, 2, 3, P) bone poses; markers (N, 3, P); skin (V, 3, P). Per body: skin_faces
+(3, F), femur (3, V), femur_faces, tibia, tibia_faces.
 """
 
 from __future__ import annotations
@@ -66,7 +67,7 @@ class ExplorerInputs:
     """Saved results the page is built from. A folder that is None leaves its tab empty, and the tab says so."""
 
     files: Path  # viewer files of one dataset: predictions/ and mesh/
-    e0: Path | None = None  # runner folder with the dataset: floor, knee-angle bands, old layout against strict
+    e0: Path | None = None  # runner folder with the dataset: floor, knee-angle bands, before/after tables
     coverage: Path | None = None
     stress: Path | None = None
     sta_off: Path | None = None
@@ -116,6 +117,11 @@ def add_poses(pack: Pack, prefix: str, poses: np.ndarray) -> None:
     pack.add(f'{prefix}t', np.moveaxis(poses[..., :3, 3], -2, -1), STEP_BONE_M)
 
 
+def tissue_of(mesh: dict) -> np.ndarray:
+    """(2, P) mm: the thinnest tissue over the femur and the tibia; NaN for mesh files saved without it."""
+    return mesh.get('tissue_mm', np.full((2, len(mesh['frames'])), np.nan))
+
+
 def add_motion(pack: Pack, motion: str, pred: dict, mesh: dict, record: dict, runs: list, statuses: list[str]):
     """One motion of a body into its pack; returns the (R, 9, P) errors."""
     key = f'{motion}__'
@@ -137,6 +143,7 @@ def add_motion(pack: Pack, motion: str, pred: dict, mesh: dict, record: dict, ru
     pack.add_ints(m + 'flag', np.stack([pred[f'{key}{n}__flags'] for n in names]))
     pack.add_ints(m + 'status', np.array([statuses.index(s) for s in pred[key + 'status']]))
     pack.add(m + 'rms', np.stack([pred[f'{key}rms_mm__{seg}'] for seg in SEGMENTS]), STEP_VALUE)
+    pack.add(m + 'tissue', tissue_of(mesh), STEP_VALUE)
     add_poses(pack, m + 'true_', T_wc @ np.stack([true[seg] for seg in SEGMENTS]))
     add_poses(pack, m, T_wc @ np.stack([[pred[f'{key}{n}__{seg}'] for seg in SEGMENTS] for n in names]))
     markers = np.einsum('ij,pnj->nip', T_wc[:3, :3], pred[key + 'markers']) + T_wc[:3, 3][None, :, None]
@@ -145,15 +152,15 @@ def add_motion(pack: Pack, motion: str, pred: dict, mesh: dict, record: dict, ru
     return errors
 
 
-def body_payload(folder: Path, body: str, index: dict, rank: dict) -> tuple[dict, list[dict]]:
-    """(page data of one body, its rows of the error table)."""
+def body_payload(folder: Path, body: str, index: dict, rank: dict) -> tuple[dict, list[dict], list[dict]]:
+    """(page data of one body, its rows of the error table, its rows of the tissue table)."""
     record = read_json(folder / 'predictions' / f'{body}.json')
     pred = dict(np.load(folder / 'predictions' / f'{body}.npz'))
     if f'{record["motions"][0]}__status' not in pred:
         raise ValueError(f'{folder}: older viewer files; run python -m calibrated_kabsch viewer-files again')
     runs = runs_of(record, index['holds'])
     statuses = sorted({str(s) for m in record['motions'] for s in pred[f'{m}__status']} | {'OK'})
-    pack, errors, frames = Pack(), [], {}
+    pack, errors, tissue, frames = Pack(), [], [], {}
     for motion in record['motions']:
         path = folder / 'mesh' / f'{body}__{motion}.npz'
         mesh_record = read_json(path.with_suffix('.json'))
@@ -162,6 +169,7 @@ def body_payload(folder: Path, body: str, index: dict, rank: dict) -> tuple[dict
                 raise ValueError(f'{body}: {name} config hash {found[:12]}, the index has {index["config_hash"][:12]}')
         mesh = dict(np.load(path))
         errors.append(add_motion(pack, motion, pred, mesh, record, runs, statuses))
+        tissue += tissue_rows(body, motion, tissue_of(mesh))
         frames[motion] = len(mesh['frames'])
     for part in ('femur', 'tibia'):
         pack.add(part, mesh[f'{part}_verts'].T, STEP_BONE_M)
@@ -177,7 +185,23 @@ def body_payload(folder: Path, body: str, index: dict, rank: dict) -> tuple[dict
         'holds': [[h['nominal_deg'], round(h['true_flexion_deg'], 2)] for h in record['holds']],
         'pack': pack.encoded(),
     }
-    return data, error_rows(body, runs, np.concatenate(errors, axis=-1))
+    return data, error_rows(body, runs, np.concatenate(errors, axis=-1)), tissue
+
+
+def tissue_rows(body: str, motion: str, tissue_mm: np.ndarray) -> list[dict]:
+    """Thinnest tissue over each bone in one motion, and the frames where the bone is outside the skin."""
+    return [
+        {
+            'body': body,
+            'motion': motion,
+            'bone': seg,
+            'thinnest_mm': mm.min(),
+            'frames_outside': np.sum(mm < 0),
+            'n': len(mm),
+        }
+        for seg, mm in zip(SEGMENTS, tissue_mm, strict=True)
+        if np.isfinite(mm).all()
+    ]
 
 
 def error_rows(body: str, runs: list, errors: np.ndarray) -> list[dict]:
@@ -212,19 +236,23 @@ def table_payload(table: pd.DataFrame, source: str) -> dict:
     return {'source': source, 'columns': list(table.columns), 'rows': rows}
 
 
-def result_tables(inputs: ExplorerInputs, dataset: str, vs_k: pd.DataFrame) -> dict:
+def result_tables(inputs: ExplorerInputs, dataset: str, vs_k: pd.DataFrame, tissue: pd.DataFrame) -> dict:
     """Tab id -> table, or None where this run has no such result. Every run must include the dataset of the page."""
     for folder in (inputs.e0, inputs.coverage, inputs.stress, inputs.sta_off):
         if folder is not None:
             results.check_dataset(folder, dataset)
-    out = dict.fromkeys(('floor', 'bands', 'coverage', 'stress', 'sta_off', 'layout'))
-    out['vs_k'] = table_payload(vs_k, f'viewer files {inputs.files.name}, every body and motion')
+    out = dict.fromkeys(('floor', 'bands', 'coverage', 'stress', 'sta_off', 'tissue', *results.TWINS))
+    line = f'viewer files {inputs.files.name}, every body and motion'
+    out['vs_k'] = table_payload(vs_k, line)
+    if len(tissue):
+        out['tissue'] = table_payload(tissue, line)
     if inputs.e0 is not None:
         line = results.source_line(inputs.e0)
         out['floor'] = table_payload(results.floor_table(inputs.e0, dataset), line)
         out['bands'] = table_payload(results.band_table(inputs.e0, dataset), line)
-        layouts = results.old_vs_strict_table(inputs.e0)
-        out['layout'] = table_payload(layouts, line) if len(layouts) else None
+        for which in results.TWINS:
+            twins = results.twins_table(inputs.e0, which)
+            out[which] = table_payload(twins, line) if len(twins) else None
     for name, folder, read in (
         ('coverage', inputs.coverage, results.coverage_table),
         ('stress', inputs.stress, results.stress_table),
@@ -239,10 +267,11 @@ def explorer_payload(inputs: ExplorerInputs) -> dict:
     """The data of the page (module docstring)."""
     index = read_json(inputs.files / 'predictions' / 'predictions.json')
     ranking = pd.read_csv(inputs.files / 'predictions' / 'ranking.csv').set_index('body_id')
-    bodies, rows = {}, []
+    bodies, rows, tissue = {}, [], []
     for body in index['bodies']:
-        bodies[body], part = body_payload(inputs.files, body, index, ranking.loc[body])
-        rows += part
+        bodies[body], errors, thinnest = body_payload(inputs.files, body, index, ranking.loc[body])
+        rows += errors
+        tissue += thinnest
     policy = {d['id']: WITHHOLD if d['id'] == 'jc_mm' else policy_of(d['id']) for d in DOFS}
     return {
         'title': inputs.title,
@@ -258,7 +287,7 @@ def explorer_payload(inputs: ExplorerInputs) -> dict:
         'methods': METHODS,
         'dofs': [{**d, 'policy': policy[d['id']]} for d in DOFS],
         'bodies': bodies,
-        'results': result_tables(inputs, index['dataset'], vs_k_table(rows)),
+        'results': result_tables(inputs, index['dataset'], vs_k_table(rows), pd.DataFrame(tissue)),
         'story': None if inputs.story is None else results.story_points(inputs.story),
     }
 

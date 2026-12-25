@@ -20,6 +20,7 @@ function errorOf(r, dof) {   // estimate minus truth per frame; the joint centre
 const truthOf = dof => dof === JC ? null : row(arr('truth'), SIX.indexOf(dof));
 function sdOf(r, dof) { const i = ['flexion_deg', 'varus_deg'].indexOf(dof); if (i < 0) return null; const sd = row(arr('sd'), 2 * r + i); return sd.some(Number.isFinite) ? sd : null; }
 const seen = seg => { const m = arr('markers'); return Array.from({length: frames()}, (_, p) => meta.segments.reduce((n, s, i) => n + (s === seg && Number.isFinite(m.data[3 * i * m.P + p])), 0)); };
+const hasTissue = () => arr('tissue').data.some(Number.isFinite);   // older mesh files have none
 const placed = seg => meta.segments.filter(s => s === seg).length;
 
 /* selectors */
@@ -82,6 +83,7 @@ function drawValues(p) {
   }
   $('#values thead').replaceChildren(head); $('#values tbody').replaceChildren(...body);
   const rms = arr('rms'), rows = [['Tattoos seen', ...['FEMUR', 'TIBIA'].map(s => `${tracks[s][p]} of ${placed(s)}`)], ['Fit residual (mm)', fmt(row(rms, 0)[p], 2), fmt(row(rms, 1)[p], 2)]];
+  if (hasTissue()) rows.push(['Thinnest tissue over the bone (mm)', ...[0, 1].map(s => num(row(arr('tissue'), s)[p]))]);
   $('#tracking tbody').replaceChildren(...rows.map(r => { const tr = el('tr'); r.forEach(v => tr.append(el('td', {}, v))); return tr; }));
   const code = meta.statuses[arr('status').data[p]], out = runs.filter(([, r]) => row(arr('flag'), r)[p]).map(([m]) => METHOD[m].name), s = $('#status');
   s.className = code === 'OK' && !out.length ? '' : 'alert';
@@ -110,6 +112,7 @@ function drawTime() {
   for (const q of DATA.dofs) { const c = card(all, `${q.name}${q.id === JC ? '' : ' error'} (${q.unit})`, {series: errors(q.id), unit: unitOf(q.id), xName: ''}, q.id); c.classList.add('pickable'); if (q.id === d) c.classList.add('sel'); c.querySelector('h3').onclick = () => { state.dof = q.id; refresh(); }; }
   card(all, 'Fit residual (mm), femur solid, tibia faint', {series: ['FEMUR', 'TIBIA'].map((s, i) => ({name: s === 'FEMUR' ? 'Femur' : 'Tibia', color: '--truth', opacity: i ? 0.45 : 1, y: Array.from(row(arr('rms'), i))})), unit: ' mm', xName: ''});
   card(all, 'Tattoos seen, femur solid, tibia faint', {series: ['FEMUR', 'TIBIA'].map((s, i) => ({name: s === 'FEMUR' ? 'Femur' : 'Tibia', color: '--truth', opacity: i ? 0.45 : 1, y: tracks[s]})), digits: 0, xName: ''});
+  if (hasTissue()) card(all, 'Thinnest tissue over the bone (mm), femur solid, tibia faint. Below 0: bone outside the skin', {series: ['FEMUR', 'TIBIA'].map((s, i) => ({name: s === 'FEMUR' ? 'Femur' : 'Tibia', color: '--truth', opacity: i ? 0.45 : 1, y: Array.from(row(arr('tissue'), i))})), unit: ' mm', digits: 1, xName: ''});
   drawAll();
 }
 
@@ -121,9 +124,9 @@ function draw3d() { leg.setFrame(state.frame, activeRuns(), state.show, state.ma
 function setFrame(p) { state.frame = p; $('#seek').value = p; cursors.forEach(c => c.cursor(p)); drawValues(p); draw3d(); keepAddress(); }
 
 function motionTable() {   // every value of the motion shown, for the CSV download
-  const runs = Object.entries(activeRuns()), columns = ['frame', 'status', 'tattoos_femur', 'tattoos_tibia', 'residual_femur_mm', 'residual_tibia_mm', ...SIX.map(d => `true_${d}`)], get_ = [], round = v => fin(v) ? +v.toFixed(3) : null;
+  const runs = Object.entries(activeRuns()), columns = ['frame', 'status', 'tattoos_femur', 'tattoos_tibia', 'residual_femur_mm', 'residual_tibia_mm', 'tissue_femur_mm', 'tissue_tibia_mm', ...SIX.map(d => `true_${d}`)], get_ = [], round = v => fin(v) ? +v.toFixed(3) : null;
   for (const [m, r] of runs) { for (const d of VALUES) { columns.push(`${m}_error_${d}`); const e = errorOf(r, d); get_.push(p => round(e[p])); } for (const d of ['flexion_deg', 'varus_deg']) { const sd = sdOf(r, d); if (sd) { columns.push(`${m}_sd_${d}`); get_.push(p => round(sd[p])); } } }
-  return {columns, rows: Array.from({length: frames()}, (_, p) => [p, meta.statuses[arr('status').data[p]], tracks.FEMUR[p], tracks.TIBIA[p], round(row(arr('rms'), 0)[p]), round(row(arr('rms'), 1)[p]), ...SIX.map(d => round(truthOf(d)[p])), ...get_.map(f => f(p))])};
+  return {columns, rows: Array.from({length: frames()}, (_, p) => [p, meta.statuses[arr('status').data[p]], tracks.FEMUR[p], tracks.TIBIA[p], round(row(arr('rms'), 0)[p]), round(row(arr('rms'), 1)[p]), round(row(arr('tissue'), 0)[p]), round(row(arr('tissue'), 1)[p]), ...SIX.map(d => round(truthOf(d)[p])), ...get_.map(f => f(p))])};
 }
 $('#csv').onclick = () => download(`${state.body}_${state.motion}_K${state.k}.csv`, csvText(motionTable()));
 $('#picture').onclick = () => { const a = el('a', {download: `${state.body}_${state.motion}_K${state.k}_frame${state.frame}.png`}); a.href = leg.picture(); a.click(); };
@@ -139,7 +142,7 @@ document.addEventListener('keydown', e => { if (e.target.closest('input,select,b
 document.title = DATA.title; $('#title').textContent = DATA.title; DATA.labels.forEach(t => $('#labels').append(el('span', {}, t)));
 $('#lede').textContent = `${DATA.note ? DATA.note + ' ' : ''}Simulated skin on simulated bodies, dataset ${DATA.dataset}. Artefact sizes are assumed, not measured. The calibration uses the true bone poses of the simulator, so only the error of the tracking method is shown.`;
 $('#foot').append(el('p', {}, `${DATA.label}. Config ${DATA.config_hash.slice(0, 12)}. Every estimate comes from a model that never saw the body it is tested on.`), el('p', {}, 'Joint centre distance: how far the estimated femur puts the knee centre from where the true femur has it. Rotation, translations and the joint centre are a diagnostic display, not a result; hover a badge for its reporting rule.'));
-for (const id in TABS) { const b = el('button', {type: 'button', role: 'tab', 'data-tab': id}, TABS[id].name); b.onclick = () => { state.tab = id; drawTab(); keepAddress(); }; $('#tabs').append(b); }
+for (const id in TABS) { if (TABS[id].optional && TABS[id].tables.some(t => !TABLES[t])) continue; const b = el('button', {type: 'button', role: 'tab', 'data-tab': id}, TABS[id].name); b.onclick = () => { state.tab = id; drawTab(); keepAddress(); }; $('#tabs').append(b); }
 const H = new URLSearchParams(location.hash.slice(1)), number = (key, ok) => { const v = Number(H.get(key)); if (H.has(key) && ok(v)) state[key] = v; };
 if (H.get('body') in DATA.bodies) state.body = H.get('body'); if (motions.includes(H.get('motion'))) state.motion = H.get('motion'); if (H.get('dof') in DOF) state.dof = H.get('dof');
 if (H.get('view') in VIEWS) state.view = H.get('view'); if (H.get('tab') in TABS) state.tab = H.get('tab'); if (H.has('fit')) state.fit = H.get('fit');

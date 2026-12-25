@@ -81,7 +81,11 @@ def test_the_values_at_a_frame_are_the_saved_ones(used):
     assert shown(step, 'Varus') == ['2.0°', *['1.8 -0.25'] * 3]
     assert shown(step, 'Lateral shift')[0] == '0.0 mm'
     assert shown(step, 'Joint centre') == ['', *['3.00 off'] * 3]
-    assert step['tracking'] == [['Tattoos seen', '2 of 2', '2 of 2'], ['Fit residual (mm)', '1.25', '1.50']]
+    assert step['tracking'] == [
+        ['Tattoos seen', '2 of 2', '2 of 2'],
+        ['Fit residual (mm)', '1.25', '1.50'],
+        ['Thinnest tissue over the bone (mm)', '14.0', '6.5'],
+    ]
     assert step['status'] == 'outside the calibrated flexion range: Holds only'
     assert step['info'].startswith('Calibrated at 0°, 90° of flexion.')
     other = used['other motion']
@@ -136,11 +140,14 @@ def test_csv_holds_every_value_of_the_motion(used):
 
 def test_every_result_tab_shows_its_charts(used):
     tabs = used['tabs']
-    assert list(tabs) == ['findings', 'vs_k', 'bands', 'coverage', 'stress', 'sta_off', 'layout']
+    assert list(tabs) == ['findings', 'vs_k', 'bands', 'coverage', 'stress', 'sta_off', 'cover', 'layout']
     assert '<strong>' not in tabs['findings']['text'] and 'One hold helps.' in tabs['findings']['text']
     for name, tab in tabs.items():
         assert 'Not shown' not in tab['text'] and tab['charts'] == tab['drawn'], name
     assert tabs['layout']['titles'] == [f'Varus, RMSE (°): {which} layout, c00' for which in ('first', 'strict')]
+    cover = tabs['cover']['titles']
+    assert cover[:2] == ['Varus, RMSE (°): before, c00', 'Varus, RMSE (°): after, c00']
+    assert 'bone outside the skin in 0 of 2 bodies' in cover[2]
     assert tabs['sta_off']['titles'][1].endswith('all skin artefacts off')
     assert tabs['stress']['charts'] == 12 and 'share of frames without an estimate' in tabs['stress']['text']
     assert tabs['vs_k']['charts'] == 2 + 1 + 7
@@ -156,11 +163,12 @@ def test_hovering_and_clicking_a_chart(used):
 def test_the_address_sets_the_view_and_missing_results_are_named(tmp_path):
     lean = explorer.ExplorerInputs(ef.write_viewer_files(tmp_path / 'files'))
     steps = """<script>ready.then(() => { const pre = document.createElement('pre'); pre.id = 'selftest';
-      pre.textContent = JSON.stringify({state, panel: $('#panel').textContent}); document.body.append(pre); });</script>"""
+      pre.textContent = JSON.stringify({state, panel: $('#panel').textContent, tabs: [...$('#tabs').children].map(b => b.dataset.tab)}); document.body.append(pre); });</script>"""
     html = with_steps(explorer.write_explorer(lean, tmp_path / 'page.html'), steps)
     address = 'body=b1&motion=random&k=1&dof=ie_deg&frame=2&view=side&mag=5&tab=stress'
     dom, errors = open_page(html, address, tmp_path / 'profile', virtual_ms=2500)
     found = element_json(dom, 'selftest')
     assert not errors and found['panel'] == 'Not shown: this run has no saved results for this tab.'
+    assert found['tabs'] == ['findings', 'vs_k', 'bands', 'coverage', 'stress', 'sta_off']  # no comparison without data
     state = {key: str(found['state'][key]) for key in ('body', 'motion', 'k', 'dof', 'frame', 'view', 'mag', 'tab')}
     assert '&'.join(f'{k}={v}' for k, v in state.items()) == address

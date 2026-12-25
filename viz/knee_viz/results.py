@@ -19,7 +19,8 @@ import numpy as np
 import pandas as pd
 
 BANDS = ('-5..15', '15..30', '30..45', '45..60', '60..75', '75..90', '90..105')
-OLD_VS_STRICT_MOTIONS = ('exam', 'random')  # unchanged between the layouts
+# before/after table -> part of the dataset name before and after, and the motions both share (None: all)
+TWINS = {'layout': ('_', '_strict_', ('exam', 'random')), 'cover': ('_strict_', '_covered_', None)}
 BASE = ['method', 'holds', 'dof']
 
 
@@ -108,14 +109,16 @@ def stress_table(folder: Path) -> pd.DataFrame:
     return table.rename(columns=names).drop(columns=['n_bodies'])
 
 
-def old_vs_strict_table(e0: Path) -> pd.DataFrame:
-    """RMSE of each dataset that has a _strict twin in the run, and of the twin, on the motions both layouts share."""
+def twins_table(e0: Path, which: str) -> pd.DataFrame:
+    """RMSE of the datasets that are in the run before and after a change (TWINS: strict tattoo layout, skin repair)."""
+    before, after, motions = TWINS[which]
     columns = ['dataset', 'motion', 'method', 'holds', 'flexion_deg', 'varus_deg', 'ie_deg']
     errors = pd.read_csv(e0 / 'errors.csv', usecols=columns)
     names = set(errors['dataset'])
-    old = {d for d in names if any('_strict_' in s and s.replace('_strict_', '_') == d for s in names)}
-    strict = {s for s in names if '_strict_' in s and s.replace('_strict_', '_') in old}
-    rows = errors[errors['dataset'].isin(old | strict) & errors['motion'].isin(OLD_VS_STRICT_MOTIONS)]
+    pairs = {(name.replace(after, before), name) for name in names if after in name}
+    rows = errors[errors['dataset'].isin({name for pair in pairs if names.issuperset(pair) for name in pair})]
+    if motions is not None:
+        rows = rows[rows['motion'].isin(motions)]
     return errors_rmse(rows, ['dataset', 'method', 'holds'], ('flexion_deg', 'varus_deg', 'ie_deg'))
 
 

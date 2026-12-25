@@ -16,10 +16,10 @@ HELP = 'the demo page: every value of every test body, and all results (syntheti
 STORY = paths.REPO / 'docs' / 'plan' / 'STORY.md'
 PAGE = paths.REPO / 'outputs' / 'viz' / 'explorer.html'
 RESULTS = {
-    'e0': ('e0_strict', 'floor, knee-angle bands and tattoo placement'),
-    'coverage': ('e0_strict_coverage', 'uncertainty bands'),
-    'stress': ('stress_strict', 'bad tracking'),
-    'sta-off': ('e0_strict_sta_off', 'control without skin artefacts'),
+    'e0': ('e0_covered', 'floor, knee-angle bands, and before/after the skin repair'),
+    'coverage': ('e0_covered_coverage', 'uncertainty bands'),
+    'stress': ('stress_covered', 'bad tracking'),
+    'sta-off': ('e0_covered_sta_off', 'control without skin artefacts'),
 }
 
 

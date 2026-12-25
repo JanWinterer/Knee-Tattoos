@@ -86,15 +86,46 @@ def test_labels_policies_and_every_result_are_there(payload):
     policy = {d['id']: d['policy'] for d in payload['dofs']}
     assert policy['flexion_deg'] == 'REPORT' and policy['varus_deg'] == 'QUALIFY' and policy['ie_deg'] == 'CHANGE_ONLY'
     assert {policy[k] for k in ('ml_mm', 'ap_mm', 'pd_mm', 'jc_mm')} == {'WITHHOLD'}
-    assert set(payload['results']) == {'vs_k', 'floor', 'bands', 'coverage', 'stress', 'sta_off', 'layout'}
+    assert set(payload['results']) == {
+        'vs_k',
+        'floor',
+        'bands',
+        'coverage',
+        'stress',
+        'sta_off',
+        'layout',
+        'cover',
+        'tissue',
+    }
     assert all(payload['results'].values())
     assert payload['results']['stress']['source'] == 'stress (cccccccccccc)'
     json.dumps(payload, allow_nan=False)  # a NaN would not be JSON
 
 
+def test_tissue_over_the_bone_per_frame_and_per_body(payload, inputs, tmp_path):
+    np.testing.assert_allclose(
+        unpack(payload['bodies']['b1']['pack'], 'exam/tissue'), ef.TISSUE_MM + np.arange(5), atol=1e-3
+    )
+    table = payload['results']['tissue']
+    assert table['columns'] == ['body', 'motion', 'bone', 'thinnest_mm', 'frames_outside', 'n']
+    assert ['b1', 'random', 'TIBIA', 4.5, 0, 4] in table['rows'] and len(table['rows']) == 2 * 2 * 2
+    outside = explorer.tissue_rows('b', 'exam', np.array([[3.0, 2.0], [-1.5, 1.0]]))[1]
+    assert (outside['bone'], outside['thinnest_mm'], outside['frames_outside']) == ('TIBIA', -1.5, 1)
+    old = shutil.copytree(inputs.files, tmp_path / 'old_files')
+    for path in (old / 'mesh').glob('*.npz'):
+        np.savez(path, **{k: a for k, a in np.load(path).items() if k != 'tissue_mm'})
+    page = explorer.explorer_payload(explorer.ExplorerInputs(old))
+    assert page['results']['tissue'] is None and np.isnan(unpack(page['bodies']['b0']['pack'], 'exam/tissue')).all()
+
+
 def test_a_run_without_other_results_still_has_its_error_table(inputs):
     lean = explorer.explorer_payload(explorer.ExplorerInputs(inputs.files))
-    assert lean['results'].pop('vs_k') and not any(lean['results'].values()) and lean['story'] is None
+    assert (
+        lean['results'].pop('vs_k')
+        and lean['results'].pop('tissue')
+        and not any(lean['results'].values())
+        and lean['story'] is None
+    )
 
 
 def test_refuses_files_that_do_not_belong_together(inputs, tmp_path):

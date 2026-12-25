@@ -180,6 +180,10 @@ meaning, same mesh topology and vertex ids; geometry in float64) plus:
   settings. With the default config on the exam, the rigid slide dominates: up to about 24 mm (SKEL) or
   26 mm (stand-in) of skin displacement, because it rotates about the knee centre and grows with the
   distance from it. Bumps reach about 6 mm, the press 5 mm, the hysteresis 1 mm.
+- **Bone outside the skin.** SKEL's own shin comes through the skin at rest, and the rigid slide can push the skin through the
+  bone further down the leg. The generator here does not correct this. Population datasets do, with the setting `skin_cover`
+  (`sim/skin_cover.py`): it moves the skin only, so bones and truth stay as they are.
+- **No patella, and the femur and tibia meshes overlap a little at rest** (about 6 mm on the two bodies checked). Not corrected.
 - **SKEL hinge vs Grood-Suntay axis.** 0.93 deg, see deviation 1. Note that SKEL's own skin deformation
   for pure flexion belongs to SKEL's hinge; after the correction the bones follow the Grood-Suntay axis
   while the skin follows the blended correction.

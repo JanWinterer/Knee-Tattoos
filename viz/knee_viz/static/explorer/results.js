@@ -46,6 +46,7 @@ function kLines(find, ks, value = 'rmse') {
 const unitOf = d => DOF[d].unit === '°' ? '°' : ' mm';
 const kAxis = ks => ({x: ks, xTicks: ks.map(k => [k, String(k)]), xName: 'extra holds K', title: i => `K = ${ks[i]}`});
 
+/* optional: a before/after comparison, a tab only when the run has both datasets */
 const TABS = {
   findings: {name: 'Findings', build(out) {
     if (!DATA.story) { out.append(el('p', {class: 'empty'}, 'Not shown: the written findings are about the SKEL bodies (make demo-skel), and this run does not reproduce them.')); return null; }
@@ -119,11 +120,26 @@ const TABS = {
     const note = [], d = dofFor('sta_off', note); out.append(el('p', {class: 'sub'}, `A control: every skin-slide model switched off. The error that is left comes from the skin deformation of the SKEL body model, which all simulated bodies share. Whether real legs share such a pattern is not tested. ${note.join(' ')}`), legend(shown(), ['angle-space floor (a reference, never a result)']));
     pairs(out, 'sta_off', d, unique('sta_off', 'dataset').sort((a, b) => a.includes('sta_off') - b.includes('sta_off')), s => s.includes('sta_off') ? 'all skin artefacts off' : 'all skin artefacts on', 'two'); return 'sta_off';
   }},
-  layout: {name: 'Tattoo placement', tables: ['layout'], build(out) {
+  cover: {name: 'Bone under the skin', tables: ['cover'], optional: true, build(out) {
+    const note = [], d = dofFor('cover', note), after = s => s.includes('_covered_'), sets = unique('cover', 'dataset').sort(), all = [...sets.filter(s => !after(s)), ...sets.filter(after)];
+    out.append(el('p', {class: 'sub'}, `On the simulated leg as it was, the true bone came through the skin. The repair moves only the skin: some tissue over the bone at rest, slides that follow the skin and have a limit, a small push where too little is left. Bones, true motion and tattoo spots are the same before and after, so the difference is the skin. The minimum thickness is ASSUMED. c00, c05, c09: ASSUMED share of the skin slide that all bodies have in common (0, 0.5, 0.9). ${note.join(' ')}`), legend(shown(), ['angle-space floor (a reference, never a result)']));
+    pairs(out, 'cover', d, all, s => (after(s) ? 'after, ' : 'before, ') + s.split('_').pop(), sets.length === 6 ? 'three' : 'two');
+    if (TABLES.tissue) out.append(tissueCard());
+    return 'cover';
+  }},
+  layout: {name: 'Tattoo placement', tables: ['layout'], optional: true, build(out) {
     const note = [], d = dofFor('layout', note); out.append(el('p', {class: 'sub'}, `The first layout against the strict one, which keeps to the sites a surgeon could use. Exam and random motions only, because the third motion differs. c00, c05, c09: ASSUMED share of the skin slide that all bodies have in common (0, 0.5, 0.9). ${note.join(' ')}`), legend(shown(), ['angle-space floor (a reference, never a result)']));
     const sets = unique('layout', 'dataset').sort(), isStrict = s => s.includes('_strict_'), old = sets.filter(s => !isStrict(s)), strict = sets.filter(isStrict); pairs(out, 'layout', d, [...old, ...strict], s => (isStrict(s) ? 'strict layout, ' : 'first layout, ') + s.split('_').pop(), old.length === 3 ? 'three' : 'two'); return 'layout';
   }},
 };
+/* the thinnest tissue over the bone of every body of the page, over all its motions */
+function tissueCard() {
+  const rows = records('tissue'), ids = Object.keys(DATA.bodies), of = b => rows.filter(r => r.body === b), least = b => of(b).reduce((a, r) => r.thinnest_mm < a.thinnest_mm ? r : a);
+  const outside = ids.filter(b => least(b).thinnest_mm < 0).length, title = `Thinnest tissue over the bone (mm), ${DATA.dataset}: bone outside the skin in ${outside} of ${ids.length} bodies. Click a body to open it`;
+  const card = chartCard(title, {x: ids.map((_, i) => i), xTicks: ids.map((b, i) => [i, b.split('_').pop()]), xName: 'bodies', series: [{name: 'thinnest tissue', color: '--truth', points: 5, onlyPoints: true, y: ids.map(b => least(b).thinnest_mm)}],
+    title: i => ids[i], note: i => { const r = least(ids[i]); return `${r.bone.toLowerCase()}, ${r.motion.replaceAll('_', ' ')}`; }, pick: i => setBody(ids[i]), unit: ' mm', digits: 1}, 'wide');
+  card.style.marginTop = '14px'; return card;
+}
 /* one chart over K per dataset, all with the same scale */
 function pairs(out, name, d, sets, title, columns) {
   const ks = unique(name, 'holds').sort(), rows = pick(name, {dof: d}), top = max(rows.map(r => r.rmse)), grid = el('div', {class: `grid ${columns}`});
