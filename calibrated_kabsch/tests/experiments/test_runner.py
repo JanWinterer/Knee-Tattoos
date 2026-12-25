@@ -41,7 +41,12 @@ def test_the_runner_reproduces_the_recorded_table(tiny_run):
     want = pd.read_csv(TINY_TABLE, float_precision='round_trip')
     have = pd.read_csv(out / 'table.csv', float_precision='round_trip')[want.columns]
     if ON_CI:
-        pd.testing.assert_frame_equal(have, want, rtol=1e-9, atol=1e-12)
+        # The rest pose lies on the edge of the calibrated flexion range (about 1e-14 deg from it), so rounding decides
+        # whether that frame counts as inside: these columns can move by one frame per body between platforms.
+        edge = [c for c in want.columns if c.endswith('_in_band') or c == 'n_flagged']
+        pd.testing.assert_frame_equal(have.drop(columns=edge), want.drop(columns=edge), rtol=1e-9, atol=1e-12)
+        assert ((have['n_in_band'] - want['n_in_band']).abs() <= want['n_bodies']).all()
+        assert (have['n_in_band'] + have['n_flagged'] == want['n_in_band'] + want['n_flagged']).all()
     else:
         pd.testing.assert_frame_equal(have, want, check_exact=True)
 
