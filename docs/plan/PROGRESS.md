@@ -32,7 +32,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M15c Bone stays under the skin, also on the demo page | WAITING FOR REVIEW (user), branch `slim-down`, pushed 2026-12-25; MAIN_DATASET = skel_pop32_covered_c00 | see `git log --grep '^M15c'` | 2026-12-25 |
 | M15d Tattoo placements and tattoo switches on the demo page | WAITING FOR REVIEW, branch `slim-down`, pushed 2026-12-25 | see `git log --grep '^M15d'` | 2026-12-25 |
 | M15e Hip angle in the calibration and in the prior | WAITING FOR REVIEW, branch `slim-down`, pushed 2026-12-25 | see `git log --grep '^M15e'` | 2026-12-25 |
-| M15f Second skin model, fitted to measured legs, and a switch on the demo page | IN PROGRESS, branch `realistic-skin` | see `git log --grep '^M15f'` | 2026-12-26 |
+| M15f Second skin model, fitted to measured legs, and a switch on the demo page | WAITING FOR REVIEW, branch `realistic-skin`; the original skin stays the default | see `git log --grep '^M15f'` | 2026-12-26 |
 
 Status values: TODO, IN PROGRESS, WAITING FOR REVIEW, DONE, BLOCKED (with reason).
 
@@ -41,9 +41,43 @@ Status values: TODO, IN PROGRESS, WAITING FOR REVIEW, DONE, BLOCKED (with reason
 Newest entry on top. Per milestone: plan, what changed (files), commands run with results, open issues, next step.
 Entries M0 to M15: `docs/archive/PROGRESS_M0_M15.md`.
 
-### M15f Second skin model, fitted to measured legs (2026-12-26, in progress)
+### M15f Second skin model, fitted to measured legs (2026-12-26, waiting for review)
 
 **Plan** (user, 2026-12-26: on a new branch, both skin models, clearly told apart, and a switch between them in the demo). (1) Branch `realistic-skin` from `slim-down`; `slim-down` stays as it is. (2) Dataset key `fitted_skin` (`sim/fitted_skin.py`), on top of `skin_cover`: how much of SKEL's own skin movement is kept per bone and direction, larger slides with the joint angles (each leg its own size), a small and limited slide with the knee speed. Absent: nothing changes, hashes and results of every older dataset stay. (3) Datasets `skel_pop32_fitted_*` and `skel_pop32_fitted_hip_*`: the bodies, motions and tattoo spots of `skel_pop32_covered_*` and `skel_pop32_hip_*`. Priors trained again on them, the same experiments run again. The original stays MAIN_DATASET. (4) Two demo pages, each below 40 MB, with a switch that keeps the view, and a tab that compares both models. (5) Evidence and limits in `docs/SKIN_MODELS.md`. (6) Every test, `make regression`, then push the branch; no merge, no PR.
+
+**What changed.** `sim/fitted_skin.py` (new), used by `sim/generate.py` and `sim/body_view.py` through `body_skin`; `skin_cover.py` got `slide`. Eleven dataset configs `skel_pop32_fitted_*`, four experiment configs (`e0_fitted`, `e0_fitted_sta_off`, `stress_fitted`, `placement_shift_fitted`). Page: `knee_viz explorer --skin-models` writes one page per entry of `SKIN_MODELS` (`commands/explorer.py`), `write_skin_models` checks that the legs are the same and adds the table of both; selector "Skin model" and tab "Skin models" (`app.js`, `results.js`), page colour per model (`explorer.css`). `make demo-skel` builds both pages. The findings tab names its file and takes the note on the numbers from it. `docs/SKIN_MODELS.md` (new).
+
+**Corrected on the way.** The first version mixed thigh and shank with SKEL's own skin weights, so thigh skin at the tattoos was hardly scaled. Found by scoring the repo's code against the measured legs, fixed in `358a00d`, with a test that fails on the old version. All fitted datasets and results were made again after the fix; none of the wrong ones was pushed.
+
+**No separate coverage run.** The coverage rows of `e0_covered` and `e0_covered_coverage` are equal, so the fitted page reads them from `e0_fitted`.
+
+**Commands and results** (one Mac, on battery and in other use; synthetic, skin movement ASSUMED, TRACKING-ONLY)
+
+| Command | Result |
+|---|---|
+| `generate`, the 11 fitted datasets | 895 s for all, with a local driver that keeps the SKEL exports between datasets and calls the same functions. Compared with plain `generate` on two bodies of the first version: all 10 files byte for byte the same. Plain, one dataset with 4 workers: 618 s |
+| `experiment run configs/experiments/{e0_fitted,e0_fitted_sta_off,stress_fitted,placement_shift_fitted}.json` | 211, 356, 289, 552 s |
+| `viewer-files --dataset skel_pop32_fitted_<p> --hip skel_pop32_fitted_hip_<p>` | 338 to 419 s each, two to four at a time; meshes for medium only |
+| bone outside the skin, `skel_pop32_fitted_c00` | 0 of 12,832 frames, thinnest tissue 2.95 mm (original: the same two numbers) |
+| `make demo-skel OPEN=` | 40 s, 40.0 and 39.2 MB. **The original page is at the 40 MB limit:** the next addition needs something else to go |
+| both pages in headless Chrome | the switch keeps body, motion, placement, K, frame and scroll position, both ways; same true pose on both; no script errors; the fit in the page repeats the saved results (body skel_031: at most 0.0034 off) |
+| hashes of the 33 older dataset configs | equal to `slim-down` |
+
+RMSE, deg, flexion / varus / internal rotation, 32 bodies, every usual motion, medium placement:
+
+| Method | Original | Fitted |
+|---|---|---|
+| Kabsch | 5.03 / 6.89 / 5.69 | 3.06 / 4.50 / 5.08 |
+| prior, no extra hold | 2.42 / 3.79 / 4.65 | 2.86 / 4.09 / 5.30 |
+| holds only, K = 1 | 0.97 / 1.47 / 2.23 | 0.88 / 1.04 / 2.32 |
+| prior + holds, K = 1 | 0.92 / 1.47 / 2.20 | 0.82 / 1.04 / 2.31 |
+| prior + holds, K = 2 | 0.86 / 1.39 / 1.94 | 0.61 / 0.87 / 1.70 |
+| slides off: Kabsch | 4.29 / 4.34 / 2.65 | 0.72 / 0.62 / 0.37 |
+
+**Reading.** Holds first, on both skins. The gain of the prior without holds comes from the skin movement of the SKEL model that all bodies share; with the fitted skin little of it is left.
+
+**Open.** The factors come from a few people, two of them body donors. The scripts of the comparison with measured legs are outside the repo (`skin_realism_check/` next to it), and so are the measured files (no licence terms found). Not merged anywhere: the user decides.
+
 
 ### M15e Hip angle in the calibration and in the prior (2026-12-25, waiting for review)
 

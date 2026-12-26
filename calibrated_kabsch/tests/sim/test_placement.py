@@ -8,8 +8,8 @@ from calibrated_kabsch.sim.dataset_config import config_from_dict, load_dataset_
 from calibrated_kabsch.sim.placement import PLACEMENT_LABEL, placement_from_dict
 
 CONFIGS = sorted(p.stem for p in (REPO / 'configs' / 'datasets').glob('*.json'))
-# covered: a strict one, repaired; hip: covered ones with other motions
-PLAIN = [name for name in CONFIGS if not any(word in name for word in ('strict', 'covered', 'hip'))]
+# covered: a strict one, repaired; fitted: a covered one with the other skin model; hip: with other motions
+PLAIN = [name for name in CONFIGS if not any(word in name for word in ('strict', 'covered', 'fitted', 'hip'))]
 
 STRICT = {
     'femur': {'sector_deg': [45, 90], 'toward': 'lateral', 'distance': [80, 150], 'distance_unit': 'mm'},

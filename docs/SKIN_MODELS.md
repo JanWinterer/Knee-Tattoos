@@ -36,9 +36,7 @@ Skin markers and true bone poses of real legs are public: Cereatti et al., Journ
 | fitted, slides as large as in the original | 8.9 | 7.8 |
 | fitted, every leg with the largest slides | 8.1 | 7.8 |
 
-Mean over five groups: the two body donors together, and four living people. The fitted numbers were each time taken from the other people only, never from the person scored. The model in this repo lies between the last two rows.
-
-@@REPO@@
+Mean over five groups: the two body donors together, and four living people. The fitted numbers were each time taken from the other people only, never from the person scored.
 
 - Better than the original in all six thigh recordings and equal or better in all five shank recordings.
 - The size of the speed slide is set by hand, not fitted: at 30 deg/s real thigh skin trails by 0.1 to 0.9 mm per axis, the original model's by 0.6 to 1.7 mm.
