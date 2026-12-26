@@ -62,6 +62,9 @@ Entries M0 to M15: `docs/archive/PROGRESS_M0_M15.md`.
 | `make demo-skel OPEN=` | 40 s, 40.0 and 39.2 MB. **The original page is at the 40 MB limit:** the next addition needs something else to go |
 | both pages in headless Chrome | the switch keeps body, motion, placement, K, frame and scroll position, both ways; same true pose on both; no script errors; the fit in the page repeats the saved results (body skel_031: at most 0.0034 off) |
 | hashes of the 33 older dataset configs | equal to `slim-down` |
+| score of the repo's code against the measured legs (`skin_realism_check/scripts/repo_models.py`, outside the repo; 16 legs, mm, smaller is closer) | thigh 8.6 (original 12.7), shank 7.2 (original 9.7); better in all 11 recordings. Not a test on new people: the numbers were fitted to these |
+| CI of `e8b3f34` | green, 1,962 passed, 11 skipped without SKEL. The fast parts took 58.1, 0.6 and 36.6 s, 95.3 s together, over the 90 s limit (`slim-down`: 90.1 s); after that the browser test of the switch went to the slow group, which CI runs on every push too |
+| local, with SKEL: fast tests, slow tests, `make regression` | all passed |
 
 RMSE, deg, flexion / varus / internal rotation, 32 bodies, every usual motion, medium placement:
 

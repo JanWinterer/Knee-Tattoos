@@ -308,6 +308,7 @@ SKIN_STEPS = """<script>
 </script>"""
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(('opened', 'reached'), [(0, 'fitted'), (1, 'original')])
 def test_the_skin_switch_opens_the_other_page_with_the_same_view(tmp_path, opened, reached):
     written = [with_steps(p, SKIN_STEPS) for p in explorer.write_skin_models(ef.skin_pages(tmp_path))]
