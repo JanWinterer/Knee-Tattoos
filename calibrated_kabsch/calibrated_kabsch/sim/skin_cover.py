@@ -219,6 +219,10 @@ class BodyCover:
         size = np.linalg.norm(flat, axis=-1, keepdims=True)
         return flat * np.where(size > 1e-9, limit * np.tanh(size / limit) / np.maximum(size, 1e-9), 1.0)
 
+    def slide(self, npz: dict, family: str, moved: np.ndarray) -> np.ndarray:
+        """A slide family's displacement (P, V, 3) as this body's skin does it."""
+        return self.along_surface(npz, moved)
+
     def last_push(self, npz: dict, displacement: np.ndarray) -> np.ndarray:
         """The displacement (P, V, 3) with a lift added in the frames where less than min_mm is left over the bone.
         SkinCoverError if a bone point is still outside the skin."""

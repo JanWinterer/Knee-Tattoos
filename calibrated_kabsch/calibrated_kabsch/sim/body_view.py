@@ -38,10 +38,11 @@ from calibrated_kabsch.data.skel import bone_indices, true_bone_frames
 from calibrated_kabsch.sim.artefacts.base import SkinMotion
 from calibrated_kabsch.sim.artefacts.registry import apply_skin, make_artefact
 from calibrated_kabsch.sim.dataset_config import DatasetConfig
+from calibrated_kabsch.sim.fitted_skin import body_skin
 from calibrated_kabsch.sim.generate import LAYOUT_DIR, default_workers, layout_elsewhere, moved_body, shard_seed
 from calibrated_kabsch.sim.population import measured, population_body
 from calibrated_kabsch.sim.shards import body_layout, strict_body_layout
-from calibrated_kabsch.sim.skin_cover import BodyCover, tissue_over_bone
+from calibrated_kabsch.sim.skin_cover import tissue_over_bone
 from calibrated_kabsch.sim.tattoo_layout import LAYOUT_FPS
 
 MESH_TOL_M = 1e-6  # re-made tattoo centres against the shard's true points
@@ -117,8 +118,7 @@ def body_views(
                     body = measured(body, export)
                 if layout is None:
                     layout = body_layout(npz, config.n_tattoos_per_segment)
-                if config.skin_cover is not None:
-                    cover = BodyCover(config.skin_cover, npz)
+                cover = body_skin(config.skin_cover, config.fitted_skin, npz, body.seed)
             elif motion in shards:
                 if cover is not None:
                     npz = cover.at_rest(npz)

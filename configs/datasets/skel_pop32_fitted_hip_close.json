@@ -1,0 +1,7 @@
+{
+  "name": "skel_pop32_fitted_hip_close",
+  "extends": "skel_pop32_fitted_close",
+  "label": "synthetic: SKEL bodies, SKEL skinning, six calibration holds; ASSUMED artefact amplitudes, not measured; ASSUMED population consistency 0 (each body its own slide direction); tattoos close to the knee, outside the surgical sites, stress test only; strict tattoo placement (council report 02, A2.7) with other distances, surface points, two cameras, screw_home_supine; skin kept over the bone (sim/skin_cover.py; ASSUMED minimum thickness); the bodies and tattoos of skel_pop32_fitted_close with the hip moved on its own: extra holds and one motion, whether a fixed camera sees them is not checked; skin movement fitted to a few measured legs (sim/fitted_skin.py; ASSUMED for any other leg)",
+  "motions": ["hip_holds", "knee_hip"],
+  "layout_from": "skel_pop32_fitted_close"
+}

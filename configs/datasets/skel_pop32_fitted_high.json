@@ -1,0 +1,17 @@
+{
+  "name": "skel_pop32_fitted_high",
+  "extends": "skel_pop32_fitted_c00",
+  "label": "synthetic: SKEL bodies, SKEL skinning, six calibration holds; ASSUMED artefact amplitudes, not measured; ASSUMED population consistency 0 (each body its own slide direction); tattoos high on the thigh and low on the shin, outside the surgical sites, stress test only; strict tattoo placement (council report 02, A2.7) with other distances, surface points, two cameras, screw_home_supine; skin kept over the bone (sim/skin_cover.py; ASSUMED minimum thickness); skin movement fitted to a few measured legs (sim/fitted_skin.py; ASSUMED for any other leg)",
+  "placement": {
+    "femur": {"sector_deg": [45, 90], "toward": "lateral", "distance": [150, 220], "distance_unit": "mm"},
+    "tibia": {"sector_deg": [22.5, 67.5], "toward": "medial", "distance": [0.5, 0.83], "distance_unit": "tibia_length"},
+    "max_tilt_deg": 45,
+    "max_view_deg": 60,
+    "cameras": "lateral_thigh_anteromedial_shank",
+    "camera_distance_m": 0.6,
+    "sites": "surface",
+    "subdivision": 8,
+    "min_spacing_mm": 15,
+    "min_tattoos": 6
+  }
+}

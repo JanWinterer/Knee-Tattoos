@@ -20,7 +20,7 @@ With a placement (sim/placement.py), every motion of a body is exported before i
 camera check covers every frame), and layout/<body_id>.npz records the layout (strict_layout.layout_record).
 With layout_from, the layout is the one of the same body in that dataset.
 With skin_cover (sim/skin_cover.py), the layout is still chosen on the skin before the repair, so a dataset and its
-repaired version have their tattoos on the same skin spots.
+repaired version have their tattoos on the same skin spots. The same holds for the second skin model (sim/fitted_skin.py).
 """
 
 from __future__ import annotations
@@ -57,6 +57,7 @@ from calibrated_kabsch.data.dataset import (
 )
 from calibrated_kabsch.sim.artefacts.registry import make_artefact
 from calibrated_kabsch.sim.dataset_config import DatasetConfig, Split
+from calibrated_kabsch.sim.fitted_skin import body_skin
 from calibrated_kabsch.sim.motion_presets import PRESET_FPS, calibration_hold_frames, calibration_holds, make_preset
 from calibrated_kabsch.sim.population import derived_seed, measured, population_body
 from calibrated_kabsch.sim.shards import (
@@ -68,7 +69,6 @@ from calibrated_kabsch.sim.shards import (
     make_shard,
     strict_body_layout,
 )
-from calibrated_kabsch.sim.skin_cover import BodyCover
 from calibrated_kabsch.sim.skin_source import body_rest, bone_fixed_npz
 from calibrated_kabsch.sim.strict_layout import layout_record
 
@@ -156,8 +156,7 @@ def body_shards(task: BodyTask) -> list[dict]:
                     layout = body_layout(npz, config.n_tattoos_per_segment)
                 if config.skin_source == 'bone_fixed':
                     rest = body_rest(npz, layout_sites(layout))
-                if config.skin_cover is not None:
-                    cover = BodyCover(config.skin_cover, npz)
+                cover = body_skin(config.skin_cover, config.fitted_skin, npz, body.seed)
             if rest is not None:
                 npz = bone_fixed_npz(npz, rest)
             if cover is not None:

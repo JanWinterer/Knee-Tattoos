@@ -32,6 +32,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M15c Bone stays under the skin, also on the demo page | WAITING FOR REVIEW (user), branch `slim-down`, pushed 2026-12-25; MAIN_DATASET = skel_pop32_covered_c00 | see `git log --grep '^M15c'` | 2026-12-25 |
 | M15d Tattoo placements and tattoo switches on the demo page | WAITING FOR REVIEW, branch `slim-down`, pushed 2026-12-25 | see `git log --grep '^M15d'` | 2026-12-25 |
 | M15e Hip angle in the calibration and in the prior | WAITING FOR REVIEW, branch `slim-down`, pushed 2026-12-25 | see `git log --grep '^M15e'` | 2026-12-25 |
+| M15f Second skin model, fitted to measured legs, and a switch on the demo page | IN PROGRESS, branch `realistic-skin` | see `git log --grep '^M15f'` | 2026-12-26 |
 
 Status values: TODO, IN PROGRESS, WAITING FOR REVIEW, DONE, BLOCKED (with reason).
 
@@ -39,6 +40,10 @@ Status values: TODO, IN PROGRESS, WAITING FOR REVIEW, DONE, BLOCKED (with reason
 
 Newest entry on top. Per milestone: plan, what changed (files), commands run with results, open issues, next step.
 Entries M0 to M15: `docs/archive/PROGRESS_M0_M15.md`.
+
+### M15f Second skin model, fitted to measured legs (2026-12-26, in progress)
+
+**Plan** (user, 2026-12-26: on a new branch, both skin models, clearly told apart, and a switch between them in the demo). (1) Branch `realistic-skin` from `slim-down`; `slim-down` stays as it is. (2) Dataset key `fitted_skin` (`sim/fitted_skin.py`), on top of `skin_cover`: how much of SKEL's own skin movement is kept per bone and direction, larger slides with the joint angles (each leg its own size), a small and limited slide with the knee speed. Absent: nothing changes, hashes and results of every older dataset stay. (3) Datasets `skel_pop32_fitted_*` and `skel_pop32_fitted_hip_*`: the bodies, motions and tattoo spots of `skel_pop32_covered_*` and `skel_pop32_hip_*`. Priors trained again on them, the same experiments run again. The original stays MAIN_DATASET. (4) Two demo pages, each below 40 MB, with a switch that keeps the view, and a tab that compares both models. (5) Evidence and limits in `docs/SKIN_MODELS.md`. (6) Every test, `make regression`, then push the branch; no merge, no PR.
 
 ### M15e Hip angle in the calibration and in the prior (2026-12-25, waiting for review)
 

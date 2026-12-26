@@ -42,6 +42,9 @@ Keys (all but name, label, generator, n_bodies, motions and mixes have defaults)
                             checked. Absent: out of the records
     skin_cover              optional: keep the bone under the skin (sim/skin_cover.py: minimum thicknesses, slide
                             limits). Tattoo spots do not depend on it. Absent: the skin as it is, out of the records
+    fitted_skin             optional, needs skin_cover: the second skin model, fitted to measured legs
+                            (sim/fitted_skin.py: how much of SKEL's skin movement stays, size of the slides). Tattoo
+                            spots do not depend on it. Absent: the original skin model, out of the records
 
 The resolved config (to_dict: every value, the family parameters instead of the folder) goes into
 dataset.json, and its hash into every shard, so the hash changes with any setting that changes the data.
@@ -69,6 +72,7 @@ from calibrated_kabsch.sim.artefacts.base import (
     with_tissue_link,
 )
 from calibrated_kabsch.sim.artefacts.registry import get_family, load_family_config, params_record, scaled
+from calibrated_kabsch.sim.fitted_skin import FITTED_SKIN, FITTED_SKIN_LABEL, FittedSkin
 from calibrated_kabsch.sim.motion_presets import CALIBRATION_HOLD_FLEXIONS_DEG, PRESETS, calibration_hold_phases
 from calibrated_kabsch.sim.placement import PLACEMENT, PLACEMENT_LABEL, Placement, placement_from_dict
 from calibrated_kabsch.sim.skin_cover import SKIN_COVER, SKIN_COVER_LABEL, SkinCover
@@ -118,6 +122,7 @@ class DatasetConfig:
     skin_source: str = DEFAULT_SKIN_SOURCE
     placement: Placement | None = None
     skin_cover: SkinCover | None = None
+    fitted_skin: FittedSkin | None = None
     layout_from: str | None = None
 
     def __post_init__(self):
@@ -126,6 +131,8 @@ class DatasetConfig:
             problems.append(f'skin_source {self.skin_source!r}, expected one of {SKIN_SOURCES}')
         if self.skin_cover is not None and self.skin_source != DEFAULT_SKIN_SOURCE:
             problems.append(f'{SKIN_COVER} needs skin_source {DEFAULT_SKIN_SOURCE!r}')
+        if self.fitted_skin is not None and self.skin_cover is None:
+            problems.append(f'{FITTED_SKIN} needs {SKIN_COVER}: its larger slides would push the bone through the skin')
         if not self.name or any(c in self.name for c in '/\\') or self.name.startswith('.'):
             problems.append(f'name {self.name!r} must be a plain folder name')
         if 'synthetic' not in self.label.lower() or 'ASSUMED' not in self.label:
@@ -194,6 +201,8 @@ class DatasetConfig:
             label = f'{label}; {PLACEMENT_LABEL}'
         if self.skin_cover is not None and SKIN_COVER_LABEL not in label:
             label = f'{label}; {SKIN_COVER_LABEL}'
+        if self.fitted_skin is not None and FITTED_SKIN_LABEL not in label:
+            label = f'{label}; {FITTED_SKIN_LABEL}'
         return label
 
     def to_dict(self) -> dict:
@@ -211,6 +220,10 @@ class DatasetConfig:
             values[PLACEMENT] = self.placement.to_dict()
         if self.skin_cover is None:
             del values[SKIN_COVER]  # added later: out of to_dict when absent
+        if self.fitted_skin is None:
+            del values[FITTED_SKIN]  # added later: out of to_dict when absent
+        else:
+            values[FITTED_SKIN] = self.fitted_skin.to_dict()
         if self.layout_from is None:
             del values['layout_from']  # added later: out of to_dict when absent
         for key, default in HASHED_IF_SET.items():
@@ -288,6 +301,8 @@ def config_from_dict(values: dict) -> DatasetConfig:
         values[PLACEMENT] = placement_from_dict(values[PLACEMENT])
     if values.get(SKIN_COVER) is not None:
         values[SKIN_COVER] = SkinCover(**values[SKIN_COVER])
+    if values.get(FITTED_SKIN) is not None:
+        values[FITTED_SKIN] = FittedSkin(**values[FITTED_SKIN])
     if 'hold_flexions_deg' in values:
         values['hold_flexions_deg'] = tuple(float(f) for f in values['hold_flexions_deg'])
     folder = REPO / values.pop('artefact_configs', DEFAULT_ARTEFACT_CONFIGS)

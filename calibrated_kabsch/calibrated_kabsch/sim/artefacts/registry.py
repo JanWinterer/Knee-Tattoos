@@ -197,7 +197,7 @@ def apply_skin(
         moved = skin_displacement(artefact.family, params, motion, artefact.seed, anthropometrics)
         moves_segment = hasattr(params, SHARED_SLIDE)  # the slide families shift the skin of a whole segment
         if cover is not None and moves_segment:
-            moved = cover.along_surface(motion.npz, moved)
+            moved = cover.slide(motion.npz, artefact.family, moved)
         total += moved
     if cover is not None:
         total = cover.last_push(motion.npz, total)
