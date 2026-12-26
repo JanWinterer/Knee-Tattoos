@@ -63,7 +63,12 @@ RMSE over 32 test bodies and every motion of the page, 4-fold split by body, tat
 
 ## Findings so far
 
-@@FINDINGS@@
+1. **One hold at 90 deg does the main work here too.** Flexion RMSE falls from 3.06 deg (plain Kabsch) to 0.88 deg with holds only and 0.82 deg with the prior. Original: 5.03, 0.97 and 0.92 deg.
+2. **Without an extra hold, the prior hardly helps.** Flexion 3.06 to 2.86 deg, varus 4.50 to 4.09 deg, internal rotation slightly worse (5.08 to 5.30 deg). On the original skin the same prior halves the flexion error (5.03 to 2.42 deg). There it mostly learns a skin movement of the SKEL model that all bodies share: with every slide switched off, Kabsch still has 4.29 deg flexion RMSE on the original skin and 0.72 deg on this one. So the gain of the prior without holds depends on the skin model and is no result to rely on.
+3. **After the holds less error is left.** Prior plus two holds: flexion 0.61, varus 0.87, internal rotation 1.70 deg (original 0.86, 1.39, 1.94). A correction over the knee angle cannot get below 0.52 deg flexion (original 0.84). The difference comes from the legs whose slide follows the knee speed, which no hold can see: 0.59 deg here, 1.41 deg on the original skin. On the other legs the error is slightly larger than before (exam and random motions).
+4. **When the hip moves on its own, the correction still has to know the hip angle.** Four extra holds, flexion, varus and internal rotation: 1.21, 1.64 and 4.01 deg over the knee angle alone, 0.51, 0.70 and 1.29 deg with the hip. With the tattoos very high on the thigh, flexion falls from 4.79 to 0.59 deg.
+5. **From one hold on, the prior may come from another tattoo placement.** The choice of prior then changes the flexion RMSE by at most 0.03 deg. Without an extra hold, the prior of the medium placement makes flexion worse than plain Kabsch when the tattoos sit very high (3.17 against 2.92 deg).
+6. **Bad tracking hurts as much as on the original skin.** With 2 mm of extra camera noise, prior plus one hold goes from 0.82 to 1.91 deg flexion (original 0.92 to 1.94).
 
 ## Make it again
 

@@ -38,7 +38,7 @@ Using an artificial knee, create a prototype which compares skin-based marker pr
 
 ```bash
 make setup         # once: .venv and editable installs
-make demo-skel     # the demo, from the saved SKEL results, no recompute (about 10 s)
+make demo-skel     # the demo, from the saved SKEL results, no recompute (about 40 s)
 make demo          # fallback without the SKEL licence: tiny stand-in run end to end (about 1 min)
 ```
 

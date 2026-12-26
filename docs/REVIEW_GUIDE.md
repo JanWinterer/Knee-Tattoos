@@ -15,7 +15,7 @@ All results are synthetic, with ASSUMED artefact amplitudes and an oracle calibr
 ## 1. Look at the demo first
 
 ```bash
-make demo-skel     # builds and opens outputs/viz/demo_skel.html, about 10 s
+make demo-skel     # builds outputs/viz/demo_skel.html and demo_skel_fitted.html, opens the first, about 40 s
 ```
 
 The selectors at the top (body, motion, K, value, methods) drive everything below them. The table in the [README](../README.md#demo) says what each part shows. The [demo script](plan/DEMO_SCRIPT.md) is a 5-minute talk along the page.

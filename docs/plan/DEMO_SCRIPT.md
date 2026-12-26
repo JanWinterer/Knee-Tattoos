@@ -6,7 +6,7 @@ Every number is synthetic: SKEL bodies, strict placement, bone kept under the sk
 
 ## Before
 
-- `make demo-skel` (about 10 s) opens `outputs/viz/demo_skel.html`. No SKEL results on the machine: `make demo` (about 1 min, STAND-IN DEMO; its numbers differ, and tabs without data say "Not shown").
+- `make demo-skel` (about 40 s) opens `outputs/viz/demo_skel.html`. No SKEL results on the machine: `make demo` (about 1 min, STAND-IN DEMO; its numbers differ, and tabs without data say "Not shown").
 - It builds two pages, one per skin model. This script uses the original one, the teal page; the button "Skin model" opens the other, brown one (`docs/SKIN_MODELS.md`). Say which one is on the screen when you name a number.
 - The page opens on the median body at the frame where the knee bends most. The address keeps the view, so a reload or a bookmark opens it again.
 
