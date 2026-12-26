@@ -5,6 +5,7 @@ Two run-time couplings these import checks cannot see: `python -m knee_viz artef
 `python -m calibrated_kabsch artefacts` as its own process to write the figure data (`--curves` only draws), and
 `python -m knee_viz preview <dataset>` starts `python -m calibrated_kabsch preview` (`--saved` only draws).
 The reverse rule (calibrated_kabsch never imports knee_viz) is in calibrated_kabsch/tests/test_architecture.py.
+wand_calibration/ takes page parts from knee_viz/static, never the reverse.
 """
 
 import ast
@@ -42,6 +43,11 @@ def calibrated_kabsch_parts(path: Path) -> set[str]:
 def test_imports_only_allowed_calibrated_kabsch_layers(path):
     bad = calibrated_kabsch_parts(path) - ALLOWED
     assert not bad, f'{path.relative_to(PKG)} imports calibrated_kabsch {sorted(bad)}'
+
+
+@pytest.mark.parametrize('path', MODULES, ids=lambda p: str(p.relative_to(PKG)))
+def test_never_imports_wand_calibration(path):
+    assert 'wand_calibration' not in path.read_text()
 
 
 def test_the_check_sees_forbidden_imports(tmp_path):

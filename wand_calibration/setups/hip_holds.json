@@ -1,0 +1,25 @@
+{
+  "name": "Four holds: knee and hip",
+  "note": "The hip moves on its own, in the holds and while tracking. Holds that only bend the knee cannot correct what the hip does to the skin.",
+  "holds": [
+    {
+      "knee": 0,
+      "hip": 0
+    },
+    {
+      "knee": 90,
+      "hip": 0
+    },
+    {
+      "knee": 0,
+      "hip": 90
+    },
+    {
+      "knee": 90,
+      "hip": 90
+    }
+  ],
+  "tracking": {
+    "motion": "knee_hip"
+  }
+}

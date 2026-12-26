@@ -3,7 +3,7 @@ line-length = 120
 target-version = "py312"
 extend-exclude = ["output", "models", ".venv"]
 # First-party roots, so import sorting groups calibrated_kabsch, knee_viz and marker_tracking correctly.
-src = [".", "calibrated_kabsch", "marker_tracking", "viz"]
+src = [".", "calibrated_kabsch", "marker_tracking", "viz", "wand_calibration"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM"]

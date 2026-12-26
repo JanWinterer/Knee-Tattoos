@@ -87,9 +87,10 @@ def imported_modules(path: Path) -> set[str]:
 
 
 @pytest.mark.parametrize('path', MODULES, ids=lambda p: str(p.relative_to(PKG)))
-def test_never_imports_knee_viz(path):
-    """The dependency is one way: knee_viz (viz/) reads what calibrated_kabsch writes, never the reverse."""
-    bad = sorted(m for m in imported_modules(path) if m == 'knee_viz' or m.startswith('knee_viz.'))
+def test_never_imports_the_packages_on_top(path):
+    """The dependency is one way: knee_viz (viz/) reads what calibrated_kabsch writes, wand_calibration/ uses its parts,
+    never the reverse."""
+    bad = sorted(m for m in imported_modules(path) if m.split('.')[0] in ('knee_viz', 'wand_calibration'))
     assert not bad, f'{path.relative_to(PKG)} imports {bad}'
 
 

@@ -1,0 +1,38 @@
+{
+  "name": "Points on the joint surfaces",
+  "note": "The knee centres and condyles are open only when the knee is bent. At the straight hold they are left out; each hold uses the points it can reach.",
+  "holds": [
+    {
+      "knee": 0
+    },
+    {
+      "knee": 60
+    },
+    {
+      "knee": 90
+    }
+  ],
+  "points": {
+    "femur": [
+      "medial epicondyle",
+      "lateral epicondyle",
+      "trochlear groove",
+      "anterior cortex",
+      "femoral knee centre",
+      "medial distal condyle",
+      "lateral distal condyle"
+    ],
+    "tibia": [
+      "tibial tubercle",
+      "Gerdy's tubercle",
+      "medial plateau edge",
+      "medial metaphysis",
+      "lateral plateau edge",
+      "tibial knee centre",
+      "medial plateau"
+    ]
+  },
+  "wand": {
+    "miss_mm": 1
+  }
+}

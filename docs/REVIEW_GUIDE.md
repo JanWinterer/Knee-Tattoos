@@ -1,6 +1,6 @@
-# Review guide for the branches `slim-down` and `realistic-skin`
+# Review guide for the branches `slim-down`, `realistic-skin` and `wand_calibrated`
 
-This guide helps you check the clean-up before anything is merged. The branch is on GitHub. `prototype/learned-correction`, `skel-6dof` and `main` are unchanged.
+This guide helps you check the clean-up before anything is merged. All three are on GitHub; each one builds on the one before. `prototype/learned-correction`, `skel-6dof` and `main` are unchanged.
 
 All results are synthetic, with ASSUMED artefact amplitudes and an oracle calibration (TRACKING-ONLY). Nothing here is clinically valid.
 
@@ -207,6 +207,18 @@ Commits: `git log --grep '^M15e'`.
 - **Results and limits:** [SKIN_MODELS.md](SKIN_MODELS.md). The factors come from a few people, two of them body donors.
 
 Commits: `git log --grep '^M15f'`.
+
+## 11. Only on the branch `wand_calibrated`: calibrate a leg with a wand
+
+- **Why:** until now every hold took the bone position straight from the simulator, at fixed poses. A real leg offers neither.
+- **What is new:** the whole procedure. A wand touches landmarks of the opened knee, the scanned bones are laid onto these points at every hold, and the holds correct the tattoos. Its own folder, [wand_calibration/](../wand_calibration/README.md); nothing else imports it.
+- **See it:** `make demo-wand`, tab "Calibrate a leg". Press "Play everything", then change something on the left and press Calculate. The second tab is the demo page as before.
+- **What you can change:** number and pose of the holds (nine angles and shifts), which landmarks the wand touches, further points, angle and errors of the wand, leg, skin, tattoos, motion, and which angles the correction uses. All of it is one JSON file, the same for the page and the command line.
+- **Where points come from does not matter:** simulator, CSV, JSON, NPZ, several systems in one leg.
+- **Check against the old code:** with exact bone poses, the results equal "holds only" on all 32 bodies and both skin models.
+- **Results and limits:** [the README of the folder](../wand_calibration/README.md), "What it finds" and "A real leg".
+
+Read the code in this order: `procedure.py` (the settings), `run.py` (the procedure on one page), `frames.py` (from the points to the bone), `landmarks.py`, `correction.py`, then `sources/`.
 
 ## Decisions for you
 

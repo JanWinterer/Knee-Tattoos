@@ -29,6 +29,7 @@ Using an artificial knee, create a prototype which compares skin-based marker pr
 | see the result | `make demo-skel` or `make demo` (below) |
 | understand or change the code | `docs/ARCHITECTURE.md`: data flow, packages, how to add a method, dataset or figure |
 | use the method package | `calibrated_kabsch/README.md` |
+| calibrate a leg from touched points, then track it | `wand_calibration/README.md` |
 | know what the results say | `docs/plan/STORY.md`, `docs/plan/M8C_RESULT.md` |
 | see the state of the work | `docs/plan/PROGRESS.md` (older entries: `docs/archive/`) |
 
@@ -40,11 +41,14 @@ Using an artificial knee, create a prototype which compares skin-based marker pr
 make setup         # once: .venv and editable installs
 make demo-skel     # the demo, from the saved SKEL results, no recompute (about 40 s)
 make demo          # fallback without the SKEL licence: tiny stand-in run end to end (about 1 min)
+make demo-wand     # calibrate a leg with a wand step by step, then track it; the page above is its second tab
 ```
 
-Both build the same page, one offline HTML file (`outputs/viz/demo_skel.html`, `outputs/viz/demo_standin.html`), and open it. `make demo-skel` builds it twice, once per skin model: the second file is `outputs/viz/demo_skel_fitted.html`. Add `OPEN=` to build it without opening the browser. Times measured on one Mac.
+`make demo-skel` and `make demo` build the same page, one offline HTML file (`outputs/viz/demo_skel.html`, `outputs/viz/demo_standin.html`), and open it. `make demo-skel` builds it twice, once per skin model: the second file is `outputs/viz/demo_skel_fitted.html`. Add `OPEN=` to build it without opening the browser. Times measured on one Mac.
 
-What the page shows. The selectors at the top (body, motion, tattoo placement, extra holds K, value, methods) drive everything below them.
+**Calibrate a leg.** `make demo-wand` opens http://localhost:8765 (stop with Ctrl-C) with two tabs. "Calibrate a leg" shows the whole procedure on a simulated leg: a wand touches landmarks in the opened knee, hold after hold, the scanned bones are laid onto them, then the tattoos alone track the knee. Holds, landmarks, wand, leg and motion can be changed, and every run is calculated on this machine. "Method results" is the page described below, as it was last built. More: `wand_calibration/README.md`.
+
+What the page of `make demo-skel` shows. The selectors at the top (body, motion, tattoo placement, extra holds K, value, methods) drive everything below them.
 
 **Two skin models.** The button "Skin model" at the top left switches between them and keeps the body, the frame and everything else you chose. Keep both files in one folder: they link to each other.
 

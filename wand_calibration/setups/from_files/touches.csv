@@ -1,0 +1,33 @@
+hold,bone,point,x,y,z,source
+knee 0°,femur,medial epicondyle,0.0728366,-0.0758203,0.6763139,virtual wand
+knee 0°,femur,lateral epicondyle,0.0359054,-0.0758203,0.5971755,virtual wand
+knee 0°,femur,trochlear groove,0.0688699,-0.09,0.6299785,virtual wand
+knee 0°,femur,anterior cortex,0.068611,-0.1446511,0.6300993,virtual wand
+knee 0°,tibia,tibial tubercle,0.0683521,0.0195215,0.6302202,virtual wand
+knee 0°,tibia,Gerdy's tubercle,0.0666737,-0.03,0.6029121,virtual wand
+knee 0°,tibia,medial plateau edge,0.0695949,-0.03,0.6693673,virtual wand
+knee 0°,tibia,medial metaphysis,0.0688707,0.0195215,0.6420173,virtual wand
+knee 30°,femur,medial epicondyle,0.1705771,-0.0900202,0.6307017,virtual wand
+knee 30°,femur,lateral epicondyle,0.1336458,-0.0900202,0.5515633,virtual wand
+knee 30°,femur,trochlear groove,0.1627907,-0.1078579,0.5861488,virtual wand
+knee 30°,femur,anterior cortex,0.1497229,-0.1605728,0.5922471,virtual wand
+knee 30°,tibia,tibial tubercle,0.1506758,0.0060661,0.5918024,virtual wand
+knee 30°,tibia,Gerdy's tubercle,0.1603025,-0.0391728,0.5592187,virtual wand
+knee 30°,tibia,medial plateau edge,0.1640097,-0.0457613,0.625307,virtual wand
+knee 30°,tibia,medial metaphysis,0.1513339,0.0048965,0.6035344,virtual wand
+knee 60°,femur,medial epicondyle,0.2616567,-0.1316525,0.5881978,virtual wand
+knee 60°,femur,lateral epicondyle,0.2247255,-0.1316525,0.5090595,virtual wand
+knee 60°,femur,trochlear groove,0.2493228,-0.1519325,0.5457672,virtual wand
+knee 60°,femur,anterior cortex,0.2243366,-0.1991188,0.5574274,virtual wand
+knee 60°,tibia,tibial tubercle,0.2264366,-0.0413697,0.5564474,virtual wand
+knee 60°,tibia,Gerdy's tubercle,0.2459786,-0.079243,0.5192365,virtual wand
+knee 60°,tibia,medial plateau edge,0.2519902,-0.0919709,0.5842494,virtual wand
+knee 60°,tibia,medial metaphysis,0.2275037,-0.0436292,0.5679885,virtual wand
+knee 90°,femur,medial epicondyle,0.3398685,-0.1978797,0.551699,virtual wand
+knee 90°,femur,lateral epicondyle,0.3029373,-0.1978797,0.4725606,virtual wand
+knee 90°,femur,trochlear groove,0.3225693,-0.21922,0.5115855,virtual wand
+knee 90°,femur,anterior cortex,0.2873675,-0.2576622,0.528013,virtual wand
+knee 90°,tibia,tibial tubercle,0.2904713,-0.1195533,0.5265645,virtual wand
+knee 90°,tibia,Gerdy's tubercle,0.3178634,-0.1474799,0.4856903,virtual wand
+knee 90°,tibia,medial plateau edge,0.3275409,-0.1654799,0.5489925,virtual wand
+knee 90°,tibia,medial metaphysis,0.2921893,-0.1227486,0.537802,virtual wand

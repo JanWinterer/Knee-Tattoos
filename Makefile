@@ -1,10 +1,11 @@
 PY := .venv/bin/python
 VIZ_TESTS := $(wildcard viz/tests)
+WAND_TESTS := $(wildcard wand_calibration/tests)
 # Tests run with one BLAS thread, as the generate workers do: the test arrays are small, and waking BLAS
 # threads for them cost more than the arithmetic. CI sets the same variables.
 TEST_ENV := OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
 
-.PHONY: setup lint test-fast check-fast check regression regression-record golden-record run data-smoke data-consistency data-sta-off demo demo-skel
+.PHONY: setup lint test-fast check-fast check regression regression-record golden-record run data-smoke data-consistency data-sta-off demo demo-skel demo-wand
 
 # marker_tracking has no [project] table, so it is not installable: its tests run from its folder
 # (pythonpath = ["."]) and only its requirements are installed. Torch and SKEL only with the licensed models.
@@ -16,6 +17,7 @@ setup:
 	$(PY) -m pip install -e calibrated_kabsch -r marker_tracking/requirements.txt \
 		scipy==1.17.1 pandas==3.0.6 matplotlib==3.11.2 pytest==9.2.0 pytest-xdist==3.9.0 ruff==0.17.7 hypothesis
 	if [ -d viz ]; then $(PY) -m pip install -e viz; fi
+	if [ -d wand_calibration ]; then $(PY) -m pip install -e wand_calibration; fi
 
 lint:
 	$(PY) -m ruff check .
@@ -25,6 +27,7 @@ test-fast:
 	$(TEST_ENV) $(PY) -m pytest -q -m "not slow" calibrated_kabsch/tests
 	cd marker_tracking && $(TEST_ENV) ../$(PY) -m pytest -q
 	if [ -n "$(VIZ_TESTS)" ]; then $(TEST_ENV) $(PY) -m pytest -q -m "not slow" viz/tests; fi
+	if [ -n "$(WAND_TESTS)" ]; then $(TEST_ENV) $(PY) -m pytest -q -m "not slow" wand_calibration/tests; fi
 
 check-fast: lint test-fast
 
@@ -32,6 +35,7 @@ check: lint
 	$(TEST_ENV) $(PY) -m pytest -q calibrated_kabsch/tests
 	cd marker_tracking && $(TEST_ENV) ../$(PY) -m pytest -q
 	if [ -n "$(VIZ_TESTS)" ]; then $(TEST_ENV) $(PY) -m pytest -q viz/tests; fi
+	if [ -n "$(WAND_TESTS)" ]; then $(TEST_ENV) $(PY) -m pytest -q wand_calibration/tests; fi
 
 regression:
 	$(TEST_ENV) $(PY) -m pytest -q calibrated_kabsch/tests/regression
@@ -88,3 +92,9 @@ demo-skel:
 		echo "make demo-skel needs the saved SKEL results, and $$d is missing."; \
 		echo 'README, "Demo", says how to make them. Without the SKEL licence run make demo (stand-in fallback).'; exit 2; }; done
 	$(PY) -m knee_viz explorer --skin-models --out outputs/viz/demo_skel.html $(OPEN)
+
+# The local demo with two tabs: "Calibrate a leg" (wand_calibration/, every run computed on this machine) and "Method
+# results" (the page of make demo-skel or make demo, as it was last built). Without the SKEL licence it uses the stand-in
+# body. Stop it with Ctrl-C. One BLAS thread: faster for these small arrays.
+demo-wand:
+	$(TEST_ENV) $(PY) -m wand_calibration demo $(OPEN)

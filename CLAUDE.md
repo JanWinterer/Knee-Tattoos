@@ -6,7 +6,8 @@ Research prototype: knee kinematics (tibia relative to femur, 6 DOF) from skin t
 
 - `docs/ARCHITECTURE.md`: data flow, packages, import rules, how to add things. Read it before changing the structure.
 - `calibrated_kabsch/calibrated_kabsch/`: the method package. `core/` estimator, `data/` trials, datasets and configs, `sim/` synthetic data, `learning/` training, `evaluation/` metrics, `experiments/` methods, the one evaluation loop, runner and finished studies, `commands/` one file per command, `pipeline.py` one run.
-- `viz/knee_viz/`: every figure, page, template and the Blender scene. Nothing else draws. `static/shared/` holds what several pages have in common.
+- `viz/knee_viz/`: every figure, page, template and the Blender scene. Nothing else draws, except the calibration tab in `wand_calibration/`. `static/shared/` holds what several pages have in common.
+- `wand_calibration/`: calibrates a leg from points touched on the bones, then tracks it. Own commands, local demo and tests. A package on top: nothing imports it.
 - `marker_tracking/`: ArUco tracking from video. Change only when a milestone says so.
 - `scripts/`: `make_trial.py <kind>`, SKEL export (needs torch and the licensed models in `models/skel/`), `studies/` comparison scripts. `run_knee_bend.py` runs the SKEL export.
 - `configs/`: JSON configs; a dataset config may extend another one. `docs/plan/`: the plan, milestones, progress log, demo script. `docs/archive/`: old logs.
@@ -29,7 +30,7 @@ Research prototype: knee kinematics (tibia relative to femur, 6 DOF) from skin t
 - `make regression`: today's estimator outputs unchanged, bit for bit.
 - Viewer payloads are guarded by golden files (`viz/tests/viewers/test_golden.py`). `make golden-record` only after a deliberate viewer change, with the golden diff checked.
 - `make run TRIAL=<name>`: numbers (`python -m calibrated_kabsch run`), then figures (`python -m knee_viz report`).
-- `make demo`: end-to-end demo on the stand-in body.
+- `make demo`: end-to-end demo on the stand-in body. `make demo-wand`: the calibration, live on this machine.
 
 ## Git
 
@@ -51,7 +52,7 @@ Research prototype: knee kinematics (tibia relative to femur, 6 DOF) from skin t
 
 - `core/` imports only `core/`. `core/` never sees `Trial` or `Truth`.
 - `learning/` sees truth (training targets). `core/correction/` never does. Holds carry measured bone poses as arrays.
-- No module in `calibrated_kabsch` imports `knee_viz`. `knee_viz` reads saved files and imports only `calibrated_kabsch.core`, `.data`, `.evaluation`, `.paths`.
+- No module in `calibrated_kabsch` imports `knee_viz` or `wand_calibration`. `knee_viz` reads saved files and imports only `calibrated_kabsch.core`, `.data`, `.evaluation`, `.paths`.
 - New layer or package: extend `calibrated_kabsch/tests/test_architecture.py` in the same commit.
 - Default behaviour of existing code stays bit-identical unless a milestone says otherwise. `make regression` guards this.
 

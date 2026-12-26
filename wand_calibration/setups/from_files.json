@@ -1,0 +1,31 @@
+{
+  "name": "Measurements from files",
+  "note": "Points, tattoos and the scan of the bones (marked places in a table, surfaces as STL) read from files, the form a real session would have. These are made up: a simulated stand-in leg, written with the export command.",
+  "source": {
+    "kind": "files",
+    "side": "right",
+    "label": "synthetic: stand-in leg (not SKEL), written to files with the export command; ASSUMED artefact amplitudes, not measured",
+    "touches": {
+      "file": "from_files/touches.csv"
+    },
+    "tattoos": {
+      "file": "from_files/tattoos.csv"
+    },
+    "scan": {
+      "file": "from_files/scan.csv"
+    },
+    "truth": {
+      "file": "from_files/truth.csv"
+    },
+    "scan_surface": [
+      {
+        "bone": "femur",
+        "file": "from_files/femur.stl"
+      },
+      {
+        "bone": "tibia",
+        "file": "from_files/tibia.stl"
+      }
+    ]
+  }
+}

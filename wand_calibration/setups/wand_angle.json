@@ -1,0 +1,15 @@
+{
+  "name": "Tilted wand, wrong tip length",
+  "note": "The wand comes from above at 40°, one point from the side, and its tip is 3 mm longer than the system believes. With an exact tip the angle would change only the picture.",
+  "wand": {
+    "tilt_deg": 40,
+    "turn_deg": 0,
+    "tip_mm": 3,
+    "per_point": {
+      "tibia/tibial tubercle": {
+        "tilt_deg": 50,
+        "turn_deg": 90
+      }
+    }
+  }
+}

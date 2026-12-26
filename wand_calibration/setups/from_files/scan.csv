@@ -1,0 +1,9 @@
+bone,point,x,y,z
+femur,medial epicondyle,-0.0436658,0.0,0.0158203
+femur,lateral epicondyle,0.0436658,0.0,0.0158203
+femur,trochlear groove,0.0,0.016,0.03
+femur,anterior cortex,0.0,0.0157143,0.0846511
+tibia,tibial tubercle,0.0,0.0154286,-0.0795215
+tibia,Gerdy's tubercle,0.0254558,0.0254558,-0.03
+tibia,medial plateau edge,-0.036,0.0,-0.03
+tibia,medial metaphysis,-0.0109096,0.0109096,-0.0795215

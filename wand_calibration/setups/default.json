@@ -1,0 +1,13 @@
+{
+  "name": "Three holds: knee 0, 30 and 90°",
+  "note": "The defaults: four landmarks per bone, an exact wand, and a hip that bends along with the knee.",
+  "holds": [
+    {},
+    {
+      "knee": 30
+    },
+    {
+      "knee": 90
+    }
+  ]
+}

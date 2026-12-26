@@ -28,6 +28,7 @@ jobs:
             marker_tracking/requirements.txt
             calibrated_kabsch/pyproject.toml
             viz/pyproject.toml
+            wand_calibration/pyproject.toml
             .github/workflows/ci.yml
       # Same versions as the local baseline (requirements.txt pins, minus torch and SKEL).
       # marker_tracking is not installable (no [project] table); its tests run from its folder.
@@ -35,6 +36,7 @@ jobs:
           pip install -e calibrated_kabsch -r marker_tracking/requirements.txt
           scipy==1.17.1 pandas==3.0.6 matplotlib==3.11.2 pytest==9.2.0 pytest-xdist==3.9.0 ruff==0.17.7 hypothesis
       - run: if [ -d viz ]; then pip install -e viz; fi
+      - run: if [ -d wand_calibration ]; then pip install -e wand_calibration; fi
       - if: matrix.suite == 'fast'
         run: ruff check .
       - if: matrix.suite == 'fast'
@@ -47,8 +49,12 @@ jobs:
         run: cd marker_tracking && pytest -q
       - if: matrix.suite == 'fast'
         run: if [ -d viz/tests ]; then pytest -q $XDIST -m "not slow" --durations=10 viz/tests; fi
+      - if: matrix.suite == 'fast'
+        run: if [ -d wand_calibration/tests ]; then pytest -q $XDIST -m "not slow" --durations=10 wand_calibration/tests; fi
       # Slow tests: the ones that need SKEL models skip here, as locally without them.
       - if: matrix.suite == 'slow'
         run: pytest -q $XDIST -m slow -rs --durations=20 calibrated_kabsch/tests
       - if: matrix.suite == 'slow'
         run: if [ -d viz/tests ]; then pytest -q $XDIST -m slow -rs --durations=10 viz/tests; fi
+      - if: matrix.suite == 'slow'
+        run: if [ -d wand_calibration/tests ]; then pytest -q $XDIST -m slow -rs --durations=10 wand_calibration/tests; fi

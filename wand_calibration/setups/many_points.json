@@ -1,0 +1,11 @@
+{
+  "name": "25 points per bone, hand slips by 1 mm",
+  "note": "The four usual landmarks and 21 more points spread over the open bone. Robots take about 40. They average out the slips of the hand.",
+  "points": {
+    "femur": 25,
+    "tibia": 25
+  },
+  "wand": {
+    "miss_mm": 1
+  }
+}

@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Knee tattoos: calibrate a leg</title>
+<link rel="stylesheet" href="explorer/explorer.css">
+<link rel="stylesheet" href="calibrate.css">
+</head>
+<body>
+<div class="screen">
+<header class="lead"><div class="labels" id="labels"></div>
+  <p>Touch landmarks on the bones with a wand, and the scanned bones are laid onto them. Do it at a few holds; then the tattoos alone track the knee.</p>
+</header>
+
+<main class="board">
+  <form class="card settings" id="settings" aria-label="Settings of the procedure">
+    <div class="field setup"><span>Start from an example</span><select id="setup" aria-label="Example"></select><p class="hint" id="setupNote"></p></div>
+    <details><summary>Leg <b id="legNow"></b></summary><div id="legFields"></div></details>
+    <details open><summary>Holds <b id="holdCount"></b></summary>
+      <p class="hint">Any number, any pose. The first is the reference hold. An empty hip follows the knee.</p>
+      <div id="holds"></div>
+      <div class="group"><button type="button" id="addHold">Add a hold</button></div>
+    </details>
+    <details open><summary>Points the wand touches <b id="pointCount"></b></summary>
+      <p class="hint">Landmarks used in knee surgery, all in the opened knee. At least three per bone.</p>
+      <div id="points"></div>
+      <div class="group"><button type="button" id="pick" aria-pressed="false">Add points by clicking on the bone</button></div>
+      <p class="hint" id="pickNote" role="status"></p>
+    </details>
+    <details><summary>Wand</summary><div id="wand"></div></details>
+    <details><summary>Scan, tracking and correction</summary><div id="more"></div></details>
+    <details id="jsonBox"><summary>All settings as a file (JSON)</summary>
+      <p class="hint">Everything can be set here, also what has no field above.</p>
+      <textarea id="json" spellcheck="false" aria-label="Settings as JSON"></textarea>
+      <div class="group"><button type="button" id="jsonUse">Use this text</button><button type="button" id="jsonSave">Download</button><label class="file">Open a file<input type="file" id="jsonOpen" accept=".json,application/json"></label></div>
+    </details>
+    <div class="go"><button type="submit" id="run" class="primary">Calculate</button><span id="runNote" role="status"></span></div>
+  </form>
+
+  <section class="middle" aria-label="The procedure">
+    <div class="scene" id="scene">
+      <div class="over top"><div class="caption" id="caption" aria-live="polite"><b></b><span></span></div><div class="group" id="views" role="group" aria-label="Camera"></div></div>
+      <div class="pointName" id="pointName" hidden></div>
+      <div class="over bottom"><div class="legend" id="legend"></div><div class="group" id="visible" role="group" aria-label="Shown"></div></div>
+      <button type="button" class="big" id="playAll">Play everything</button>
+      <div class="busy" id="busy" hidden><i></i><span></span></div>
+    </div>
+    <p class="problem" id="problem" role="alert" hidden></p>
+    <div class="transport">
+      <button type="button" id="play" aria-pressed="false">Play</button>
+      <button type="button" id="back" aria-label="Previous step">‹</button><button type="button" id="next" aria-label="Next step">›</button>
+      <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position in the procedure">
+      <select id="speed" aria-label="Speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+      <button type="button" id="toResult">Result ↓</button>
+    </div>
+    <ol class="steps" id="steps"></ol>
+  </section>
+
+  <aside class="card now" id="now" aria-label="Values at this step"></aside>
+</main>
+</div>
+
+<section class="wrap" id="outcome" hidden>
+  <h2>Result of this run</h2>
+  <p class="sub" id="outcomeNote"></p>
+  <ul class="warnings" id="warnings"></ul>
+  <div class="grid result">
+    <div class="card"><h3>Root mean square error while tracking</h3><p class="sub">Click a row to plot it.</p><div class="scroll"><table id="rmse"></table></div></div>
+    <div class="card"><h3 id="valueTitle"></h3><div class="legend" id="valueLegend"></div><div class="plot" id="valuePlot"></div></div>
+    <div class="card"><h3 id="errorTitle"></h3><p class="sub">Estimate minus truth. Click a chart to go to that moment.</p><div class="plot" id="errorPlot"></div></div>
+  </div>
+  <div id="history">
+    <h2>Runs to compare</h2>
+    <p class="sub">Every run of this session, with its root mean square errors in degrees. Click one to show it again. Only runs of the same leg and motion can be compared.</p>
+    <div class="scroll"><table id="runs"></table></div>
+    <div class="tools"><button type="button" id="runsCsv">Download table (CSV)</button><button type="button" id="save">Save this run as an offline page</button><span class="sub" id="saveNote" role="status"></span></div>
+  </div>
+</section>
+<footer><div class="wrap" id="foot"></div></footer>
+<script src="vendor/three/three.min.js"></script>
+<script src="vendor/three/OrbitControls.js"></script>
+<script>/*__INLINE_DATA__*/</script>
+<script src="shared/base.js"></script>
+<script src="explorer/plot.js"></script>
+<script src="explorer/scene.js"></script>
+<script src="probe.js"></script>
+<script src="wand_scene.js"></script>
+<script src="story.js"></script>
+<script src="settings.js"></script>
+<script src="calibrate.js"></script>
+</body>
+</html>

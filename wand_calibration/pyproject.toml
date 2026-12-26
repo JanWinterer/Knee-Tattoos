@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wand_calibration"
+version = "0.1.0"
+description = "Calibrate a leg from points touched on the bone, at any set of holds, then track it from its tattoos"
+requires-python = ">=3.12"
+# One-way dependency: this package uses calibrated_kabsch (and the page parts of knee_viz), never the reverse.
+dependencies = ["calibrated_kabsch", "knee_viz", "numpy", "scipy", "pandas"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[tool.setuptools.packages.find]
+include = ["wand_calibration*"]
+
+[tool.setuptools.package-data]
+wand_calibration = ["page/*"]
+
+[tool.pytest.ini_options]
+markers = ["slow: long-running tests, excluded from make check-fast"]
+testpaths = ["tests"]
+pythonpath = ["../viz/tests/viewers"]  # browser.py, headless Chrome

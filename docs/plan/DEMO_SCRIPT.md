@@ -21,6 +21,16 @@ Every number is synthetic: SKEL bodies, strict placement, bone kept under the sk
 7. **Honest bands (4:00 to 4:25).** Click: tab Uncertainty bands. Say: "On normal tracking the 95 % band holds the truth 94 to 96 % of the time. The 68 % band is too wide, 73 to 79 % from one hold on. Under bad tracking the 95 % band becomes too narrow: 64 % at 2 mm of noise."
 8. **January (4:25 to 5:00).** No click. Say: "Week 1: tibia placement fix (tuberosity rule) and the E12 placement stress test, then E10, does skin deformation carry bone information, on bone-fixed tattoos. Week 2: E11, a real-leg pilot with the D456 camera and pointer touches, the only step that leaves simulation. Week 3: CAMS-Knee (E9) if the data has arrived."
 
+## Optional: calibrate a leg (2 minutes)
+
+`make demo-wand` opens http://localhost:8765. Its second tab, "Method results", is the page used above, so the whole talk can run from this one address. Every run is calculated on this machine: start it before the talk, and wait for the first run (about 6 s). Fitted skin, other legs and motions than above: do not mix the numbers.
+
+1. **The procedure.** Click: speed 2×, "Play everything" (about 35 s). Say: "A pointer touches four landmarks on each bone, all in the part a surgeon opens. In surgery the knee is open; here the pointer simply goes through the skin. The scan of the bone is laid onto these points, so we know the whole bone. Then the leg moves to the next hold, and we touch again. Orange is where the tattoos alone put the bone. The difference is the skin error at this pose."
+2. **Tracking.** Click: step "Tracking". Say: "Between the holds the error is interpolated. From here on the pointer is gone, only the tattoos are seen. On 32 simulated legs, two extra holds bring flexion from 2.32 to 0.79 deg and varus from 3.19 to 1.16 deg."
+3. **Any holds.** Click: example "Four holds: knee and hip". Say: "Thigh skin also moves with the hip. When the hip moves on its own, three holds that only bend the knee leave 4.00 deg of rotation error on the 32 legs. Four holds that also vary the hip leave 2.16."
+
+The first leg, `skel_000`, has the largest flexion error of all 32 after the calibration (1.38 deg, median 0.67). For a typical leg choose `skel_021`, the closest to the median of all 32. Numbers: `wand_calibration/README.md`, "What it finds".
+
 ## If asked
 
 - Is the leg realistic? Tab Bone under the skin: SKEL's bone came through the skin, so we move the skin, never the bone. The conclusions are the same before and after. It is a plausible test leg, not a validated one; there is no patella.
@@ -30,4 +40,5 @@ Every number is synthetic: SKEL bodies, strict placement, bone kept under the sk
 - Does the prior have to be trained for each placement? Tab Tattoo placement. At K = 0 yes: with the tattoos near the knee the prior of the medium placement gives 8.26 deg flexion, worse than plain Kabsch with 5.36; its own prior gives 3.72. At K = 1 the difference is at most 0.05 deg.
 - Noise, missing tattoos and outliers: the levels are test settings, not measurements of our camera.
 - Stand-in demo: a tiny pipeline check on simple bodies, not the result.
+- Where do the holds come from on a real leg? Show "Calibrate a leg" (above). It needs a scan of the bones; without one the angles count from the first hold. The error of a real scan is not simulated. Not built yet: reading OptiTrack's own export, for which we have no sample file.
 - Clinical use: none. Research prototype, synthetic data, oracle calibration.

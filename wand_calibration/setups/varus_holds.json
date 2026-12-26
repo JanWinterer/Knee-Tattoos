@@ -1,0 +1,30 @@
+{
+  "name": "Five holds with varus and valgus",
+  "note": "The knee is also pressed outward and inward at 30°, and the correction depends on varus too. The simulated skin slides mostly with knee and hip, so these two holds change little here.",
+  "holds": [
+    {},
+    {
+      "knee": 30
+    },
+    {
+      "knee": 90
+    },
+    {
+      "knee": 30,
+      "varus": 5
+    },
+    {
+      "knee": 30,
+      "varus": -5
+    }
+  ],
+  "correction": {
+    "angles": [
+      "knee",
+      "varus"
+    ]
+  },
+  "tracking": {
+    "motion": "exam"
+  }
+}

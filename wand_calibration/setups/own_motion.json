@@ -1,0 +1,52 @@
+{
+  "name": "Eight holds, your own motion",
+  "note": "The tracked motion is a list of poses, moved through one after the other.",
+  "holds": [
+    {
+      "knee": 0
+    },
+    {
+      "knee": 15
+    },
+    {
+      "knee": 30
+    },
+    {
+      "knee": 45
+    },
+    {
+      "knee": 60
+    },
+    {
+      "knee": 75
+    },
+    {
+      "knee": 90
+    },
+    {
+      "knee": 105
+    }
+  ],
+  "tracking": {
+    "poses": [
+      {},
+      {
+        "knee": 60
+      },
+      {
+        "knee": 60,
+        "hip": 70
+      },
+      {
+        "knee": 100,
+        "hip": 50
+      },
+      {
+        "knee": 20,
+        "hip": 10
+      },
+      {}
+    ],
+    "seconds_per_move": 1.5
+  }
+}

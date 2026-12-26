@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Knee tattoos: demo</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1514);--ink:light-dark(#12201f,#e7eeec);--ink2:light-dark(#54625f,#9fb0ad);--line:light-dark(#dde4e2,#26322f);--drape:light-dark(#1b6e6a,#2fa39c)}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:15px/1.4 Geist,system-ui,-apple-system,"Segoe UI",sans-serif}
+nav{display:flex;gap:4px;align-items:stretch;padding:0 max(2.5vw,16px);border-bottom:1px solid var(--line);overflow-x:auto}
+nav b{font-weight:600;padding:11px 18px 11px 0;white-space:nowrap}
+button{font:inherit;color:var(--ink2);background:none;border:0;border-bottom:3px solid transparent;padding:9px 14px 7px;cursor:pointer;white-space:nowrap}
+button:hover{color:var(--ink)}
+button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--drape);font-weight:600}
+button:focus-visible{outline:2px solid var(--drape);outline-offset:-3px}
+main{flex:1;min-height:0;position:relative}
+iframe,.none{position:absolute;inset:0;width:100%;height:100%;border:0}
+.none{display:grid;place-content:center;text-align:center;color:var(--ink2);padding:20px}
+[hidden]{display:none!important}
+code{font-size:14px;color:var(--ink)}
+</style>
+</head>
+<body>
+<nav role="tablist" aria-label="Demo"><b>Knee tattoos</b>
+  <button type="button" role="tab" id="tab-calibrate" aria-controls="calibrate">Calibrate a leg</button>
+  <button type="button" role="tab" id="tab-results" aria-controls="results">Method results</button>
+</nav>
+<main>
+  <iframe id="calibrate" role="tabpanel" aria-labelledby="tab-calibrate" title="Calibrate a leg" src="/calibrate"></iframe>
+  <iframe id="results" role="tabpanel" aria-labelledby="tab-results" title="Method results" hidden></iframe>
+  <div id="none" class="none" hidden><p>The page with the method results is not on this machine yet.<br>Make it with <code>make demo-skel</code>, or <code>make demo</code> without the SKEL licence, and load this page again.</p></div>
+</main>
+<script>/*__INLINE_DATA__*/</script>
+<script>
+'use strict';
+const tabs = ['calibrate', 'results'], $ = id => document.getElementById(id);
+function show(name) {
+  for (const t of tabs) { $(`tab-${t}`).setAttribute('aria-selected', t === name); $(`tab-${t}`).tabIndex = t === name ? 0 : -1; }
+  $('calibrate').hidden = name !== 'calibrate'; $('results').hidden = name !== 'results' || !RESULTS; $('none').hidden = name !== 'results' || !!RESULTS;
+  if (name === 'results' && RESULTS && !$('results').src) $('results').src = RESULTS;   // a large page: loaded when first asked for
+  history.replaceState(null, '', `#${name}`);
+}
+for (const t of tabs) $(`tab-${t}`).addEventListener('click', () => show(t));
+document.querySelector('nav').addEventListener('keydown', e => {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  const other = tabs.find(t => $(`tab-${t}`).getAttribute('aria-selected') === 'false'); show(other); $(`tab-${other}`).focus();
+});
+show(tabs.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'calibrate');
+</script>
+</body>
+</html>

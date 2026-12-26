@@ -76,6 +76,23 @@ The correction is learned for one placement: its target is the step from the Kab
 on where the tattoos sit. So every placement on the page has its own prior. The experiment `placement_shift` measures what
 happens without that. Switching tattoos off never trains again.
 
+## Calibrating a leg with a wand
+
+Everything above takes the bone pose at a hold from the simulator, at fixed poses. `wand_calibration/` does the whole
+procedure instead: points touched on the bones, at any holds, from any source, then tracking.
+
+```
+landmarks.py         the anatomical landmarks of the opened knee, and where they are on a mesh
+sources/             labelled points, tattoos and the scan of the bones: simulator.py, files.py -> recording.py
+frames.py            the bones at every hold: the scan laid onto the touched points
+correction.py        the skin error between the holds
+run.py               the procedure from its settings (procedure.py) to the result; sweeps over one setting
+server.py, page/     the local demo, `make demo-wand`: every run is computed when it is asked for
+```
+
+It is a package on top: it uses the estimator and the simulator, and nothing imports it. Settings, file formats and
+results: `wand_calibration/README.md`.
+
 ## Packages
 
 | Package | Holds | May import |
@@ -88,8 +105,9 @@ happens without that. Switching tattoos off never trains again.
 | `experiments/` | methods, configs, splits, the loop, stress tests, the runner; finished studies in `studies/` | core, data, evaluation, learning, parallel, paths |
 | `commands/` | one file per command of `python -m calibrated_kabsch` | everything above |
 | `viz/knee_viz/` | plots, pages (`viewers/`, `templates/`, `static/`), one file per command | core, data, evaluation, paths |
+| `wand_calibration/` | the calibration from touched points, its commands and its demo tab | core, data, sim, parallel, paths; from `knee_viz` only the shared page parts |
 
-`tests/test_architecture.py` in both packages enforces the last column. Two rules follow from it: the estimator can never
+`tests/test_architecture.py` in every package enforces the last column. Two rules follow from it: the estimator can never
 see the truth, and Python figures can never compute a new result.
 
 ## Add something
@@ -109,6 +127,7 @@ see the truth, and Python figures can never compute a new result.
 | a rigid fit | one entry in `FITTERS` (`core/segment_fit.py`); outlier handling: `core/robust/` |
 | a real calibration | one file in `core/calibration/`, one entry in `CALIBRATIONS` (`pipeline.py`) |
 | a data source (phantom, OptiTrack) | one module in `data/` that returns a `Trial`, one kind in `scripts/make_trial.py` |
+| a source of touched points, a point on a bone, an example leg, a step of the calibration film | `wand_calibration/README.md`, "Change it" |
 | a command | one file in `commands/` with `HELP`, `add_arguments`, `run`, one line in its `__init__.py` |
 | a figure or page | `viz/knee_viz/`; it reads saved files only |
 

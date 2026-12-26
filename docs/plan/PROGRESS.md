@@ -33,6 +33,7 @@ Plan: `docs/plan/MASTER_PLAN.md`. Milestones: `docs/plan/MILESTONES.md`.
 | M15d Tattoo placements and tattoo switches on the demo page | WAITING FOR REVIEW, branch `slim-down`, pushed 2026-12-25 | see `git log --grep '^M15d'` | 2026-12-25 |
 | M15e Hip angle in the calibration and in the prior | WAITING FOR REVIEW, branch `slim-down`, pushed 2026-12-25 | see `git log --grep '^M15e'` | 2026-12-25 |
 | M15f Second skin model, fitted to measured legs, and a switch on the demo page | WAITING FOR REVIEW, branch `realistic-skin`; the original skin stays the default | see `git log --grep '^M15f'` | 2026-12-26 |
+| M16 Calibration with a wand, any holds, any source of points | WAITING FOR REVIEW, branch `wand_calibrated`, pushed 2026-12-26 after the user had inspected it in the demo | see `git log --grep '^M16'` | 2026-12-26 |
 
 Status values: TODO, IN PROGRESS, WAITING FOR REVIEW, DONE, BLOCKED (with reason).
 
@@ -40,6 +41,37 @@ Status values: TODO, IN PROGRESS, WAITING FOR REVIEW, DONE, BLOCKED (with reason
 
 Newest entry on top. Per milestone: plan, what changed (files), commands run with results, open issues, next step.
 Entries M0 to M15: `docs/archive/PROGRESS_M0_M15.md`.
+
+### M16 Calibration with a wand (2026-12-26, waiting for review)
+
+**Plan** (approved by the user, 2026-12-26; replaces the touch-noise model of M16: OptiTrack is taken as exact). (1) New top-level folder `wand_calibration/`: a package on top of `calibrated_kabsch`, which never imports it. (2) One JSON file describes a procedure: holds (nine angles and shifts each), points per bone, wand angle and errors, source, correction, motion; what is left out gets a default. (3) Labelled points from any source (simulator, CSV, JSON, NPZ, arrays) -> bone frames from landmarks, bone pose per hold -> correction through any set of holds -> tracking. (4) Commands `run`, `sweep`, `export`, `page`, `demo`. (5) `make demo-wand`: a local server with two tabs, the new procedure (every run computed in Python) and today's demo, unchanged. (6) Then stop for the user's inspection.
+
+**What changed.** `wand_calibration/` (new): about 2,900 lines of Python, 840 of page code, 1,550 of tests, nine examples in `setups/`, its own README. No existing module changed. Changed files: `Makefile` (`demo-wand`, install, tests), CI, ruff sources, the two architecture tests (nothing imports the new package), docs.
+
+**Second round, after the user's inspection (2026-12-26).** The user asked for a real OptiTrack probe, no points on bone a surgeon cannot reach, an explanation and a check of how the points place the bone, and real surgical landmarks to choose from. (1) The probe is drawn to scale: length from a paper, the rest fitted to four OptiTrack pictures, since there is no public drawing. (2) Hip centre and ankles are gone; every point lies in the opened knee, places outside are refused. (3) The bone now comes from its scan, as in image-based robots: at every hold the scan is laid onto the touched landmarks and then onto the bone surface. Without a scan the first touches take its place and the angles count from that hold. (4) Seven landmarks per bone with their use and sources; the page has a checklist. The probe has to get there: joint surfaces open from 45 deg (ASSUMED), nothing from behind or through bone; a point out of reach at a hold is left out there.
+
+**Decided on the way.** The wand has a known tip; its errors are settings, 0 by default (user: OptiTrack is accurate enough). A hand that misses slides along the bone, so its tip stays on the surface. The bone axes are those of the scan, the simulator's own here, so angles are the same as in the other tab. The learned prior is not used: it adds little once there is an extra hold. The default leg is the first one, as planned; it has the largest flexion error of the 32 after the calibration.
+
+**Corrected on the way.** At first every body got the same random misses of the hand, so a mean over 32 bodies held a single draw and pointed to varus instead of flexion. Now each leg has its own draw, `sweep --repeats` adds more, and a test checks it. All numbers with a missing hand were measured again after that.
+
+**Commands and results** (one Mac; synthetic, skin movement ASSUMED; 32 bodies, fitted skin, medium tattoos, exact wand unless named; flexion / varus / internal rotation, rms, deg). `wand` stands for `python -m wand_calibration`; the full commands are in `wand_calibration/README.md`.
+
+| Command | Result |
+|---|---|
+| `wand sweep --vary holds ... --bodies all`, random motion | tattoos alone 2.32 / 3.19 / 4.51; one extra hold (90) 1.00 / 1.28 / 2.88; two (30, 90) 0.79 / 1.16 / 2.37; four (30, 60, 90, 110) 0.79 / 1.16 / 2.37 |
+| the same with `tracking.motion=knee_hip` | tattoos alone 3.03 / 4.57 / 6.37; 0, 30, 90 1.21 / 1.66 / 4.00; four corners of knee and hip 0.83 / 1.10 / 2.16; with 45/45 0.58 / 0.79 / 1.44 |
+| `wand sweep --vary wand.miss_mm --values 0 0.3 0.5 1 2 --repeats 3 --bodies all` | flexion 0.79, 0.82, 0.87, 1.04, 1.55 |
+| `wand sweep --set wand.miss_mm=1 --vary points ... --repeats 3 --bodies all` | 3, 4, all 7 landmarks, 10, 25, 40 points per bone: flexion 2.14, 1.04, 0.94, 0.83, 0.79, 0.79 |
+| `wand sweep --set wand.miss_mm=1 --vary frames ... --repeats 3 --bodies all` | with a scan 1.04 / 1.53 / 2.52; without 1.49 / 1.74 / 2.62 |
+| `wand sweep hip_holds --vary correction ... --bodies all` | over the knee 1.15 / 1.69 / 2.94, knee and hip 0.83 / 1.10 / 2.16 |
+| `pytest wand_calibration/tests/test_run.py -m slow` | with exact bone poses equal to "holds only", 32 bodies, both skins, 0, 1, 2 and 5 extra holds, within 1e-8 |
+| `pytest wand_calibration/tests/test_landmarks.py -m slow` | the landmarks lie where anatomy puts them on four SKEL bodies; the default ones are reached at knee 0, 60 and 90, the joint surfaces only when bent |
+| the page in headless Chrome (`test_browser.py`) | holds, landmarks and wand changed on the page: every value shown equals Python's; a saved run opens offline |
+| every test, slow ones too, in parallel parts; `make lint`; `make regression` | 2,183 passed, 0 failed, the regression tests included; lint clean |
+| the new package in a copy without `models/` and `output/`, as in CI | 172 passed, the 7 that need SKEL are skipped |
+| time | a sweep over all bodies 2 to 6 minutes with three at a time, on a Mac short of memory; the fast tests of the package 24 s alone |
+
+**Open.** The scan counts as exact: the errors of a real one (outlining the bone in the CT, cartilage) are not simulated. Without a scan the long axes stay unknown. OptiTrack's own export is untested: no sample file. The sizes of the probe except its length come from pictures. The CI time of the fast tests can only be read after a push.
 
 ### M15f Second skin model, fitted to measured legs (2026-12-26, waiting for review)
 
