@@ -1,4 +1,4 @@
-# Review guide for the branch `slim-down`
+# Review guide for the branches `slim-down` and `realistic-skin`
 
 This guide helps you check the clean-up before anything is merged. The branch is on GitHub. `prototype/learned-correction`, `skel-6dof` and `main` are unchanged.
 
@@ -197,6 +197,16 @@ Commits: `git log --grep '^M15d'`.
 - **Limits:** how much hip bending moves the skin is assumed. The hip angle is read from the thigh tattoos and assumes that the pelvis lies still. `fit`, `estimate` and the stress tests do not know the hip.
 
 Commits: `git log --grep '^M15e'`.
+
+## 10. Only on the branch `realistic-skin`: a second skin model
+
+- **Why:** next to skin markers measured on real legs, our skin moves too much in some directions, slides too little with the joint angles and too much with the knee speed.
+- **What is new:** a dataset setting, `fitted_skin` ([fitted_skin.py](../calibrated_kabsch/calibrated_kabsch/sim/fitted_skin.py)), with its own datasets (`skel_pop32_fitted_*`) and experiments (`e0_fitted*`, `stress_fitted`, `placement_shift_fitted`). It moves skin only, on the same bodies, bones, motions and tattoo spots.
+- **The original stays the default.** Its datasets, hashes, results and numbers are untouched.
+- **See it:** `make demo-skel` now builds two pages. The first selector, "Skin model", switches between them and keeps your view: teal is the original, brown the fitted one. The tab "Skin models" shows the errors of both on one scale.
+- **Results and limits:** [SKIN_MODELS.md](SKIN_MODELS.md). The factors come from a few people, two of them body donors.
+
+Commits: `git log --grep '^M15f'`.
 
 ## Decisions for you
 

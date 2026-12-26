@@ -1,0 +1,13 @@
+{
+  "name": "e0_fitted",
+  "description": "E0 on the skin model fitted to measured legs (sim/fitted_skin.py): skel_pop32_fitted_c00, the bodies, motions and tattoo spots of skel_pop32_covered_c00, 4-fold split by body, seed 0; K 0 to 5; Kabsch, holds only, row A and the angle-space floor (CALIB_ORACLE). Compare with e0_covered. Synthetic, skin movement fitted to a few measured legs and ASSUMED for these, TRACKING-ONLY.",
+  "datasets": ["skel_pop32_fitted_c00"],
+  "split": {
+    "type": "body_kfold",
+    "n_folds": 4
+  },
+  "ks": [0, 1, 2, 3, 4, 5],
+  "methods": ["kabsch", "holds_only", "row_A", "oracle_angle"],
+  "feature_set": "knee_angle",
+  "seed": 0
+}

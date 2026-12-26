@@ -10,6 +10,10 @@ Tattoos on the thigh and shin, tracked by one camera, give the motion of the ski
 
 A Kabsch fit sees only how the tattoos move relative to each other. When all the skin on a bone slides together, the cluster moves rigidly and the fit takes that slide for bone motion. No method that uses only the shape of the cluster can see this shared slide. Holds see it, because they measure the bone itself, but only at the angles where they are taken.
 
+## About the numbers
+
+The numbers use the exam and random motions; the tabs of the demo page use every motion unless they say otherwise.
+
 ## Findings so far
 
 Source: 32 SKEL bodies per dataset with the strict tattoo placement (council site rules, two cameras) and the bone kept under the skin (`skel_pop32_covered_c00`, consistency 0; see the conclusion on the leg model below), 4-fold split by body, test bodies only, exam and random motions: `python -m calibrated_kabsch experiment run configs/experiments/e0_covered.json`. The control: `e0_covered_sta_off.json`, every motion. The numbers before the skin repair are in `docs/plan/M13B_OLD_VS_STRICT.md`, those of the first layout in `docs/plan/M8C_RESULT.md`; the conclusions hold on all three. Finding 5: all three motions, `placement_shift.json` and the viewer files of the five datasets `skel_pop32_covered_{c00,close,high,very_high,spread}`. Finding 6: the same viewer files, made with `--hip skel_pop32_hip_*`.
@@ -85,6 +89,7 @@ We record 1 to 3 volunteers with the D456 camera, tattoos or stickers, and point
 - **TRACKING-ONLY.** The calibration is the oracle at the reference hold, and the holds carry true bone poses. Real touches add noise.
 - **The generator decides the link** between deformation and slide in E10. A gain there shows the method can use such a link, not that real skin has one. E11, and E9 if the data arrives, are the checks against real legs.
 - **SKEL skin is not skin.** A SKEL skin vertex is a point on a fitted surface, not a material point of skin like a tattoo. Its motion under skinning is shared by all simulated bodies; real skin may not share it.
+- **A second skin model exists.** Compared with skin markers measured on a few real legs, the skin used here moves too much in some directions and slides too little with the joint angles. `docs/SKIN_MODELS.md` has a second skin model fitted to those legs, with its own datasets, results and demo page. All numbers in this file are from the original skin model.
 - **Uncertainty bands.** The 95 % band covers 93 to 97 % of test frames; the 68 % band is too wide on consistency 0 (80 to 85 % from one hold on) because the errors have heavy tails. The bands are not calibrated per family.
 - **Placement.** Two things move a thigh tattoo over the bone in the simulation, and they run in opposite directions. The assumed slide grows from the knee towards the hip (mean 2.1 mm near the knee, 4.0 mm medium, 5.2 mm very high). The skin deformation of SKEL is largest near the knee (14.2, 12.8 and 7.4 mm). Neither is measured on real legs at these places. Finding 5 tests the method; it is no advice where to put tattoos. (One-off check of the 32 bodies in the three motions, not a command in the repo.)
 - Small numbers: 8 bodies per family.

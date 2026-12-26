@@ -11,6 +11,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parent / 'viewers'))
 import explorer_files as ef
 
+from calibrated_kabsch import paths
 from knee_viz import results
 
 
@@ -118,7 +119,11 @@ def test_story_keeps_only_bold(inputs, tmp_path):
     assert story == {
         'limit': 'The <strong>shared</strong> slide.',
         'findings': ['<strong>One hold</strong> helps.', 'Two.'],
+        'note': '',
+        'source': 'STORY.md',
     }
+    named = results.story_points(paths.REPO / 'docs' / 'plan' / 'STORY.md')
+    assert named['source'] == 'docs/plan/STORY.md' and named['note']
     bad = tmp_path / 'STORY.md'
     bad.write_text('## The limit\n\na < b\n')
     with pytest.raises(ValueError, match='Findings so far'):

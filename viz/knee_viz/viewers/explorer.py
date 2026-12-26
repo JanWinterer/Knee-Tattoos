@@ -13,6 +13,9 @@ predictive sd of flexion and varus; flag (R, P); status (P,) index into statuses
 thinnest tissue over femur and tibia mm, negative where bone is outside the skin, NaN if not saved; true_R (2, 9, P),
 true_t (2, 3, P), R (R, 2, 9, P), t (R, 2, 3, P) bone poses; skin (V, 3, P). Per body: skin_faces (3, F), femur (3, V),
 femur_faces, tibia, tibia_faces, and the tattoos (placements.py).
+
+write_skin_models writes one page per skin model (sim/skin_cover.py: the original, sim/fitted_skin.py: fitted to measured
+legs), with a switch from one to the other that keeps the view, and a table with the errors of both.
 """
 
 from __future__ import annotations
@@ -41,7 +44,9 @@ from knee_viz.viewers.estimates import (
 )
 from knee_viz.viewers.payload import Pack, read_json
 from knee_viz.viewers.placements import (
+    MAY_DIFFER,
     Placement,
+    about_bodies,
     add_holds,
     add_tattoos,
     fit_settings,
@@ -278,3 +283,76 @@ def explorer_payload(inputs: ExplorerInputs) -> dict:
 def write_explorer(inputs: ExplorerInputs, out: str | Path) -> Path:
     """One self-contained HTML file that works offline."""
     return page.write_page(out, TEMPLATE, explorer_payload(inputs))
+
+
+@dataclass(frozen=True)
+class SkinPage:
+    """The page of one skin model. id: 'original' or 'fitted' (explorer.css has their colours)."""
+
+    id: str
+    name: str
+    about: str
+    inputs: ExplorerInputs
+    out: Path
+
+
+SKIN_SETTINGS = {'fitted_skin', 'mixes'}  # in a dataset config: all that two skin models may differ in
+
+
+def check_same_legs(pages: list[SkinPage]) -> None:
+    """Refuses pages of other bodies, motions or tattoo spots: then a difference between them is not the skin alone."""
+    first = pages[0].inputs
+    names = first.placements or {'': first.files}
+    for other in pages[1:]:
+        theirs = other.inputs.placements or {'': other.inputs.files}
+        if list(names) != list(theirs):
+            raise ValueError(f'{other.name}: placements {list(theirs)}, {pages[0].name} has {list(names)}')
+        for name in names:
+            a, b = (read_json(folder[name] / 'predictions' / 'predictions.json') for folder in (names, theirs))
+            mine, main = (about_bodies(i) | {'placement': i['config'].get('placement')} for i in (b, a))
+            differ = {key for key in mine.keys() | main.keys() if mine.get(key) != main.get(key)}
+            allowed = SKIN_SETTINGS | {f'hip {key}' for key in SKIN_SETTINGS} | set(MAY_DIFFER) - {'placement'}
+            if differ - allowed:
+                raise ValueError(f'{theirs[name]}: not the legs of {names[name]}, {", ".join(sorted(differ))} differ')
+
+
+def skin_table(pages: list[SkinPage], payloads: list[dict]) -> pd.DataFrame:
+    """RMSE over all bodies of every skin model: skin, placement, motions ('usual': all but the ones with the hip moved on
+    its own, which are 'extra'), method, holds, dof, rmse, n."""
+
+    def table(payload: dict, name: str) -> pd.DataFrame | None:
+        found = payload['results'].get(name)
+        return None if found is None else pd.DataFrame(found['rows'], columns=found['columns'])
+
+    parts = []
+    for p, payload in zip(pages, payloads, strict=True):
+        usual, hip = table(payload, 'placements'), table(payload, 'hip')
+        if usual is None:
+            usual = table(payload, 'vs_k').query('body == "all"').assign(placement=payload['placements'][0]['id'])
+        else:
+            usual = usual[usual['prior'] == 'own']
+        parts.append(usual.assign(skin=p.id, motions='usual'))
+        if hip is not None:
+            extra = {m for body in payload['bodies'].values() for m in body['extra']}
+            parts.append(hip[hip['motion'].isin(extra)].assign(skin=p.id, motions='extra'))
+    columns = ['skin', 'placement', 'motions', 'method', 'holds', 'dof', 'rmse', 'n']
+    return pd.concat(parts, ignore_index=True)[columns]
+
+
+def write_skin_models(pages: list[SkinPage]) -> list[Path]:
+    """One page per skin model, in one folder, each with a switch to the others and the errors of all of them."""
+    if len({p.out.parent for p in pages}) != 1 or len({p.out.name for p in pages}) != len(pages):
+        raise ValueError('the pages of the skin models need different names in one folder: they link to each other')
+    check_same_legs(pages)
+    payloads = [explorer_payload(p.inputs) for p in pages]
+    source = f'viewer files of {len(pages)} skin models, every body, motion and placement'
+    table = table_payload(skin_table(pages, payloads), source)
+    models = [
+        {'id': p.id, 'name': p.name, 'about': p.about, 'dataset': payload['dataset'], 'page': p.out.name}
+        for p, payload in zip(pages, payloads, strict=True)
+    ]
+    for p, payload in zip(pages, payloads, strict=True):
+        payload['skins'] = {'current': p.id, 'models': models}
+        payload['results']['skins'] = table
+        page.write_page(p.out, TEMPLATE, payload)
+    return [p.out for p in pages]

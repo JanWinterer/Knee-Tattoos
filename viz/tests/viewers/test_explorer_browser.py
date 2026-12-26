@@ -282,3 +282,47 @@ def test_the_hip_has_its_motion_its_methods_and_its_tab(tmp_path):
     assert 'Motion: Knee and hip' in elsewhere['check'] and 'repeats the saved Python results' in elsewhere['check']
     assert float(used['csv']) == pytest.approx(80, abs=0.01)
     assert 'hip' not in used['coverage'] and 'methods=row_A.holds_hip.prior_hip' in used['address']
+
+
+SKIN_STEPS = """<script>
+(async () => {
+  const out = {};
+  try {
+    await ready;
+    out.skin = DATA.skins.current; out.title = document.title; out.address = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
+    out.pressed = [...document.querySelectorAll('#skin button')].filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.textContent);
+    out.label = $('#labels .skin').textContent; out.info = $('#bodyInfo').textContent; out.colour = getComputedStyle(document.querySelector('header')).backgroundColor;
+    out.state = {body: state.body, motion: state.motion, k: state.k, frame: state.frame, place: state.place, tab: state.tab, off: [...state.off], kabsch: state.show.kabsch};
+    out.flexion = document.querySelector('#values tbody tr').textContent; out.name = fileName();
+    $('#tabs [data-tab=skins]').click(); const p = $('#panel');
+    out.tab = {text: p.textContent, titles: [...p.querySelectorAll('h3')].map(h => h.firstChild.textContent), drawn: [...p.querySelectorAll('svg')].filter(s => s.querySelector('.dot')).length};
+    if (!H.has('y')) {   // the page that was opened: change everything, then the other skin model
+      await setBody('b1'); state.motion = 'exam'; [...document.querySelectorAll('#k button')].find(b => b.textContent.startsWith('1')).click(); setFrame(2);
+      [...document.querySelectorAll('#quick button')].find(b => b.textContent.startsWith('First 3')).click();
+      [...document.querySelectorAll('#methods button')].find(b => b.textContent.startsWith('Kabsch')).click();
+      [...document.querySelectorAll('#skin button')].find(b => b.getAttribute('aria-pressed') === 'false').click(); return;
+    }
+  } catch (e) { out.error = String(e.stack || e); }
+  const pre = document.createElement('pre'); pre.id = 'selftest'; pre.textContent = JSON.stringify(out); document.body.append(pre);
+})();
+</script>"""
+
+
+@pytest.mark.parametrize(('opened', 'reached'), [(0, 'fitted'), (1, 'original')])
+def test_the_skin_switch_opens_the_other_page_with_the_same_view(tmp_path, opened, reached):
+    written = [with_steps(p, SKIN_STEPS) for p in explorer.write_skin_models(ef.skin_pages(tmp_path))]
+    dom, errors = open_page(written[opened], '', tmp_path / 'profile', virtual_ms=6000)
+    assert not errors
+    found = element_json(dom, 'selftest')
+    assert 'error' not in found, found.get('error')
+    assert found['skin'] == reached and found['pressed'] == [reached.capitalize()]
+    assert found['label'] == f'SKIN MODEL: {reached.upper()}' and found['title'].startswith(
+        f'{reached.capitalize()} skin.'
+    )
+    assert found['info'].startswith(f'b1: skin model {reached}, skin slide linear rigid')
+    kept = {'body': 'b1', 'motion': 'exam', 'k': 1, 'frame': 2, 'place': 'medium', 'tab': 'skins', 'kabsch': False}
+    assert {key: found['state'][key] for key in kept} == kept and len(found['state']['off']) == 2
+    assert found['name'].startswith(f'b1_{reached}_skin_medium_without_')
+    tab = found['tab']
+    assert 'Original skin' in tab['text'] and 'Fitted skin' in tab['text'] and tab['drawn'] >= 4
+    assert sum('(this page)' in title for title in tab['titles']) == 2

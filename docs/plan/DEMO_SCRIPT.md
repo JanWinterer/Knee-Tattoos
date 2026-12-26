@@ -7,6 +7,7 @@ Every number is synthetic: SKEL bodies, strict placement, bone kept under the sk
 ## Before
 
 - `make demo-skel` (about 10 s) opens `outputs/viz/demo_skel.html`. No SKEL results on the machine: `make demo` (about 1 min, STAND-IN DEMO; its numbers differ, and tabs without data say "Not shown").
+- It builds two pages, one per skin model. This script uses the original one, the teal page; the button "Skin model" opens the other, brown one (`docs/SKIN_MODELS.md`). Say which one is on the screen when you name a number.
 - The page opens on the median body at the frame where the knee bends most. The address keeps the view, so a reload or a bookmark opens it again.
 
 ## Flow (click, then say)
@@ -23,6 +24,7 @@ Every number is synthetic: SKEL bodies, strict placement, bone kept under the sk
 ## If asked
 
 - Is the leg realistic? Tab Bone under the skin: SKEL's bone came through the skin, so we move the skin, never the bone. The conclusions are the same before and after. It is a plausible test leg, not a validated one; there is no patella.
+- Does the simulated skin move like real skin? Click "Fitted to measured legs", then tab Skin models. Say: "We compared our skin with skin markers measured on a few real legs. It was off, so there is a second skin model fitted to them. On it, one hold still does the main work: flexion RMSE 3.06 deg with plain Kabsch, 0.82 deg with prior plus one hold. But the prior alone hardly helps any more: 2.86 deg. The factors come from a few people, two of them body donors, so this is a second opinion, not a validation."
 - Tattoo placement: choose "Near knee", "Very high" or "Spread" at the top. All but Medium are outside the surgical sites, stress test only. Flexion RMSE of prior + 1 hold: near the knee 1.52 deg, medium 0.92, high 0.85, very high 1.31, spread 0.70. The conclusions also held on the first tattoo layout (page of the legs before the repair, README).
 - What if a tattoo is lost for good? Click it on the leg. The page fits again without it, the holds included, and shows the new error in the table below the leg.
 - Does the prior have to be trained for each placement? Tab Tattoo placement. At K = 0 yes: with the tattoos near the knee the prior of the medium placement gives 8.26 deg flexion, worse than plain Kabsch with 5.36; its own prior gives 3.72. At K = 1 the difference is at most 0.05 deg.

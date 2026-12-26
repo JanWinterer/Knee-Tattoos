@@ -1,6 +1,8 @@
 """The data of the explorer page (knee_viz/viewers/explorer.py), from hand-made saved files with known errors."""
 
+import argparse
 import base64
+import dataclasses
 import json
 import shutil
 import zlib
@@ -260,3 +262,85 @@ def test_command_takes_other_placements(inputs, tmp_path):
     assert '"name":"Elsewhere"' in out.read_text()
     with pytest.raises(SystemExit, match="'Low' is not NAME=DATASET"):
         cli.main([*argv, 'Low'])
+
+
+def test_two_skin_models_give_two_pages_that_know_each_other(tmp_path):
+    pages = ef.skin_pages(tmp_path, hip=True)
+    payloads = [explorer.explorer_payload(p.inputs) for p in pages]
+    rows = explorer.skin_table(pages, payloads)
+    assert set(rows['skin']) == {'original', 'fitted'} and set(rows['placement']) == {'medium', 'elsewhere'}
+    flexion = rows.query('dof == "flexion_deg" and placement == "medium" and method == "kabsch"')
+    assert set(flexion['motions']) == {'usual', 'extra'}
+    assert flexion.query('skin == "original"')['rmse'].to_numpy() == pytest.approx(8.0)
+    assert flexion.query('skin == "fitted"')['rmse'].to_numpy() == pytest.approx(0.0, abs=1e-6)
+
+    written = explorer.write_skin_models(pages)
+    assert [p.name for p in written] == ['page.html', 'page_fitted.html']
+    for page, name in zip(written, ('original', 'fitted'), strict=True):
+        text = page.read_text()
+        assert f'"skins":{{"current":"{name}"' in text
+        assert '"page":"page.html"' in text and '"page":"page_fitted.html"' in text
+
+
+def test_a_page_of_one_skin_model_has_no_comparison(payload):
+    assert 'skins' not in payload and 'skins' not in payload['results']
+
+
+def test_refuses_skin_models_on_other_legs(tmp_path):
+    original, fitted = ef.skin_pages(tmp_path)
+    with pytest.raises(ValueError, match='different names in one folder'):
+        explorer.write_skin_models([original, dataclasses.replace(fitted, out=original.out)])
+    only = dataclasses.replace(fitted.inputs, placements={'Medium': fitted.inputs.files})
+    with pytest.raises(ValueError, match='placements'):
+        explorer.write_skin_models([original, dataclasses.replace(fitted, inputs=only)])
+    path = fitted.inputs.placements['Elsewhere'] / 'predictions' / 'predictions.json'
+    index = json.loads(path.read_text())
+    index['config']['placement'] = ef.placement_rules([100, 200])  # tattoos somewhere else: not the skin alone
+    path.write_text(json.dumps(index))
+    with pytest.raises(ValueError, match='not the legs of .*, placement differ'):
+        explorer.write_skin_models([original, fitted])
+
+
+def options(*argv: str):
+    parser = argparse.ArgumentParser()
+    command.add_arguments(parser)
+    return parser.parse_args(argv)
+
+
+def test_command_builds_the_page_of_every_skin_model(tmp_path, monkeypatch, capsys):
+    pages = {p.id: p for p in ef.skin_pages(tmp_path)}
+    models = {
+        id: command.SkinModel(
+            name=p.name,
+            about=p.about,
+            dataset=f'{id}/files',
+            results={'e0': 'e0', 'coverage': 'coverage', 'stress': 'stress', 'sta-off': 'sta_off', 'shift': 'shift'},
+            placements={'Medium': f'{id}/files', 'Elsewhere': f'{id}/elsewhere'},
+            story=p.inputs.story,
+        )
+        for id, p in pages.items()
+    }
+    monkeypatch.setattr(command, 'SKIN_MODELS', models)
+    monkeypatch.setattr(paths, 'VIEWER', tmp_path)
+    monkeypatch.setattr(paths, 'EXPERIMENTS', tmp_path / 'original' / 'experiments')
+    out = tmp_path / 'demo.html'
+    command.run(options('--skin-models', '--out', str(out)))
+    said = capsys.readouterr().out
+    assert f'Wrote {out.resolve()}' in said and f'Wrote {(tmp_path / "demo_fitted.html").resolve()}' in said
+    with pytest.raises(ValueError, match='--skin-models takes the saved results of each skin model, not --stress'):
+        command.run(options('--skin-models', '--stress', 'none'))
+
+
+def test_the_page_of_a_skin_model_takes_its_own_results():
+    assert [m.dataset for m in command.SKIN_MODELS.values()] == [paths.MAIN_DATASET.name, 'skel_pop32_fitted_c00']
+    original, fitted = command.SKIN_MODELS.values()
+    assert list(original.placements) == list(fitted.placements)
+    assert original.results.keys() == fitted.results.keys() == command.RESULTS.keys()
+    assert not set(original.placements.values()) & set(fitted.placements.values())
+    assert not set(original.results.values()) & set(fitted.results.values())
+    assert command.model_of('skel_pop32_fitted_c00') is fitted and command.model_of('standin_demo') is original
+    for model in command.SKIN_MODELS.values():
+        for dataset in model.placements.values():
+            assert (paths.REPO / 'configs' / 'datasets' / f'{dataset}.json').is_file()
+        for name in model.results.values():
+            assert (paths.REPO / 'configs' / 'experiments' / f'{name}.json').is_file()

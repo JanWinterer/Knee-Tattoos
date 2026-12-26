@@ -18,6 +18,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from calibrated_kabsch.paths import REPO
+
 BANDS = ('-5..15', '15..30', '30..45', '45..60', '60..75', '75..90', '90..105')
 # before/after table -> part of the dataset name before and after, and the motions both share (None: all)
 TWINS = {'layout': ('_', '_strict_', ('exam', 'random')), 'cover': ('_strict_', '_covered_', None)}
@@ -145,7 +147,8 @@ def sta_off_table(folder: Path) -> pd.DataFrame:
 
 
 def story_points(path: Path) -> dict:
-    """The limit paragraph and the numbered findings of STORY.md, as HTML (only **bold** kept)."""
+    """The limit paragraph, the numbered findings and (if there) the note on the numbers of a findings file such as
+    docs/plan/STORY.md, as HTML (only **bold** kept), and which file it is."""
     text = path.read_text()
 
     def section(name: str) -> str:
@@ -160,4 +163,6 @@ def story_points(path: Path) -> dict:
     points = re.findall(r'^\d+\. (.+)$', section('Findings so far'), re.M)
     if not points:
         raise ValueError(f'{path}: no numbered findings')
-    return {'limit': bold(section('The limit')), 'findings': [bold(p) for p in points]}
+    note = bold(section('About the numbers')) if re.search(r'^## About the numbers$', text, re.M) else ''
+    source = path.resolve().relative_to(REPO).as_posix() if path.resolve().is_relative_to(REPO) else path.name
+    return {'limit': bold(section('The limit')), 'findings': [bold(p) for p in points], 'note': note, 'source': source}

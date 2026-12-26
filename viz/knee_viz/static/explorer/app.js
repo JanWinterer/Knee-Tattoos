@@ -1,12 +1,14 @@
 /* The explorer page: the selectors (state), the body in 3D, its tattoos, its values at the current frame and over time. The
    result tabs are in results.js. With the page's own dataset and every tattoo on, the estimates are the saved ones; with
    another placement or a tattoo switched off they are fitted here (fit.js).
+   With two skin models (DATA.skins) each has its own page; the switch opens the other page at the same address.
    Address: #body=skel_001&motion=exam&k=1&dof=varus_deg&frame=60&view=close&mag=5&tab=stress&place=high&off=F3.T5&methods=kabsch.row_A */
 'use strict';
 const VALUES = DATA.dofs.map(d => d.id), SIX = VALUES.slice(0, 6), JC = 'jc_mm', BAND_Z = 1.959964, NEAR_HOLD_DEG = 2;
 const COLORS_3D = {truth: '--bone', ...COLOR};
 const state = {body: DATA.median, motion: null, k: DATA.ks.includes(2) ? 2 : DATA.ks[0], dof: 'flexion_deg', frame: null /* null: where the knee bends most */, place: DATA.placements.find(p => p.saved).id, off: new Set() /* 'F3': the third femur tattoo */, view: 'oblique', mag: 1, tab: 'findings', fit: 'plain', metric: 'rmse', table: false,
   show: {truth: true, skin: true, tattoos: true, ...Object.fromEntries(DATA.methods.map(m => [m.id, !m.hip]))}};
+const SKIN = Object.fromEntries((DATA.skins?.models ?? []).map(s => [s.id, s])), skin = SKIN[DATA.skins?.current];   // the skin models with a page, and the one of this page
 const opened = new Map();   // the last bodies looked at
 let leg, meta, get, cursors = [], playing = false;
 
@@ -69,6 +71,8 @@ const marks = [
   buttons($('#layers'), [['truth', 'True bones'], ['skin', 'Skin'], ['tattoos', 'Tattoos']], v => state.show[v], toggle),
   buttons($('#magnify'), [1, 5, 10].map(m => [m, `×${m}`]), v => v === state.mag, m => { state.mag = m; mark(); draw3d(); keepAddress(); }),
 ];
+if (DATA.skins) buttons($('#skin'), DATA.skins.models.map(s => [s.id, s.name, `--skin-${s.id}`]), v => v === DATA.skins.current, v => { if (v !== DATA.skins.current) location.href = `${SKIN[v].page}#${address({y: Math.round(scrollY)})}`; })();
+else $('#skin').parentElement.remove();
 function mark() {
   marks.forEach(f => f()); $('#dof').value = state.dof; $('#body').value = state.body;
   $('#magTag').textContent = state.mag === 1 ? '' : `Error drawn ×${state.mag}`;
@@ -122,7 +126,7 @@ function refresh(results = true) { mark(); drawInfo(); drawTattoos(); drawTime()
 
 function drawInfo() {
   const n = names.length, holds = meta.holds.slice(0, state.k + 1).map(([deg]) => `${deg}°`).join(', ');
-  $('#bodyInfo').textContent = `${state.body}: skin model ${nice(meta.family)}, ${meta.side} leg, held out in fold ${meta.fold} (its prior never saw it). Rank ${meta.rank} of ${n} by how much the prior improves on holds only at K = ${DATA.rank_holds}.`;
+  $('#bodyInfo').textContent = `${state.body}: ${skin ? `skin model ${skin.name.toLowerCase()}, ` : ''}skin slide ${nice(meta.family)}, ${meta.side} leg, held out in fold ${meta.fold} (its prior never saw it). Rank ${meta.rank} of ${n} by how much the prior improves on holds only at K = ${DATA.rank_holds}.`;
   $('#holdInfo').textContent = run(MAIN) < 0 ? `This body has only ${meta.holds.length - 1} extra holds, fewer than K = ${state.k}.` : `Calibrated at ${holds} of flexion. The hold at 0° is always used and does not count in K.`;
   if (meta.hip_holds && DATA.methods.some(m => m.hip && state.show[m.id])) $('#holdInfo').textContent += run('prior_hip') < 0 ? ` The methods with the hip have only ${meta.hip_holds.length - 1} extra holds, so they are not shown at K = ${state.k}.` : ` The methods with the hip use other holds, knee/hip: ${meta.hip_holds.slice(0, state.k + 1).map(h => h.join('/')).join(', ')}.`;
 }
@@ -175,7 +179,8 @@ function drawTime() {
 
 /* the view in the address, so that a reload or a saved link opens it again */
 let addressTimer = 0;
-function keepAddress() { clearTimeout(addressTimer); addressTimer = setTimeout(() => { if (!playing) history.replaceState(null, '', '#' + new URLSearchParams(Object.fromEntries([...['body', 'motion', 'k', 'dof', 'frame', 'view', 'mag', 'tab', 'place'].map(key => [key, state[key]]), ...(state.off.size ? [['off', [...state.off].join('.')]] : []), ...(DATA.methods.some(m => state.show[m.id] === (m.hip === true)) ? [['methods', LINES.filter(m => state.show[m]).join('.')]] : [])]))); }, 300); }
+function address(more = {}) { return new URLSearchParams({...Object.fromEntries([...['body', 'motion', 'k', 'dof', 'frame', 'view', 'mag', 'tab', 'place'].map(key => [key, state[key]]), ...(state.off.size ? [['off', [...state.off].join('.')]] : []), ...(DATA.methods.some(m => state.show[m.id] === (m.hip === true)) ? [['methods', LINES.filter(m => state.show[m]).join('.')]] : [])]), ...more}); }
+function keepAddress() { clearTimeout(addressTimer); addressTimer = setTimeout(() => { if (!playing) history.replaceState(null, '', '#' + address()); }, 300); }
 
 function draw3d() { leg.setFrame(state.frame, activeRuns(), state.show, state.mag, isOn()); leg.render(); }
 function setFrame(p) { state.frame = p; $('#seek').value = p; cursors.forEach(c => c.cursor(p)); drawValues(p); draw3d(); keepAddress(); }
@@ -186,7 +191,7 @@ function motionTable() {   // every value of the motion shown, for the CSV downl
   if (hips) { columns.push('true_hip_flexion_deg'); get_.push(p => round(hips[p])); }
   return {columns, rows: Array.from({length: frames()}, (_, p) => [p, meta.statuses[arr('status').data[p]], tracks.FEMUR[p], tracks.TIBIA[p], round(row(arr('rms'), 0)[p]), round(row(arr('rms'), 1)[p]), round(row(arr('tissue'), 0)[p]), round(row(arr('tissue'), 1)[p]), ...SIX.map(d => round(truthOf(d)[p])), ...get_.map(f => f(p))])};
 }
-const fileName = () => [state.body, ...(DATA.placements.length > 1 ? [state.place] : []), ...(state.off.size ? [`without_${[...state.off].join('_')}`] : []), state.motion, `K${state.k}`].join('_');
+const fileName = () => [state.body, ...(skin ? [`${DATA.skins.current}_skin`] : []), ...(DATA.placements.length > 1 ? [state.place] : []), ...(state.off.size ? [`without_${[...state.off].join('_')}`] : []), state.motion, `K${state.k}`].join('_');
 $('#csv').onclick = () => download(`${fileName()}.csv`, csvText(motionTable()));
 $('#picture').onclick = () => { const a = el('a', {download: `${fileName()}_frame${state.frame}.png`}); a.href = leg.picture(); a.click(); };
 
@@ -198,10 +203,12 @@ $('#play').onclick = () => setPlay(!playing); $('#seek').oninput = e => { setPla
 document.addEventListener('keydown', e => { if (e.target.closest('input,select,button,svg,[tabindex]')) return; const by = {ArrowLeft: -1, ArrowRight: 1}[e.key]; if (by) { setPlay(false); setFrame(Math.max(0, Math.min(frames() - 1, state.frame + by))); e.preventDefault(); } });
 
 /* texts and start */
-document.title = DATA.title; $('#title').textContent = DATA.title; DATA.labels.forEach(t => $('#labels').append(el('span', {}, t)));
-$('#lede').textContent = `${DATA.note ? DATA.note + ' ' : ''}Simulated skin on simulated bodies, dataset ${DATA.dataset}. Artefact sizes are assumed, not measured. The calibration uses the true bone poses of the simulator, so only the error of the tracking method is shown.`;
+if (skin) { document.documentElement.dataset.skin = DATA.skins.current; $('#labels').append(el('span', {class: 'skin'}, `SKIN MODEL: ${skin.name.toUpperCase()}`)); }
+document.title = skin ? `${skin.name} skin. ${DATA.title}` : DATA.title; $('#title').textContent = DATA.title; DATA.labels.forEach(t => $('#labels').append(el('span', {}, t)));
+$('#lede').textContent = `${DATA.note ? DATA.note + ' ' : ''}Simulated skin on simulated bodies, dataset ${DATA.dataset}. ${skin ? `Skin model: ${skin.about}. ` : ''}Artefact sizes are assumed, not measured${DATA.skins?.current === 'fitted' ? ' on these legs' : ''}. The calibration uses the true bone poses of the simulator, so only the error of the tracking method is shown.`;
 $('#foot').append(el('p', {}, `${DATA.label}. Config ${DATA.config_hash.slice(0, 12)}. Every estimate comes from a model that never saw the body it is tested on.`), el('p', {}, 'Joint centre distance: how far the estimated femur puts the knee centre from where the true femur has it. Rotation, translations and the joint centre are a diagnostic display, not a result; hover a badge for its reporting rule.'));
-$('#resultsNote').textContent = `Saved results of every test body, with every tattoo on${DATA.placements.length > 1 ? `. ${TABLES.hip ? `The tabs "${TABS.placements.name}" and "${TABS.hip.name}" compare` : `The tab "${TABS.placements.name}" compares`} the placements; all other tabs use ${DATA.placements.find(p => p.saved).name.toLowerCase()}` : ''}.`;
+const compared = ['skins', 'placements', 'hip'].filter(t => TABLES[t]).map(t => `"${TABS[t].name}"`);   // the tabs with every placement
+$('#resultsNote').textContent = `Saved results of every test body, with every tattoo on${DATA.placements.length > 1 ? `. ${compared.length > 1 ? `The tabs ${compared.slice(0, -1).join(', ')} and ${compared.at(-1)} compare` : `The tab ${compared[0]} compares`} the placements; all other tabs use ${DATA.placements.find(p => p.saved).name.toLowerCase()}` : ''}.`;
 for (const id in TABS) { if (TABS[id].optional && TABS[id].tables.some(t => !TABLES[t])) continue; const b = el('button', {type: 'button', role: 'tab', 'data-tab': id}, TABS[id].name); b.onclick = () => { state.tab = id; drawTab(); keepAddress(); }; $('#tabs').append(b); }
 const H = new URLSearchParams(location.hash.slice(1)), number = (key, ok) => { const v = Number(H.get(key)); if (H.has(key) && ok(v)) state[key] = v; };
 if (H.get('body') in DATA.bodies) state.body = H.get('body'); if (motions.includes(H.get('motion'))) state.motion = H.get('motion'); if (H.get('dof') in DOF) state.dof = H.get('dof');
@@ -217,4 +224,4 @@ leg = new LegScene($('#scene'), COLORS_3D); leg.controls.addEventListener('chang
   box.addEventListener('pointermove', e => { if (!e.buttons) box.style.cursor = leg.tattooAt(e.clientX, e.clientY) >= 0 ? 'pointer' : ''; });
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { leg.theme(); draw3d(); });
-const ready = setBody(state.body).then(() => { document.body.dataset.ready = 'yes'; });
+const ready = setBody(state.body).then(() => { if (H.has('y')) scrollTo(0, Number(H.get('y')) || 0); document.body.dataset.ready = 'yes'; });

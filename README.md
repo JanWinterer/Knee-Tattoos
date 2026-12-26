@@ -42,9 +42,20 @@ make demo-skel     # the demo, from the saved SKEL results, no recompute (about 
 make demo          # fallback without the SKEL licence: tiny stand-in run end to end (about 1 min)
 ```
 
-Both build the same page, one offline HTML file (`outputs/viz/demo_skel.html`, `outputs/viz/demo_standin.html`), and open it. Add `OPEN=` to build it without opening the browser. Times measured on one Mac.
+Both build the same page, one offline HTML file (`outputs/viz/demo_skel.html`, `outputs/viz/demo_standin.html`), and open it. `make demo-skel` builds it twice, once per skin model: the second file is `outputs/viz/demo_skel_fitted.html`. Add `OPEN=` to build it without opening the browser. Times measured on one Mac.
 
 What the page shows. The selectors at the top (body, motion, tattoo placement, extra holds K, value, methods) drive everything below them.
+
+**Two skin models.** The button "Skin model" at the top left switches between them and keeps the body, the frame and everything else you chose. Keep both files in one folder: they link to each other.
+
+| | Original | Fitted to measured legs |
+|---|---|---|
+| Page | teal, `SKIN MODEL: ORIGINAL` | brown, `SKIN MODEL: FITTED TO MEASURED LEGS` |
+| Skin movement | SKEL's skin, plus assumed slides | the same, scaled to skin markers measured on a few real legs |
+| Datasets, experiments | `skel_pop32_covered_*`, `e0_covered*`, `stress_covered`, `placement_shift` | `skel_pop32_fitted_*`, `e0_fitted*`, `stress_fitted`, `placement_shift_fitted` |
+| Role | the default, all numbers in `docs/plan/STORY.md` | a second opinion, numbers in `docs/SKIN_MODELS.md` |
+
+Bodies, bones, motions and tattoo spots are the same in both. Never mix their numbers in one table without naming the skin model.
 
 | Part | Content |
 |---|---|
@@ -52,7 +63,8 @@ What the page shows. The selectors at the top (body, motion, tattoo placement, e
 | Values at the frame | Truth, estimate and error of all six DOFs and the joint centre per method, tattoos seen, fit residual, thinnest tissue over the bone (negative: bone outside the skin), warnings |
 | Where the tattoos sit, and which of them count | Five placements: near the knee, medium (the standard sites), high, very high, spread. Single tattoos on and off, by number or by a click on the leg; the page fits again at once. Error of this body for every placement and for the choice made |
 | Values over time | The chosen value with its 95 % band, small charts of all others. All values of the motion as CSV |
-| Findings | The limit and the findings of `docs/plan/STORY.md` |
+| Findings | The limit and the findings of `docs/plan/STORY.md` (original) or `docs/SKIN_MODELS.md` (fitted) |
+| Skin models | The errors of both skin models side by side, on the same scale |
 | Error and holds | RMSE against K: all bodies, the chosen body, and every body side by side |
 | Knee angle | Flexion and varus RMSE per range of knee flexion |
 | Uncertainty bands | How often the truth falls inside the 68 % and 95 % bands |
@@ -71,14 +83,19 @@ The page shows the repaired legs (`skel_pop32_covered_c00`: `sim/skin_cover.py` 
   --stress stress_strict --sta-off e0_strict_sta_off --story none --out outputs/viz/demo_skel_before_repair.html
 ```
 
-`make demo-skel` reads saved results. On a machine with the SKEL licence and the datasets they are made with (the eight datasets `configs/datasets/skel_pop32_covered_*.json` and then the five `skel_pop32_hip_*.json` before that, `generate --config <file>`; times in `docs/plan/PROGRESS.md`, M15c to M15e):
+`make demo-skel` reads saved results. On a machine with the SKEL licence and the datasets they are made with (for each skin model its datasets first, `generate --config <file>`: `configs/datasets/skel_pop32_covered_*.json`, then `skel_pop32_hip_*.json`; `skel_pop32_fitted_{c00,close,high,very_high,spread,sta_off}.json`, then `skel_pop32_fitted_hip_*.json`; times in `docs/plan/PROGRESS.md`, M15c to M15f):
 
 ```bash
 .venv/bin/python -m calibrated_kabsch viewer-files --dataset skel_pop32_covered_c00 --hip skel_pop32_hip_c00
 for p in close high very_high spread; do
   .venv/bin/python -m calibrated_kabsch viewer-files --dataset skel_pop32_covered_$p --hip skel_pop32_hip_$p --only predictions
 done
-for e in e0_covered e0_covered_coverage e0_covered_sta_off stress_covered placement_shift; do
+.venv/bin/python -m calibrated_kabsch viewer-files --dataset skel_pop32_fitted_c00 --hip skel_pop32_fitted_hip_c00
+for p in close high very_high spread; do
+  .venv/bin/python -m calibrated_kabsch viewer-files --dataset skel_pop32_fitted_$p --hip skel_pop32_fitted_hip_$p --only predictions
+done
+for e in e0_covered e0_covered_coverage e0_covered_sta_off stress_covered placement_shift \
+         e0_fitted e0_fitted_sta_off stress_fitted placement_shift_fitted; do
   .venv/bin/python -m calibrated_kabsch experiment run configs/experiments/$e.json
 done
 ```

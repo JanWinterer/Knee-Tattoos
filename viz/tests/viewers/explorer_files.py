@@ -9,6 +9,8 @@ saved Kabsch errors; the other saved errors are free numbers that no fit repeats
 tattoos are fixed to the true bones: every error is 0, saved and fitted.
 
 With hip=True also what viewer-files --hip adds: the motion knee_hip (3 frames), the holds HIP_HOLDS and two more methods.
+
+skin_pages gives the pages of two skin models. In the fitted one every tattoo is fixed to its bone: every error is 0.
 """
 
 from __future__ import annotations
@@ -25,7 +27,7 @@ from calibrated_kabsch.core.rigid_transforms import apply_T, inv_T
 from calibrated_kabsch.data.dataset import HIP_HOLDS_MOTION, HIP_MOTION, HOLDS_MOTION
 from calibrated_kabsch.experiments.stress import FITS, STRESSES
 from knee_viz.results import BANDS
-from knee_viz.viewers.explorer import DOFS, ExplorerInputs
+from knee_viz.viewers.explorer import DOFS, ExplorerInputs, SkinPage
 
 DATASET, ELSEWHERE = 'toy_strict_c00', 'toy_elsewhere'
 HASH = 'a' * 40
@@ -168,22 +170,24 @@ def placement_rules(femur_mm: list[int]) -> dict:
     return {'femur': {'distance': femur_mm, 'distance_unit': 'mm'}, 'tibia': tibia}
 
 
-def write_viewer_files(root: Path, dataset: str = DATASET, hip: bool = False) -> Path:
-    """The viewer files of one placement: DATASET or ELSEWHERE (tattoos fixed to the true bones)."""
-    perfect = dataset == ELSEWHERE
+def write_viewer_files(root: Path, dataset: str = DATASET, hip: bool = False, fitted: bool = False) -> Path:
+    """The viewer files of one placement: DATASET or ELSEWHERE (tattoos fixed to the true bones, as with fitted)."""
+    elsewhere = dataset == ELSEWHERE
+    perfect = elsewhere or fitted
     predictions, mesh = root / 'predictions', root / 'mesh'
     predictions.mkdir(parents=True)
     mesh.mkdir()
     write_priors(predictions, hip)
-    label = 'synthetic toy files' + (', stress test only' if perfect else '')
+    label = 'synthetic toy files' + (', stress test only' if elsewhere else '')
     index = {
         'dataset': dataset,
         'config': {
             'name': dataset,
             'label': label,
             'n_bodies': 2,
-            'placement': placement_rules([200, 300] if perfect else [80, 150]),
-        },
+            'placement': placement_rules([200, 300] if elsewhere else [80, 150]),
+        }
+        | ({'fitted_skin': {'thigh_follow': 0.5}} if fitted else {}),
         'config_hash': HASH,
         'label': label,
         'holds': [0, 1, 2],
@@ -290,8 +294,8 @@ def write_stress(folder: Path) -> None:
     pd.DataFrame(rows).to_csv(folder / 'stress.csv', index=False)
 
 
-def write_inputs(root: Path, hip: bool = False) -> ExplorerInputs:
-    """Everything the page can show; hip: also the methods that know the hip."""
+def write_inputs(root: Path, hip: bool = False, fitted: bool = False) -> ExplorerInputs:
+    """Everything the page can show; hip: also the methods that know the hip; fitted: the other skin model."""
     runs = root / 'experiments'
     e0, coverage, stress, sta_off = (runner_folder(runs, n) for n in ('e0', 'coverage', 'stress', 'sta_off'))
     write_summary(e0, DATASET)
@@ -303,10 +307,18 @@ def write_inputs(root: Path, hip: bool = False) -> ExplorerInputs:
     write_errors(shift, {ELSEWHERE: 7.0})
     story = root / 'STORY.md'
     story.write_text(STORY)
-    files = write_viewer_files(root / 'files', hip=hip)
-    placements = {'Medium': files, 'Elsewhere': write_viewer_files(root / 'elsewhere', ELSEWHERE, hip)}
+    files = write_viewer_files(root / 'files', hip=hip, fitted=fitted)
+    placements = {'Medium': files, 'Elsewhere': write_viewer_files(root / 'elsewhere', ELSEWHERE, hip, fitted)}
     saved = {'e0': e0, 'coverage': coverage, 'stress': stress, 'sta_off': sta_off, 'shift': shift, 'story': story}
     return ExplorerInputs(files, placements=placements, note='Toy.', **saved)
+
+
+def skin_pages(root: Path, hip: bool = False) -> list[SkinPage]:
+    """The pages of two skin models, root/page.html and root/page_fitted.html, not written yet."""
+    return [
+        SkinPage(id, name, f'toy skin {id}', write_inputs(root / id, hip, id == 'fitted'), root / out)
+        for id, name, out in (('original', 'Original', 'page.html'), ('fitted', 'Fitted', 'page_fitted.html'))
+    ]
 
 
 def true_knee(body: str, motion: str) -> np.ndarray:

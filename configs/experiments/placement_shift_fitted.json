@@ -1,0 +1,13 @@
+{
+  "name": "placement_shift_fitted",
+  "description": "Must the prior be trained on the tattoo placement it is used on (as placement_shift), on the skin model fitted to measured legs? Priors from the 4 folds of skel_pop32_fitted_c00; each test body read from the datasets with its tattoos elsewhere. The holds are always the test body's own, with its own tattoos. Synthetic, skin movement fitted to a few measured legs and ASSUMED for these, TRACKING-ONLY; placements outside the surgical sites are a stress test only.",
+  "datasets": ["skel_pop32_fitted_c00", "skel_pop32_fitted_close", "skel_pop32_fitted_high", "skel_pop32_fitted_very_high", "skel_pop32_fitted_spread"],
+  "split": {
+    "type": "placement_shift",
+    "n_folds": 4
+  },
+  "ks": [0, 1, 2, 3, 4, 5],
+  "methods": ["kabsch", "holds_only", "row_A"],
+  "feature_set": "knee_angle",
+  "seed": 0
+}
