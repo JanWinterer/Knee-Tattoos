@@ -204,7 +204,7 @@ document.addEventListener('keydown', e => { if (e.target.closest('input,select,b
 
 /* texts and start */
 if (skin) { document.documentElement.dataset.skin = DATA.skins.current; $('#labels').append(el('span', {class: 'skin'}, `SKIN MODEL: ${skin.name.toUpperCase()}`)); }
-document.title = skin ? `${skin.name} skin. ${DATA.title}` : DATA.title; $('#title').textContent = DATA.title; DATA.labels.forEach(t => $('#labels').append(el('span', {}, t)));
+document.title = skin ? `Skin model ${skin.name.toLowerCase()}: ${DATA.title}` : DATA.title; $('#title').textContent = DATA.title; DATA.labels.forEach(t => $('#labels').append(el('span', {}, t)));
 $('#lede').textContent = `${DATA.note ? DATA.note + ' ' : ''}Simulated skin on simulated bodies, dataset ${DATA.dataset}. ${skin ? `Skin model: ${skin.about}. ` : ''}Artefact sizes are assumed, not measured${DATA.skins?.current === 'fitted' ? ' on these legs' : ''}. The calibration uses the true bone poses of the simulator, so only the error of the tracking method is shown.`;
 $('#foot').append(el('p', {}, `${DATA.label}. Config ${DATA.config_hash.slice(0, 12)}. Every estimate comes from a model that never saw the body it is tested on.`), el('p', {}, 'Joint centre distance: how far the estimated femur puts the knee centre from where the true femur has it. Rotation, translations and the joint centre are a diagnostic display, not a result; hover a badge for its reporting rule.'));
 const compared = ['skins', 'placements', 'hip'].filter(t => TABLES[t]).map(t => `"${TABS[t].name}"`);   // the tabs with every placement

@@ -316,13 +316,14 @@ def test_the_skin_switch_opens_the_other_page_with_the_same_view(tmp_path, opene
     found = element_json(dom, 'selftest')
     assert 'error' not in found, found.get('error')
     assert found['skin'] == reached and found['pressed'] == [reached.capitalize()]
-    assert found['label'] == f'SKIN MODEL: {reached.upper()}' and found['title'].startswith(
-        f'{reached.capitalize()} skin.'
-    )
+    assert found['label'] == f'SKIN MODEL: {reached.upper()}' and found['title'].startswith(f'Skin model {reached}:')
     assert found['info'].startswith(f'b1: skin model {reached}, skin slide linear rigid')
     kept = {'body': 'b1', 'motion': 'exam', 'k': 1, 'frame': 2, 'place': 'medium', 'tab': 'skins', 'kabsch': False}
     assert {key: found['state'][key] for key in kept} == kept and len(found['state']['off']) == 2
     assert found['name'].startswith(f'b1_{reached}_skin_medium_without_')
     tab = found['tab']
-    assert 'Original skin' in tab['text'] and 'Fitted skin' in tab['text'] and tab['drawn'] >= 4
+    assert (
+        all(any(title.startswith(name) for title in tab['titles']) for name in ('Original', 'Fitted'))
+        and tab['drawn'] >= 4
+    )
     assert sum('(this page)' in title for title in tab['titles']) == 2

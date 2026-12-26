@@ -59,14 +59,14 @@ const TABS = {
     out.append(el('p', {class: 'sub'}, `The same bodies, bones, motions and tattoo spots; only the way the skin moves on the bone differs, and each prior is trained on its own skin model. ${models.map(s => `${s.name}: ${s.about}.`).join(' ')} A smaller error does not make a skin model better: how well it repeats measured skin does, and that is in docs/SKIN_MODELS.md. ${motions === 'extra' ? `Motion: ${motionName(state.motion)}.` : `Motions: ${together().map(motionName).join(', ')}.`}`), legend(shown()));
     const grid = el('div', {class: 'grid two'}), add = (title, axis, columns, get) => {
       const all = models.map(s => shown().map(m => ({name: METHOD[m].name, color: COLOR[m], points: 5, ...(axis.dots ? {onlyPoints: true} : {}), y: axis.x.map(x => get(s.id, m, x))}))), top = max(all.flat().flatMap(s => s.y).filter(fin));
-      models.forEach((s, i) => { const card = chartCard(`${s.name} skin${s.id === DATA.skins.current ? ' (this page)' : ''}: ${DOF[d].name.toLowerCase()}, RMSE (${DOF[d].unit}), ${title}`, {...axis, series: all[i], yRange: [0, top], unit: u}, '', d); card.style.borderTop = `4px solid var(--skin-${s.id})`; card.append(matrix(columns, all[i])); grid.append(card); });
+      models.forEach((s, i) => { const card = chartCard(`${s.name}${s.id === DATA.skins.current ? ' (this page)' : ''}: ${DOF[d].name.toLowerCase()}, RMSE (${DOF[d].unit}), ${title}`, {...axis, series: all[i], yRange: [0, top], unit: u}, '', d); card.style.borderTop = `4px solid var(--skin-${s.id})`; card.append(matrix(columns, all[i])); grid.append(card); });
     };
     add(`tattoos ${PLACE[state.place].name.toLowerCase()}`, kAxis(DATA.ks), DATA.ks.map(k => `K = ${k}`), (skin, m, k) => at(rows, skin, m, k, state.place));
     if (ids.length > 1) add(`by placement at K = ${k}`, {x: ids.map((_, i) => i), dots: true, xTicks: names.map((n, i) => [i, n]), title: i => names[i], pick: i => setPlace(ids[i])}, names, (skin, m, i) => at(rows, skin, m, k, ids[i]));
-    const key = el('div', {class: 'legend'}); for (const s of models) { const span = el('span'), i = el('i'); i.style.background = `var(--skin-${s.id})`; span.append(i, `${s.name} skin`); key.append(span); }
+    const key = el('div', {class: 'legend'}); for (const s of models) { const span = el('span'), i = el('i'); i.style.background = `var(--skin-${s.id})`; span.append(i, s.name); key.append(span); }
     out.append(grid, el('p', {class: 'rowname'}, `Every value, ${METHOD[MAIN].name}, tattoos ${PLACE[state.place].name.toLowerCase()}:`), key);
     const small = el('div', {class: 'grid four small'}); small.style.marginTop = '10px';
-    for (const q of DATA.dofs) { const list = pick('skins', {dof: q.id, motions}); small.append(chartCard(`${q.name}, RMSE (${q.unit})`, {...kAxis(DATA.ks), xName: '', series: models.map(s => ({name: `${s.name} skin`, color: `--skin-${s.id}`, points: 4, y: DATA.ks.map(k => at(list, s.id, MAIN, k, state.place))})), unit: unitOf(q.id)}, '', q.id)); }
+    for (const q of DATA.dofs) { const list = pick('skins', {dof: q.id, motions}); small.append(chartCard(`${q.name}, RMSE (${q.unit})`, {...kAxis(DATA.ks), xName: '', series: models.map(s => ({name: s.name, color: `--skin-${s.id}`, points: 4, y: DATA.ks.map(k => at(list, s.id, MAIN, k, state.place))})), unit: unitOf(q.id)}, '', q.id)); }
     out.append(small); if (TABLES.tissue) out.append(tissueCard()); return 'skins';
   }},
   vs_k: {name: 'Error and holds', tables: ['vs_k'], build(out) {
