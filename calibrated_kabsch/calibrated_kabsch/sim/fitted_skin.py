@@ -5,7 +5,8 @@ the original simulated skin. docs/SKIN_MODELS.md has the comparison and its limi
 the repair that keeps the bone under the skin (skin_cover.py, required):
 
     1. SKEL's own skin movement on the bone since the rest pose is scaled per bone and direction (sideways, forward,
-       along the bone): thigh_follow, shank_follow. 1 keeps it, 0 drops it.
+       along the bone): thigh_follow, shank_follow. 1 keeps it, 0 drops it. Skin that SKEL gives mostly to one bone follows
+       that bone alone; only in between (KNEE_BLEND) the two are mixed.
     2. The slides that follow the joint angles are larger. Each body draws one size, uniform between the two ends of
        thigh_slide and shank_slide (the same position between the ends for both bones), from its tissue stream.
     3. The slide that follows the knee speed (family hysteresis) is speed_slide times as large and at most
@@ -28,6 +29,7 @@ from calibrated_kabsch.sim.skin_cover import BodyCover, SkinCover
 FITTED_SKIN = 'fitted_skin'  # the dataset config key, and the name of the size draw in the tissue stream
 FITTED_SKIN_LABEL = 'skin movement fitted to a few measured legs (sim/fitted_skin.py; ASSUMED for any other leg)'
 SPEED_FAMILY = 'hysteresis'
+KNEE_BLEND = (0.2, 0.8)  # SKEL's shank share of a skin point: below it is thigh skin, above it shank skin
 
 
 @dataclass(frozen=True)
@@ -71,14 +73,18 @@ class FittedBodySkin(BodyCover):
         self.fitted = fitted
         thigh, shank = fitted.slide_sizes(body_seed)
         self.slide_size = thigh * (1.0 - self.shank_share) + shank * self.shank_share  # (V, 1)
+        low, high = KNEE_BLEND
+        u = np.clip((self.shank_share - low) / (high - low), 0.0, 1.0)
+        self.shank_part = u * u * (3.0 - 2.0 * u)  # (V, 1) smooth, 0 on the thigh, 1 on the shank
 
     def at_rest(self, npz: dict) -> dict:
-        """BodyCover.at_rest, then the skin's movement on each bone since frame 0 (the rest pose) scaled per direction.
-        Over the knee the two bones are blended by SKEL's own skin weights."""
+        """BodyCover.at_rest, then the skin's movement on its bone since frame 0 (the rest pose) scaled per direction.
+        SKEL's own skin weights cannot do the mixing: SKEL moves skin on the bone through them, so thigh skin with a
+        small shank share would go on following the shank and hardly be scaled."""
         npz = super().at_rest(npz)
         skin = npz['skin_verts_no_sta']
         out = np.zeros_like(skin)
-        shares = (1.0 - self.shank_share, self.shank_share)
+        shares = (1.0 - self.shank_part, self.shank_part)
         follows = (self.fitted.thigh_follow, self.fitted.shank_follow)
         for T, share, follow in zip(true_bone_frames(npz, str(npz['side'])), shares, follows, strict=True):
             R, t = T[:, :3, :3], T[:, None, :3, 3]

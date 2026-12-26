@@ -10,7 +10,14 @@ from calibrated_kabsch.paths import REPO
 from calibrated_kabsch.sim import body_view, skin_cover
 from calibrated_kabsch.sim import generate as gen
 from calibrated_kabsch.sim.dataset_config import config_from_dict, load_dataset_config
-from calibrated_kabsch.sim.fitted_skin import FITTED_SKIN, FITTED_SKIN_LABEL, FittedBodySkin, FittedSkin, body_skin
+from calibrated_kabsch.sim.fitted_skin import (
+    FITTED_SKIN,
+    FITTED_SKIN_LABEL,
+    KNEE_BLEND,
+    FittedBodySkin,
+    FittedSkin,
+    body_skin,
+)
 from calibrated_kabsch.sim.skin_cover import BodyCover
 
 COVER = {'rest_mm': 5, 'min_mm': 3, 'thigh_slide_mm': 25, 'shank_slide_mm': 15, 'spread_mm': 30}
@@ -74,6 +81,19 @@ def test_each_direction_keeps_its_share_on_each_bone(bend):
         assert np.abs(was - was[:1])[1:].mean(axis=(0, 1)).min() > 0.005  # it moves in every direction
         np.testing.assert_allclose(now - now[:1], np.array(follow) * (was - was[:1]), atol=1e-12)
     assert {k for k in npz if after[k] is not npz[k]} == {'skin_verts', 'skin_verts_no_sta'}
+
+
+def test_skin_with_a_small_share_of_the_other_bone_is_scaled_in_full(bend):
+    """SKEL gives thigh skin well above the knee a few per cent of the shank, and through them it moves on the thigh. The
+    scaling must reach this skin too: the tattoos sit there."""
+    fitted = model(bend, thigh_follow=(0.0, 0.0, 1.0), shank_follow=(0.36, 0.4, 0.0))
+    before, after = BodyCover.at_rest(fitted, bend), fitted.at_rest(bend)
+    share, (low, high) = np.asarray(bend['skin_w_tibia_chain'], dtype=float), KNEE_BLEND
+    groups = ((share > 0.01) & (share < low), (share < 0.99) & (share > high))
+    for segment, (own, follow) in enumerate(zip(groups, ((0.0, 0.0, 1.0), (0.36, 0.4, 0.0)), strict=True)):
+        was, now = (on_bone(x, segment)[:, own] for x in (before, after))
+        assert own.sum() > 3 and np.abs(was - was[:1]).max() > 0.002
+        np.testing.assert_allclose(now - now[:1], np.array(follow) * (was - was[:1]), atol=1e-12)
 
 
 def test_slide_sizes_are_the_bodys_own_and_inside_the_range():
