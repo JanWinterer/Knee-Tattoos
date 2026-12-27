@@ -90,7 +90,6 @@ function middleSpread(P) {   // rms spread along the second principal direction:
 }
 
 /* bands */
-const inBand = (band, x) => Array.isArray(x) ? inBand(band.knee, x[0]) && inBand(band.hip, x[1]) : band.some(([lo, hi]) => x >= lo && x <= hi);
 const rangeOf = list => [[Math.min(...list), Math.max(...list)]];
 const bandOf = xs => Array.isArray(xs[0]) ? {knee: rangeOf(xs.map(x => x[0])), hip: rangeOf(xs.map(x => x[1]))} : rangeOf(xs);
 const union = (a, b) => b.knee ? {knee: union(a.knee, b.knee), hip: union(a.hip, b.hip)} : joined([...a, ...b].map(i => i.slice()));
@@ -211,13 +210,13 @@ return class {
     }
     return J.map(j => { let sum = 0; for (let s = 0; s < 2; s++) { const C = c.residual[s].cov; for (let a = 0; a < n; a++) { const v = j[s * n + a]; if (v) for (let b = 0; b < n; b++) sum += v * j[s * n + b] * C[a * n + b]; } } return Math.max(sum, 0); });
   }
-  /* the arrays of a motion as the saved ones (viewers/explorer.py): error, sd, flag, status, rms, R, t */
+  /* the arrays of a motion as the saved ones (viewers/explorer.py): error, sd, status, rms, R, t */
   motion(name) {
     if (this.done[name]) return this.done[name];
     const {meta, sign} = this, truth = this.get(`${name}/truth`), P = truth.P, N = meta.runs.length, frames = this.kabsch(name);
     const array = (...shape) => ({shape: [...shape, P], P, data: new Float32Array(shape.reduce((a, b) => a * b, P)).fill(NaN)});
-    const out = {error: array(N, 9), sd: array(N, 2), flag: array(N), status: array(), rms: array(2), R: array(N, 2, 9), t: array(N, 2, 3)}, set = (a, r, p, v) => { a.data[r * P + p] = v; };
-    out.flag.data.fill(0); const [R0, t0] = [this.get(`${name}/true_R`), this.get(`${name}/true_t`)], edges = DATA.fit.noise_edges_deg;
+    const out = {error: array(N, 9), sd: array(N, 2), status: array(), rms: array(2), R: array(N, 2, 9), t: array(N, 2, 3)}, set = (a, r, p, v) => { a.data[r * P + p] = v; };
+    const [R0, t0] = [this.get(`${name}/true_R`), this.get(`${name}/true_t`)], edges = DATA.fit.noise_edges_deg;
     frames.forEach((f, p) => {
       set(out.status, 0, p, meta.statuses.indexOf(f.status)); f.rms.forEach((v, s) => set(out.rms, s, p, v)); if (!f.E) return;
       const values = [0, 1, 2, 3, 4, 5].map(i => truth.data[i * P + p]), world = [0, 1].map(s => [0, 1, 2].flatMap(i => [...[0, 1, 2].map(j => R0.data[(9 * s + 3 * i + j) * P + p]), t0.data[(3 * s + i) * P + p]]));
@@ -231,7 +230,6 @@ return class {
         if (!c) return;
         const own = phi ? this.variance(c, f.knee, twist, phi) : [0, 0];
         ['flexion_deg', 'varus_deg'].forEach((dof, i) => set(out.sd, 2 * r + i, p, Math.sqrt(own[i] + c.noise[dof][band])));
-        set(out.flag, r, p, +!inBand(c.band, x));
       });
     });
     return this.done[name] = out;

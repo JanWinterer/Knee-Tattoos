@@ -6,7 +6,7 @@
 'use strict';
 const VALUES = DATA.dofs.map(d => d.id), SIX = VALUES.slice(0, 6), JC = 'jc_mm', BAND_Z = 1.959964, NEAR_HOLD_DEG = 2;
 const COLORS_3D = {truth: '--bone', ...COLOR};
-const state = {body: DATA.median, motion: null, k: DATA.ks.includes(2) ? 2 : DATA.ks[0], dof: 'flexion_deg', frame: null /* null: where the knee bends most */, place: DATA.placements.find(p => p.saved).id, off: new Set() /* 'F3': the third femur tattoo */, view: 'oblique', mag: 1, tab: 'findings', fit: 'plain', metric: 'rmse', table: false,
+const state = {body: DATA.median, motion: null, k: DATA.ks.includes(2) ? 2 : DATA.ks[0], dof: 'flexion_deg', frame: null /* null: where the knee bends most */, place: DATA.placements.find(p => p.saved).id, off: new Set() /* 'F3': the third femur tattoo */, view: 'oblique', mag: 1, tab: 'vs_k', fit: 'plain', metric: 'rmse', table: false,
   show: {truth: true, skin: true, tattoos: true, ...Object.fromEntries(DATA.methods.map(m => [m.id, !m.hip]))}};
 const SKIN = Object.fromEntries((DATA.skins?.models ?? []).map(s => [s.id, s])), skin = SKIN[DATA.skins?.current];   // the skin models with a page, and the one of this page
 const opened = new Map();   // the last bodies looked at
@@ -73,6 +73,8 @@ const marks = [
 ];
 if (DATA.skins) buttons($('#skin'), DATA.skins.models.map(s => [s.id, s.name, `--skin-${s.id}`]), v => v === DATA.skins.current, v => { if (v !== DATA.skins.current) location.href = `${SKIN[v].page}#${address({y: Math.round(scrollY)})}`; })();
 else $('#skin').parentElement.remove();
+(DATA.skins?.models ?? []).forEach((s, i) => { $('#skin').children[i].title = capital(s.about); });
+$('#body').title = `Rank: by how much the prior improves on holds only at K = ${DATA.rank_holds}`;
 function mark() {
   marks.forEach(f => f()); $('#dof').value = state.dof; $('#body').value = state.body;
   $('#magTag').textContent = state.mag === 1 ? '' : `Error drawn ×${state.mag}`;
@@ -83,27 +85,26 @@ const step = by => setBody(names[(names.indexOf(wanted) + by + names.length) % n
 $('#prev').onclick = () => step(-1); $('#next').onclick = () => step(1);
 
 /* tattoos: another placement, or some of them switched off */
-if (DATA.placements.length < 2) $('#place').parentElement.remove();
+if (DATA.placements.length < 2) $('#place').parentElement.remove(); else DATA.placements.forEach((p, i) => { $('#place').children[i].title = capital(p.about) + (p.stress_only ? '. Outside the sites a surgeon could use' : ''); });
 function setPlace(id) { state.place = id; setMotion(state.motion); }
 function setTattoos(off) { state.off = new Set(off); makeArrays(); refresh(); }
 const flip = name => setTattoos(state.off.has(name) ? [...state.off].filter(n => n !== name) : [...state.off, name]);
 const firstOnly = count => tattooNames().filter(name => Number(name.slice(1)) > count);
 function drawTattoos() {
-  const names = tattooNames(), here = PLACE[state.place], total = names.length, on = isOn(), left = on.filter(Boolean).length;
-  $('#placeInfo').replaceChildren(capital(`${here.name === 'As recorded' ? '' : `${here.name}: `}${here.about}.${here.stress_only ? ' ' : ''}`), ...(here.stress_only ? [el('span', {class: 'alert'}, 'Outside the sites a surgeon could use: stress test only.')] : []));
+  const names = tattooNames(), total = names.length, on = isOn(), left = on.filter(Boolean).length;
   for (const [seg, box] of [['FEMUR', $('#thigh')], ['TIBIA', $('#shin')]]) box.replaceChildren(...names.flatMap((name, i) => { if (segments()[i] !== seg) return []; const b = el('button', {type: 'button', class: `chip ${seg}`, 'aria-pressed': on[i], title: `${seg === 'FEMUR' ? 'Thigh' : 'Shin'} tattoo ${name.slice(1)}: ${on[i] ? 'on' : 'off'}`}, name.slice(1)); b.onclick = () => flip(name); return [b]; }));
   const quick = [['All on', []], ...[6, 4, 3].map(n => [`First ${n} per bone`, firstOnly(n)]).filter(([, off]) => off.length), ['All off', names]];
   $('#quick').replaceChildren(...quick.map(([text, off]) => { const b = el('button', {type: 'button', 'aria-pressed': off.length === total - left && off.every(n => state.off.has(n))}, text); b.onclick = () => setTattoos(off); return b; }));
   /* the error of this body: every placement with all tattoos on (saved), then the choice made here */
   const d = DATA.dofs.findIndex(q => q.id === state.dof), runs = Object.entries(activeRuns()).filter(([m]) => state.show[m]), head = el('tr'), rows = [];
-  head.append(el('th', {}, `${DOF[state.dof].name}, RMSE (${DOF[state.dof].unit})`)); for (const [m] of runs) { const th = el('th'), key = el('i', {class: 'key'}); key.style.background = `var(${COLOR[m]})`; th.append(key, METHOD[m].name); head.append(th); } head.append(el('th', {title: 'Frames without an estimate'}, 'No estimate'));
+  head.append(el('th', {title: together().map(motionName).join(', ')}, `${DOF[state.dof].name}, RMSE (${DOF[state.dof].unit}), K = ${state.k}`)); for (const [m] of runs) { const th = el('th'), key = el('i', {class: 'key'}); key.style.background = `var(${COLOR[m]})`; th.append(key, METHOD[m].name); head.append(th); } head.append(el('th', {title: 'Frames without an estimate'}, 'No estimate'));
   const line = (name, rmse, missing, cls, open) => { const tr = el('tr', {class: cls}); tr.append(el('td', {}, name), ...runs.map(([, r]) => el('td', {}, fmt(rmse[r]?.[d]))), el('td', {}, missing)); if (open) tr.onclick = open; rows.push(tr); };
   const part = fitted() ? fitOf(state.place, on).summary(together()) : null, share = v => fin(v) ? `${fmt(100 * v, 1)} %` : '';
   for (const p of DATA.placements) line(p.name + (DATA.placements.length > 1 ? ', all on' : ''), savedRmse(p.id).rmse, share(savedRmse(p.id).missing[0]), p.id === state.place && left === total ? 'sel' : '', () => { state.off = new Set(); setPlace(p.id); });
   if (left < total) line(`Your choice: ${on.filter((v, i) => v && segments()[i] === 'FEMUR').length} on the thigh, ${on.filter((v, i) => v && segments()[i] === 'TIBIA').length} on the shin`, part.rmse, share(part.missing[0]), 'sel');
   $('#compare thead').replaceChildren(head); $('#compare tbody').replaceChildren(...rows);
-  const gap = checkFit(state.place), good = gap < FIT_CHECK, note = $('#fitCheck'), all = together(); note.className = good ? 'sub' : 'sub alert';
-  note.textContent = `${all.length > 1 ? `${all.length} motions together (${all.map(motionName).join(', ')})` : `Motion: ${motionName(all[0])}`}, K = ${state.k}. ${fitted() ? 'The estimates shown are fitted in this page.' : 'The estimates shown are the saved ones.'} ${good ? `Check: with every tattoo on, the fit in this page repeats the saved Python results of this body (largest difference ${gap.toFixed(4)}).` : `Warning: with every tattoo on, the fit in this page differs from the saved Python results by up to ${gap.toFixed(3)}. Do not trust it.`} The prior was trained with every tattoo on, in the same placement.`;
+  const gap = checkFit(state.place), note = $('#fitCheck'); note.hidden = gap < FIT_CHECK;
+  note.textContent = `Warning: with every tattoo on, the fit in this page differs from the saved Python results by up to ${gap.toFixed(3)}. Do not trust it.`;
 }
 /* largest difference between the RMSE fitted here and saved, over methods, K and values (deg, mm), every tattoo on */
 const FIT_CHECK = 0.01;
@@ -124,11 +125,10 @@ function setMotion(motion) {
 }
 function refresh(results = true) { mark(); drawInfo(); drawTattoos(); drawTime(); setFrame(state.frame); if (results) drawTab(); }
 
+/* the angles of the holds used; the methods with the hip have their own, knee/hip */
 function drawInfo() {
-  const n = names.length, holds = meta.holds.slice(0, state.k + 1).map(([deg]) => `${deg}°`).join(', ');
-  $('#bodyInfo').textContent = `${state.body}: ${skin ? `skin model ${skin.name.toLowerCase()}, ` : ''}skin slide ${nice(meta.family)}, ${meta.side} leg, held out in fold ${meta.fold} (its prior never saw it). Rank ${meta.rank} of ${n} by how much the prior improves on holds only at K = ${DATA.rank_holds}.`;
-  $('#holdInfo').textContent = run(MAIN) < 0 ? `This body has only ${meta.holds.length - 1} extra holds, fewer than K = ${state.k}.` : `Calibrated at ${holds} of flexion. The hold at 0° is always used and does not count in K.`;
-  if (meta.hip_holds && DATA.methods.some(m => m.hip && state.show[m.id])) $('#holdInfo').textContent += run('prior_hip') < 0 ? ` The methods with the hip have only ${meta.hip_holds.length - 1} extra holds, so they are not shown at K = ${state.k}.` : ` The methods with the hip use other holds, knee/hip: ${meta.hip_holds.slice(0, state.k + 1).map(h => h.join('/')).join(', ')}.`;
+  const holds = list => list.slice(0, state.k + 1), hip = meta.hip_holds && DATA.methods.some(m => m.hip && state.show[m.id]);
+  $('#holdInfo').textContent = (run(MAIN) < 0 ? `No K = ${state.k} for this body` : `Holds: ${holds(meta.holds).map(([deg]) => `${deg}°`).join(', ')}`) + (!hip ? '' : run('prior_hip') < 0 ? ` · with hip: no K = ${state.k}` : ` · with hip (knee/hip): ${holds(meta.hip_holds).map(h => h.join('/')).join(', ')}`);
 }
 
 /* the values at one frame */
@@ -137,7 +137,7 @@ function drawValues(p) {
   const runs = Object.entries(activeRuns()).filter(([m]) => state.show[m]), head = el('tr'), body = [];
   head.append(el('th', {}, 'Value'), el('th', {}, 'True')); for (const [m] of runs) { const th = el('th', {title: METHOD[m].about}), key = el('i', {class: 'key'}); key.style.background = `var(${COLOR[m]})`; th.append(key, METHOD[m].name); head.append(th); }
   for (const d of DATA.dofs) {
-    const tr = el('tr', {class: d.id === state.dof ? 'sel' : ''}), name = el('td', {}, d.name), truth = truthOf(d.id); name.append(badgeOf(d.id)); tr.append(name, el('td', {}, truth ? num(truth[p]) + d.unit.replace('mm', ' mm') : ''));
+    const tr = el('tr', {class: d.id === state.dof ? 'sel' : ''}), name = el('td', {}, d.name), truth = truthOf(d.id); tr.append(name, el('td', {}, truth ? num(truth[p]) + d.unit.replace('mm', ' mm') : ''));
     for (const [, r] of runs) { const e = errorOf(r, d.id)[p], td = el('td'); if (truth) td.append(fin(e) ? num(truth[p] + e) + ' ' : '', el('span', {class: 'err'}, fin(e) ? fmtS(e, 2) : 'none')); else td.append(fin(e) ? `${fmt(e, 2)} off` : 'none'); tr.append(td); }
     tr.onclick = () => { state.dof = d.id; refresh(); }; body.push(tr);
   }
@@ -145,9 +145,7 @@ function drawValues(p) {
   const rms = arr('rms'), rows = [['Tattoos seen', ...['FEMUR', 'TIBIA'].map(s => `${tracks[s][p]} of ${placed(s)}`)], ['Fit residual (mm)', fmt(row(rms, 0)[p], 2), fmt(row(rms, 1)[p], 2)]];
   if (hasTissue()) rows.push(['Thinnest tissue over the bone (mm)', ...[0, 1].map(s => num(row(arr('tissue'), s)[p]))]);
   $('#tracking tbody').replaceChildren(...rows.map(r => { const tr = el('tr'); r.forEach(v => tr.append(el('td', {}, v))); return tr; }));
-  const code = meta.statuses[arr('status').data[p]], out = runs.filter(([, r]) => row(arr('flag'), r)[p]).map(([m]) => METHOD[m].name), s = $('#status');
-  s.className = code === 'OK' && !out.length ? '' : 'alert';
-  s.textContent = code !== 'OK' ? `no estimate: ${nice(code.toLowerCase())}` : out.length ? `outside the calibrated flexion range: ${out.join(', ')}` : 'estimate OK';
+  const code = meta.statuses[arr('status').data[p]]; $('#status').textContent = code === 'OK' ? '' : `no estimate: ${nice(code.toLowerCase())}`;
   $('#clock').textContent = `Frame ${p} of ${frames() - 1}, true flexion ${num(truthOf('flexion_deg')[p])}°${hips ? `, hip ${num(hips[p])}°` : ''}`;
 }
 let tracks = {FEMUR: [], TIBIA: []}, hips = null;
@@ -159,21 +157,24 @@ function drawTime() {
   tracks = {FEMUR: seen('FEMUR'), TIBIA: seen('TIBIA')}; hips = hipOf(); cursors = [];
   const used = meta.holds.slice(0, state.k + 1).map(h => h[1]), near = ranges(x.map(p => used.some(h => Math.abs(flexion[p] - h) <= NEAR_HOLD_DEG)));
   const base = {x, xName: 'frame', spans: near, title: i => `frame ${i}, flexion ${fmt(flexion[i], 1)}°`, pick: i => { setPlay(false); setFrame(i); }};
-  const card = (parent, title, spec, badge) => { const c = el('div', {class: 'card'}), h = el('h3', {}, title), box = el('div'); if (badge) h.append(badgeOf(badge)); c.append(h, box); parent.append(c); toDraw.push(() => cursors.push(plot(box, {...base, label: title, ...spec}))); return c; };
+  const card = (title, spec) => { const c = el('div', {class: 'card'}), box = el('div'); c.append(el('h3', {}, title), box); toDraw.push(() => cursors.push(plot(box, {...base, label: title, ...spec}))); return c; };
   const errors = dof => runs.map(([m, r]) => ({name: METHOD[m].name, color: COLOR[m], y: Array.from(errorOf(r, dof))}));
   const focus = $('#focus'), all = $('#all'); focus.replaceChildren(); all.replaceChildren();
   const r = run(MAIN), sd = r >= 0 && state.show[MAIN] ? sdOf(r, d) : null, name = DOF[d].name, u = DOF[d].unit;
   if (truth) {
     const est = runs.map(([m, r]) => ({name: METHOD[m].name, color: COLOR[m], y: Array.from(errorOf(r, d), (e, p) => e + truth[p])})), mine = sd && est[runs.findIndex(([m]) => m === MAIN)].y;
-    card(focus, `${name} (${u}): truth and estimates`, {series: [{name: 'Truth', color: '--truth', width: 3, opacity: 0.55, y: Array.from(truth)}, ...est], areas: sd ? [{name: '95 % band', color: COLOR[MAIN], lo: mine.map((v, p) => v - BAND_Z * sd[p]), hi: mine.map((v, p) => v + BAND_Z * sd[p])}] : [], unit}, d);
+    focus.append(card(`${name} (${u}): truth and estimates`, {series: [{name: 'Truth', color: '--truth', width: 3, opacity: 0.55, y: Array.from(truth)}, ...est], areas: sd ? [{name: '95 % band', color: COLOR[MAIN], lo: mine.map((v, p) => v - BAND_Z * sd[p]), hi: mine.map((v, p) => v + BAND_Z * sd[p])}] : [], unit}));
   }
-  card(focus, d === JC ? `${name} (${u})` : `${name} error (${u}), estimate minus truth`, {series: errors(d), areas: sd ? [{name: '95 % band', color: COLOR[MAIN], lo: Array.from(sd, v => -BAND_Z * v), hi: Array.from(sd, v => BAND_Z * v)}] : [], unit}, d);
-  $('#seriesNote').textContent = `${sd ? `Shaded: 95 % band of ${METHOD[MAIN].name}; in the error chart the error should stay inside it. ` : d === 'flexion_deg' || d === 'varus_deg' ? '' : 'No band: the method gives one for flexion and varus only. '}Grey bar on the frame axis: within ${NEAR_HOLD_DEG}° of a calibration hold. Click a chart to go to that frame.`;
-  for (const q of DATA.dofs) { const c = card(all, `${q.name}${q.id === JC ? '' : ' error'} (${q.unit})`, {series: errors(q.id), unit: unitOf(q.id), xName: ''}, q.id); c.classList.add('pickable'); if (q.id === d) c.classList.add('sel'); c.querySelector('h3').onclick = () => { state.dof = q.id; refresh(); }; }
-  card(all, 'Fit residual (mm), femur solid, tibia faint', {series: ['FEMUR', 'TIBIA'].map((s, i) => ({name: s === 'FEMUR' ? 'Femur' : 'Tibia', color: '--truth', opacity: i ? 0.45 : 1, y: Array.from(row(arr('rms'), i))})), unit: ' mm', xName: ''});
-  card(all, 'Tattoos seen, femur solid, tibia faint', {series: ['FEMUR', 'TIBIA'].map((s, i) => ({name: s === 'FEMUR' ? 'Femur' : 'Tibia', color: '--truth', opacity: i ? 0.45 : 1, y: tracks[s]})), digits: 0, xName: ''});
-  if (hips) card(all, 'True angles (°), knee solid, hip faint', {series: [['Knee', flexion, 1], ['Hip', hips, 0.45]].map(([name, y, opacity]) => ({name, color: '--truth', opacity, y: Array.from(y)})), unit: '°', digits: 1, xName: ''});
-  if (hasTissue()) card(all, 'Thinnest tissue over the bone (mm), femur solid, tibia faint. Below 0: bone outside the skin', {series: ['FEMUR', 'TIBIA'].map((s, i) => ({name: s === 'FEMUR' ? 'Femur' : 'Tibia', color: '--truth', opacity: i ? 0.45 : 1, y: Array.from(row(arr('tissue'), i))})), unit: ' mm', digits: 1, xName: ''});
+  focus.append(card(d === JC ? `${name} (${u})` : `${name} error (${u}), estimate minus truth`, {series: errors(d), areas: sd ? [{name: '95 % band', color: COLOR[MAIN], lo: Array.from(sd, v => -BAND_Z * v), hi: Array.from(sd, v => BAND_Z * v)}] : [], unit}));
+  $('#bandKey').hidden = !sd;
+  const errorCard = q => { const c = card(q.name, {series: errors(q.id), unit: unitOf(q.id), xName: ''}); c.classList.add('pickable'); if (q.id === d) c.classList.add('sel'); c.querySelector('h3').onclick = () => { state.dof = q.id; refresh(); }; return c; };
+  const both = (title, spec, values, names = ['Femur', 'Tibia']) => card(title, {xName: '', ...spec, series: names.map((name, i) => ({name, color: '--truth', opacity: i ? 0.45 : 1, y: Array.from(values(i))}))});
+  framed(all, [...byKind(' error', errorCard), ['Other', [
+    both('Fit residual (mm), femur solid, tibia faint', {unit: ' mm'}, i => row(arr('rms'), i)),
+    both('Tattoos seen, femur solid, tibia faint', {digits: 0}, i => tracks[['FEMUR', 'TIBIA'][i]]),
+    ...(hips ? [both('True angles (°), knee solid, hip faint', {unit: '°', digits: 1}, i => [flexion, hips][i], ['Knee', 'Hip'])] : []),
+    ...(hasTissue() ? [both('Thinnest tissue over the bone (mm), femur solid, tibia faint', {unit: ' mm', digits: 1}, i => row(arr('tissue'), i))] : []),
+  ]]]);
   drawAll();
 }
 
@@ -202,13 +203,9 @@ function tick(now) { if (!playing) return; if (last !== null) late += (now - las
 $('#play').onclick = () => setPlay(!playing); $('#seek').oninput = e => { setPlay(false); setFrame(Number(e.target.value)); };
 document.addEventListener('keydown', e => { if (e.target.closest('input,select,button,svg,[tabindex]')) return; const by = {ArrowLeft: -1, ArrowRight: 1}[e.key]; if (by) { setPlay(false); setFrame(Math.max(0, Math.min(frames() - 1, state.frame + by))); e.preventDefault(); } });
 
-/* texts and start */
-if (skin) { document.documentElement.dataset.skin = DATA.skins.current; $('#labels').append(el('span', {class: 'skin'}, `SKIN MODEL: ${skin.name.toUpperCase()}`)); }
-document.title = skin ? `Skin model ${skin.name.toLowerCase()}: ${DATA.title}` : DATA.title; $('#title').textContent = DATA.title; DATA.labels.forEach(t => $('#labels').append(el('span', {}, t)));
-$('#lede').textContent = `${DATA.note ? DATA.note + ' ' : ''}Simulated skin on simulated bodies, dataset ${DATA.dataset}. ${skin ? `Skin model: ${skin.about}. ` : ''}Artefact sizes are assumed, not measured${DATA.skins?.current === 'fitted' ? ' on these legs' : ''}. The calibration uses the true bone poses of the simulator, so only the error of the tracking method is shown.`;
-$('#foot').append(el('p', {}, `${DATA.label}. Config ${DATA.config_hash.slice(0, 12)}. Every estimate comes from a model that never saw the body it is tested on.`), el('p', {}, 'Joint centre distance: how far the estimated femur puts the knee centre from where the true femur has it. Rotation, translations and the joint centre are a diagnostic display, not a result; hover a badge for its reporting rule.'));
-const compared = ['skins', 'placements', 'hip'].filter(t => TABLES[t]).map(t => `"${TABS[t].name}"`);   // the tabs with every placement
-$('#resultsNote').textContent = `Saved results of every test body, with every tattoo on${DATA.placements.length > 1 ? `. ${compared.length > 1 ? `The tabs ${compared.slice(0, -1).join(', ')} and ${compared.at(-1)} compare` : `The tab ${compared[0]} compares`} the placements; all other tabs use ${DATA.placements.find(p => p.saved).name.toLowerCase()}` : ''}.`;
+/* title and start */
+if (skin) document.documentElement.dataset.skin = DATA.skins.current;
+document.title = skin ? `Skin model ${skin.name.toLowerCase()}: ${DATA.title}` : DATA.title; $('#title').textContent = DATA.title;
 for (const id in TABS) { if (TABS[id].optional && TABS[id].tables.some(t => !TABLES[t])) continue; const b = el('button', {type: 'button', role: 'tab', 'data-tab': id}, TABS[id].name); b.onclick = () => { state.tab = id; drawTab(); keepAddress(); }; $('#tabs').append(b); }
 const H = new URLSearchParams(location.hash.slice(1)), number = (key, ok) => { const v = Number(H.get(key)); if (H.has(key) && ok(v)) state[key] = v; };
 if (H.get('body') in DATA.bodies) state.body = H.get('body'); if (motions.includes(H.get('motion'))) state.motion = H.get('motion'); if (H.get('dof') in DOF) state.dof = H.get('dof');

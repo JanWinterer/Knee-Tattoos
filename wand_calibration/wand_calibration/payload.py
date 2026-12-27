@@ -236,7 +236,6 @@ def payload_of(result: Result) -> dict:
             'poses': {
                 m: array(np.stack([drawn(s, result.poses[m][s]) for s in SEGMENTS])) for m in ('tattoos', 'calibrated')
             },
-            'outside': result.outside.astype(int).tolist(),
             'seen': {s: result.tracked.seen[s].tolist() for s in SEGMENTS},
             'status': result.tracked.status,
         },

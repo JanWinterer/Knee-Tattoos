@@ -7,11 +7,7 @@
 <link rel="stylesheet" href="explorer/explorer.css">
 </head>
 <body>
-<header><div class="wrap">
-  <div class="labels" id="labels"></div>
-  <h1 id="title"></h1>
-  <p id="lede"></p>
-</div></header>
+<header><div class="wrap"><h1 id="title"></h1></div></header>
 
 <nav class="bar" aria-label="What is shown"><div class="wrap">
   <div class="field"><span title="How the skin of the simulated legs moves on the bone">Skin model</span><div class="group" id="skin"></div></div>
@@ -26,7 +22,6 @@
 <main class="wrap">
   <section aria-labelledby="h-leg">
     <h2 id="h-leg">One body</h2>
-    <p class="sub" id="bodyInfo"></p>
     <div class="stage">
       <div class="scene" id="scene">
         <div class="over top"><div class="group" id="views"></div><button type="button" id="picture">Save picture</button></div>
@@ -34,8 +29,7 @@
         <div class="over bottom"><div class="group" id="layers"></div><div class="group" id="magnify"><span title="Draws the error of each estimated bone pose larger. Numbers and charts are never magnified.">Error in 3D</span></div></div>
       </div>
       <aside class="card now">
-        <div class="clock"><b id="clock"></b><span id="status"></span></div>
-        <p class="sub">Estimate, then its error (estimate minus truth). Click a row to plot it.</p>
+        <div class="clock"><b id="clock"></b><span id="status" class="alert"></span></div>
         <div class="scroll"><table id="values"><thead></thead><tbody></tbody></table></div>
         <table id="tracking"><thead><tr><th>Tracking</th><th>Femur</th><th>Tibia</th></tr></thead><tbody></tbody></table>
         <p class="sub" id="holdInfo"></p>
@@ -48,30 +42,26 @@
       <button type="button" id="csv">Download values (CSV)</button>
     </div>
     <div class="card" id="tattoos">
-      <h3>Where the tattoos sit, and which of them count</h3>
-      <p class="sub" id="placeInfo"></p>
+      <h3>Tattoos used</h3>
       <div class="switches">
         <div class="field"><span>Thigh</span><div class="group" id="thigh"></div></div>
         <div class="field"><span>Shin</span><div class="group" id="shin"></div></div>
         <div class="field"><span>Quick choice</span><div class="group" id="quick"></div></div>
       </div>
-      <p class="sub">Click a number, or a tattoo on the leg, to switch it off or on. The calibration holds are then made with the same tattoos. Each bone needs at least three that are not on a line.</p>
       <div class="scroll"><table id="compare"><thead></thead><tbody></tbody></table></div>
-      <p class="sub" id="fitCheck"></p>
+      <p class="alert" id="fitCheck" hidden></p>
     </div>
     <div class="grid two" id="focus"></div>
-    <p class="sub" id="seriesNote"></p>
-    <div class="grid three small" id="all"></div>
+    <div class="legend" id="bands"><span id="bandKey"><i class="band"></i>95 % band</span><span><i class="near"></i>at a calibration hold</span></div>
+    <div id="all"></div>
   </section>
 
   <section aria-labelledby="h-results">
     <h2 id="h-results">All test bodies</h2>
-    <p class="sub" id="resultsNote"></p>
     <div class="tabs" id="tabs" role="tablist"></div>
     <div id="panel" role="tabpanel"></div>
   </section>
 </main>
-<footer><div class="wrap" id="foot"></div></footer>
 <script src="vendor/three/three.min.js"></script>
 <script src="vendor/three/OrbitControls.js"></script>
 <script>/*__INLINE_DATA__*/</script>

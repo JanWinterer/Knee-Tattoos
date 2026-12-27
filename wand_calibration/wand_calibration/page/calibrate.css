@@ -2,9 +2,9 @@
    blue the calibrated result, as in the method results. */
 :root{--touch:light-dark(#c98a00,#f0b429);--femur:light-dark(#009088,#2fa39c);--tibia:light-dark(#8a45b5,#a968d2)}   /* the bones as their tattoos in the picture */
 [hidden]{display:none!important}
-.screen{height:100vh;min-height:620px;display:grid;grid-template-rows:auto minmax(0,1fr)}   /* everything of the procedure fits the window */
-.lead{padding:10px max(1vw,14px);display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}
-.lead p{flex:1 1 420px;font-size:13.5px;line-height:1.4}
+.screen{height:100vh;min-height:620px;display:grid;grid-template-rows:minmax(0,1fr)}   /* everything of the procedure fits the window */
+.lead{display:none;padding:10px max(1vw,14px)}   /* the demo has this title on its tab; a saved page has none */
+.lead h1{font-size:20px;margin:0}
 .board{display:grid;grid-template-columns:minmax(290px,330px) minmax(0,1fr) minmax(290px,350px);gap:12px;padding:12px max(1vw,12px);align-items:start;min-height:0}
 .settings,.now{max-height:100%;overflow-y:auto}
 .settings{height:100%}
@@ -41,7 +41,6 @@ summary b{font-weight:400;color:var(--ink2)}
 .settings .mark>span{font-size:13px;color:var(--ink);line-height:1.35}
 .mark b{font-weight:500}
 .mark i{font-style:normal;font-size:11.5px;margin-left:6px;padding:0 5px;border:1px solid var(--line);border-radius:5px;color:var(--ink2);white-space:nowrap}
-.mark small{display:block;font-size:12px;color:var(--ink2);line-height:1.35}
 .bonepoints .row{margin-top:4px}
 .row{display:flex;gap:6px;align-items:center;justify-content:space-between;font-size:13px}
 .row input[type=number]{width:70px!important}
@@ -64,6 +63,7 @@ button:disabled{opacity:.55;cursor:default}
 .scene .over .group{justify-content:flex-end;flex-shrink:0}
 .caption{max-width:460px;background:color-mix(in srgb,var(--bg) 88%,transparent);border-radius:8px;padding:8px 12px;font-size:14px;line-height:1.4}
 .caption b{display:block;font-size:15px;font-weight:600}
+.caption span{color:var(--warn)}
 .over .legend{margin:0;background:color-mix(in srgb,var(--bg) 88%,transparent);border-radius:8px;padding:5px 10px}
 .legend i.dotted{width:9px;height:9px;border-radius:50%}
 .pointName{position:absolute;pointer-events:none;font-size:13px;font-weight:600;padding:2px 8px;border-radius:6px;background:var(--bg);border:1.5px solid var(--touch);white-space:nowrap;transform:translate(14px,-50%)}
@@ -80,15 +80,12 @@ button:disabled{opacity:.55;cursor:default}
 .steps button.done{border-color:var(--drape)}
 .now{gap:8px;min-height:320px}
 .now h3{font-size:16px;font-weight:600}
-.now p{margin:0;font-size:13.5px;line-height:1.45}
 .now .plot{height:170px}
 .now .legend{margin:0}
 .touchlist td:first-child{width:22px;color:var(--ink2)}
 .touchlist td{white-space:normal}
 .touchlist tr.done td:first-child{color:var(--touch)}
 .touchlist tr.left td{color:var(--ink2)}
-.how{margin:0;padding-left:20px;font-size:13.5px;line-height:1.45}
-.how li{margin:3px 0}
 .touchlist tr.at td{background:color-mix(in srgb,var(--touch) 20%,transparent);font-weight:600}
 .touchlist td:nth-child(2),.touchlist th:nth-child(2){text-align:left}
 .pickrow tbody tr{cursor:pointer}
@@ -103,5 +100,7 @@ button:disabled{opacity:.55;cursor:default}
 #runs td:nth-child(3){white-space:normal;min-width:260px}
 body.saved .board{grid-template-columns:minmax(0,1fr) minmax(290px,360px)}
 body.saved .settings,body.saved #history{display:none}
+body.saved .screen{grid-template-rows:auto minmax(0,1fr)}
+body.saved .lead{display:block}
 @media(max-width:1180px){.screen{height:auto}.board{grid-template-columns:minmax(0,1fr) minmax(280px,340px)}.middle .scene{flex:none;height:62vh}.settings{grid-column:1/-1;height:auto;max-height:none;order:3}.result{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 @media(max-width:820px){.board,body.saved .board,.result{grid-template-columns:minmax(0,1fr)}.now{max-height:none}.middle .scene{height:56vh}.scene .over{flex-wrap:wrap}}

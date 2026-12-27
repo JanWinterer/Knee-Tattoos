@@ -16,7 +16,7 @@ STEPS = """
   const cells = selector => [...document.querySelectorAll(selector)].map(tr => [...tr.children].map(td => td.textContent));
   const press = (box, text) => { const b = [...document.querySelectorAll(`${box} button`)].find(b => b.textContent.startsWith(text)); b.click(); return b; };
   const look = name => { const s = {name, body: state.body, motion: state.motion, k: state.k, clock: $('#clock').textContent, status: $('#status').textContent, info: $('#holdInfo').textContent,
-    values: cells('#values tbody tr'), tracking: cells('#tracking tbody tr'), methods: cells('#values thead tr')[0].slice(2), focus: document.querySelectorAll('#focus .line').length, areas: document.querySelectorAll('#focus .area').length, meshes: leg.count().meshes, geometries: leg.count().geometries, compare: cells('#compare tbody tr'), chosen: [...document.querySelectorAll('#compare tr.sel td:first-child')].map(td => td.textContent), check: $('#fitCheck').textContent, warned: $('#fitCheck').className.includes('alert'), where: $('#placeInfo').textContent, chips: [...document.querySelectorAll('.chip')].map(b => b.getAttribute('aria-pressed')).join(' ')}; out.steps.push(s); return s; };
+    values: cells('#values tbody tr'), tracking: cells('#tracking tbody tr'), methods: cells('#values thead tr')[0].slice(2), focus: document.querySelectorAll('#focus .line').length, areas: document.querySelectorAll('#focus .area').length, meshes: leg.count().meshes, geometries: leg.count().geometries, compare: cells('#compare tbody tr'), groups: Object.fromEntries([...document.querySelectorAll('#all .framed')].map(g => [g.firstChild.textContent, [...g.querySelectorAll('.card h3')].map(h => h.textContent)])), chosen: [...document.querySelectorAll('#compare tr.sel td:first-child')].map(td => td.textContent), check: $('#fitCheck').textContent, warned: !$('#fitCheck').hidden, where: $('#place [aria-pressed=true]').title, chips: [...document.querySelectorAll('.chip')].map(b => b.getAttribute('aria-pressed')).join(' ')}; out.steps.push(s); return s; };
   try {
     await ready; look('start');
     const slow = setBody('b1'); await setBody('b0'); await slow; out.newest = state.body;   // b0 is open already, b1 is not
@@ -83,6 +83,23 @@ def test_page_opens_on_the_median_body_where_the_knee_bends_most(used):
     assert start['methods'] == ['Kabsch', 'Holds only', 'Prior + holds']
 
 
+def test_the_charts_over_time_are_grouped(used):
+    groups = used['start']['groups']
+    assert list(groups) == ['Rotation error (°)', 'Translation error (mm)', 'Other']
+    assert groups['Rotation error (°)'] == ['Flexion', 'Varus', 'Internal rotation']
+    assert groups['Translation error (mm)'] == [
+        'Lateral shift',
+        'Anterior drawer',
+        'Distraction',
+        'Joint centre distance',
+    ]
+    assert [name.split(' (')[0].split(',')[0] for name in groups['Other']] == [
+        'Fit residual',
+        'Tattoos seen',
+        'Thinnest tissue over the bone',
+    ]
+
+
 def test_the_values_at_a_frame_are_the_saved_ones(used):
     step = used['K 1, frame 2']
     assert shown(step, 'Flexion') == ['40.0°', '48.0 +8.00', '42.0 +2.00', '41.0 +1.00']
@@ -94,8 +111,8 @@ def test_the_values_at_a_frame_are_the_saved_ones(used):
         ['Fit residual (mm)', '1.25', '1.50'],
         ['Thinnest tissue over the bone (mm)', '14.0', '6.5'],
     ]
-    assert step['status'] == 'outside the calibrated flexion range: Holds only'
-    assert step['info'].startswith('Calibrated at 0°, 90° of flexion.')
+    assert step['status'] == ''  # nothing to say while there is an estimate
+    assert step['info'] == 'Holds: 0°, 90°'
     other = used['other motion']
     assert shown(other, 'Flexion') == ['80.0°', '88.0 +8.00', '86.0 +6.00', '83.0 +3.00']
     assert other['clock'] == 'Frame 3 of 3, true flexion 80.0°'
@@ -110,7 +127,7 @@ def test_a_frame_without_an_estimate_says_so(used):
 def test_a_k_above_the_holds_of_a_body_is_left_out(used):
     step = used['K above its holds']
     assert used['frozen'] is False  # its bones leave the 3D view
-    assert step['methods'] == ['Kabsch'] and step['info'] == 'This body has only 1 extra holds, fewer than K = 2.'
+    assert step['methods'] == ['Kabsch'] and step['info'] == 'No K = 2 for this body'
 
 
 def test_switching_bodies_leaves_nothing_behind(used):
@@ -148,22 +165,23 @@ def test_csv_holds_every_value_of_the_motion(used):
 
 def test_every_result_tab_shows_its_charts(used):
     tabs = used['tabs']
-    assert list(tabs) == ['findings', 'vs_k', 'bands', 'coverage', 'stress', 'sta_off', 'cover', 'placements', 'layout']
-    assert '<strong>' not in tabs['findings']['text'] and 'One hold helps.' in tabs['findings']['text']
+    assert list(tabs) == ['vs_k', 'bands', 'coverage', 'stress', 'sta_off', 'cover', 'placements', 'layout']
     for name, tab in tabs.items():
         assert 'Not shown' not in tab['text'] and tab['charts'] == tab['drawn'], name
-    assert tabs['layout']['titles'] == [f'Varus, RMSE (°): {which} layout, c00' for which in ('first', 'strict')]
+    assert tabs['layout']['titles'] == [
+        f'Varus, RMSE (°): {which} layout, shared slide 0 %' for which in ('first', 'strict')
+    ]
     placements = tabs['placements']
     assert placements['titles'][:2] == [
         'Varus, RMSE (°) by placement at K = 0',
-        'Must the prior be trained on the same placement? Prior + holds, K = 0',
+        'Where the prior was trained: Prior + holds, K = 0',
     ]
-    assert placements['charts'] == 2 + 7 and 'not as advice where to put tattoos' in placements['text']
+    assert placements['charts'] == 2 + 7
     cover = tabs['cover']['titles']
-    assert cover[:2] == ['Varus, RMSE (°): before, c00', 'Varus, RMSE (°): after, c00']
+    assert cover[:2] == [f'Varus, RMSE (°): {when} the repair, shared slide 0 %' for when in ('before', 'after')]
     assert 'bone outside the skin in 0 of 2 bodies' in cover[2]
     assert tabs['sta_off']['titles'][1].endswith('all skin artefacts off')
-    assert tabs['stress']['charts'] == 12 and 'share of frames without an estimate' in tabs['stress']['text']
+    assert tabs['stress']['charts'] == 12 and 'Frames without an estimate' in tabs['stress']['text']
     assert tabs['vs_k']['charts'] == 2 + 1 + 7
     assert used['numbers'] == 4 * 2 * 3 * 7 * 6  # disturbances, levels, fits, method and K, DOFs
 
@@ -172,15 +190,15 @@ def test_another_placement_is_fitted_in_the_page(used):
     """Elsewhere the tattoos are fixed to the true bones, so every fit is exact."""
     step = used['elsewhere']
     assert step['where'] == (
-        'Elsewhere: thigh 200 to 300 mm above the knee, shin 25 to 50 % of the way from the knee to the ankle. '
-        'Outside the sites a surgeon could use: stress test only.'
+        'Thigh 200 to 300 mm above the knee, shin 25 to 50 % of the way from the knee to the ankle. '
+        'Outside the sites a surgeon could use'
     )
     assert shown(step, 'Flexion') == ['40.0°', *['40.0 +0.00'] * 3]
     assert shown(step, 'Joint centre') == ['', *['0.00 off'] * 3]
     assert step['compare'][0] == ['Medium, all on', '8.00', *step['compare'][0][2:4], '0.0 %']
     assert step['compare'][1] == ['Elsewhere, all on', '0.00', '0.00', '0.00', '0.0 %']
     assert step['chosen'] == ['Elsewhere, all on'] and not step['warned']
-    assert 'repeats the saved Python results of this body' in step['check'] and used['name'] == 'b1_elsewhere_exam_K1'
+    assert used['name'] == 'b1_elsewhere_exam_K1'
     assert used['placeCsv'] == 1 + ef.FRAMES['exam']
 
 
@@ -188,8 +206,7 @@ def test_the_page_warns_when_its_fit_differs_from_the_saved_results(used):
     """The saved toy errors with holds are free numbers; the Kabsch errors are what the tattoos give."""
     start = used['start']
     assert start['warned'] and 'differs from the saved Python results by up to' in start['check']
-    assert 'The estimates shown are the saved ones.' in start['check']
-    assert start['chosen'] == ['Medium, all on'] and start['where'].startswith('Medium: thigh 80 to 150 mm')
+    assert start['chosen'] == ['Medium, all on'] and start['where'].startswith('Thigh 80 to 150 mm')
 
 
 def test_tattoos_switch_off_and_on(used):
@@ -222,7 +239,7 @@ def test_the_address_sets_the_view_and_missing_results_are_named(tmp_path):
     dom, errors = open_page(html, address, tmp_path / 'profile', virtual_ms=2500)
     found = element_json(dom, 'selftest')
     assert not errors and found['panel'] == 'Not shown: this run has no saved results for this tab.'
-    assert found['tabs'] == ['findings', 'vs_k', 'bands', 'coverage', 'stress', 'sta_off']  # no comparison without data
+    assert found['tabs'] == ['vs_k', 'bands', 'coverage', 'stress', 'sta_off', 'cover']  # no comparison without data
     state = {key: str(found['state'][key]) for key in ('body', 'motion', 'k', 'dof', 'frame', 'view', 'mag', 'tab')}
     assert '&'.join(f'{k}={v}' for k, v in state.items()) == address
 
@@ -235,14 +252,14 @@ def test_the_address_sets_the_placement_and_the_tattoos(tmp_path):
     assert not errors and element_json(dom, 'selftest') == {
         'place': 'elsewhere',
         'on': [True, False, True, True, True, True, True, False],
-        'status': 'estimate OK',
+        'status': '',
     }
 
 
 HIP_STEPS = """<script>
 (async () => {
   const out = {};
-  const look = () => ({motion: state.motion, k: state.k, clock: $('#clock').textContent, info: $('#holdInfo').textContent, status: $('#status').textContent, methods: [...document.querySelectorAll('#values thead th')].slice(2).map(th => th.textContent), flexion: [...document.querySelector('#values tbody tr').children].slice(1).map(td => td.textContent), chosen: $('#compare tr.sel').textContent, check: $('#fitCheck').textContent, charts: [...document.querySelectorAll('#all h3')].map(h => h.textContent)});
+  const look = () => ({motion: state.motion, k: state.k, clock: $('#clock').textContent, info: $('#holdInfo').textContent, status: $('#status').textContent, methods: [...document.querySelectorAll('#values thead th')].slice(2).map(th => th.textContent), flexion: [...document.querySelector('#values tbody tr').children].slice(1).map(td => td.textContent), chosen: $('#compare tr.sel').textContent, over: $('#compare th').title, warned: !$('#fitCheck').hidden, charts: [...document.querySelectorAll('#all h3')].map(h => h.textContent)});
   try {
     await ready; out.start = look(); out.tabs = [...$('#tabs').children].map(b => b.dataset.tab);
     await setBody('b1'); state.k = 1; $('#tabs [data-tab=hip]').click();
@@ -263,11 +280,10 @@ def test_the_hip_has_its_motion_its_methods_and_its_tab(tmp_path):
     used = element_json(dom, 'selftest')
     assert not errors and 'error' not in used, used.get('error')
     assert used['start']['methods'] == ['Kabsch', 'Holds only', 'Prior + holds']  # the new ones are off at first
-    assert 'hip' in used['tabs'] and 'other holds' not in used['start']['info']
+    assert 'hip' in used['tabs'] and 'hip' not in used['start']['info']
     tab = used['tab']
     assert tab['drawn'] == len(tab['titles']) == 4 and tab['legend'] == 5
-    assert tab['titles'][0] == 'Flexion, RMSE (°), motion knee and hip: both bend on their own, by placement at K = 1'
-    assert '0/0, 90/45' in tab['text'] and 'ASSUMED' in tab['text']
+    assert tab['titles'][0] == 'Flexion, RMSE (°), motion knee and hip, by placement at K = 1'
     shown = used['shown']
     assert (shown['motion'], shown['methods']) == (
         'knee_hip',
@@ -275,11 +291,11 @@ def test_the_hip_has_its_motion_its_methods_and_its_tab(tmp_path):
     )
     assert shown['flexion'] == ['80.0°', '81.0 +1.00', '81.5 +1.50', '80.3 +0.25'] and used['visible']
     assert shown['clock'] == 'Frame 2 of 2, true flexion 80.0°, hip 80.0°'
-    assert shown['info'].endswith('The methods with the hip use other holds, knee/hip: 0/0, 90/45.')
+    assert shown['info'].endswith('with hip (knee/hip): 0/0, 90/45')
     assert 'True angles (°), knee solid, hip faint' in shown['charts']
     elsewhere = used['elsewhere']  # fitted in the page: the tattoos are fixed to the bones, so every error is 0
     assert [cell[-5:] for cell in elsewhere['flexion'][1:]] == ['+0.00'] * 3
-    assert 'Motion: Knee and hip' in elsewhere['check'] and 'repeats the saved Python results' in elsewhere['check']
+    assert elsewhere['over'] == 'Knee and hip' and not elsewhere['warned']
     assert float(used['csv']) == pytest.approx(80, abs=0.01)
     assert 'hip' not in used['coverage'] and 'methods=row_A.holds_hip.prior_hip' in used['address']
 
@@ -291,11 +307,10 @@ SKIN_STEPS = """<script>
     await ready;
     out.skin = DATA.skins.current; out.title = document.title; out.address = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
     out.pressed = [...document.querySelectorAll('#skin button')].filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.textContent);
-    out.label = $('#labels .skin').textContent; out.info = $('#bodyInfo').textContent; out.colour = getComputedStyle(document.querySelector('header')).backgroundColor;
+    out.about = $('#skin [aria-pressed=true]').title; out.colour = getComputedStyle(document.querySelector('header')).backgroundColor;
     out.state = {body: state.body, motion: state.motion, k: state.k, frame: state.frame, place: state.place, tab: state.tab, off: [...state.off], kabsch: state.show.kabsch};
     out.flexion = document.querySelector('#values tbody tr').textContent; out.name = fileName();
-    $('#tabs [data-tab=skins]').click(); const p = $('#panel');
-    out.tab = {text: p.textContent, titles: [...p.querySelectorAll('h3')].map(h => h.firstChild.textContent), drawn: [...p.querySelectorAll('svg')].filter(s => s.querySelector('.dot')).length};
+    $('#tabs [data-tab=placements]').click();
     if (!H.has('y')) {   // the page that was opened: change everything, then the other skin model
       await setBody('b1'); state.motion = 'exam'; [...document.querySelectorAll('#k button')].find(b => b.textContent.startsWith('1')).click(); setFrame(2);
       [...document.querySelectorAll('#quick button')].find(b => b.textContent.startsWith('First 3')).click();
@@ -317,14 +332,7 @@ def test_the_skin_switch_opens_the_other_page_with_the_same_view(tmp_path, opene
     found = element_json(dom, 'selftest')
     assert 'error' not in found, found.get('error')
     assert found['skin'] == reached and found['pressed'] == [reached.capitalize()]
-    assert found['label'] == f'SKIN MODEL: {reached.upper()}' and found['title'].startswith(f'Skin model {reached}:')
-    assert found['info'].startswith(f'b1: skin model {reached}, skin slide linear rigid')
-    kept = {'body': 'b1', 'motion': 'exam', 'k': 1, 'frame': 2, 'place': 'medium', 'tab': 'skins', 'kabsch': False}
+    assert found['about'] == f'Toy skin {reached}' and found['title'].startswith(f'Skin model {reached}:')
+    kept = {'body': 'b1', 'motion': 'exam', 'k': 1, 'frame': 2, 'place': 'medium', 'tab': 'placements', 'kabsch': False}
     assert {key: found['state'][key] for key in kept} == kept and len(found['state']['off']) == 2
     assert found['name'].startswith(f'b1_{reached}_skin_medium_without_')
-    tab = found['tab']
-    assert (
-        all(any(title.startswith(name) for title in tab['titles']) for name in ('Original', 'Fitted'))
-        and tab['drawn'] >= 4
-    )
-    assert sum('(this page)' in title for title in tab['titles']) == 2

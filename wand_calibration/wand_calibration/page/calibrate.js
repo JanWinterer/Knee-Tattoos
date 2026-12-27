@@ -16,70 +16,65 @@ function table(head, rows, attrs = {}) {
   if (head.length) { const th = el('thead'); th.append(h); e.append(th); } e.append(b); return e;
 }
 const keyed = (m, text = CALLED[m]) => { const s = el('span'), k = el('i', {class: 'key'}); k.style.background = `var(${INK[m]})`; s.append(k, text); return s; };
-const para = text => el('p', {}, text);
 
 const PANELS = {
   leg() {
     const s = R.scene.segments, n = b => s.filter(x => x === b).length, at = b => { const c = R.touches.map(list => list.filter(x => x.bone === b).length), [a, z] = [Math.min(...c), Math.max(...c)]; return a === z ? String(a) : `${a} to ${z}`; };
-    return [el('h3', {}, 'What will happen'), table([], [
+    return [el('h3', {}, 'Setup'), table([], [
       {cells: ['Leg', `${R.body.replace('_', ' ')}, ${R.side}`]}, {cells: ['Tattoos', `${n('FEMUR')} thigh, ${n('TIBIA')} shank`]}, {cells: ['Holds', String(R.holds.length)]},
-      {cells: ['Points per hold', `${at('FEMUR')} femur, ${at('TIBIA')} tibia`]}, {cells: ['Tracked frames', String(R.tracking.times.length)]}]),
-      para('Play the whole procedure, or click a step below the picture.')];
+      {cells: ['Points per hold', `${at('FEMUR')} femur, ${at('TIBIA')} tibia`]}, {cells: ['Tracked frames', String(R.tracking.times.length)]}])];
   },
   touch(now) {
     const list = R.touches[now.hold], out = R.points.filter(x => !x.holds.includes(now.hold));
-    return [el('h3', {}, now.hold ? `Hold ${now.hold + 1}: touch the points again` : 'Reference hold: touch the points'),
-      table(['', 'Point', 'Off'], [...list.map((x, i) => ({cells: ['○', `${capital(boneName[x.bone])}: ${x.point}`, `${x.off_mm.toFixed(1)} mm`], id: i})), ...out.map(x => ({cells: ['×', `${capital(boneName[x.bone])}: ${x.point}`, 'out of reach'], cls: 'left'}))], {class: 'touchlist'}),
-      para(R.scanned ? 'Off: distance between the touch and the same landmark on the scan, once the scan is laid onto all of them.' : 'Off: distance between this touch and the first one, once the bone is laid onto all of them.'), ...(out.length ? [para('A straight probe does not get to every place at this knee angle. These are left out here and used at the holds where they are open.')] : [])];
+    return [el('h3', {}, `${called(now)}: touched points`),
+      table(['', 'Point', el('span', {title: `From the touch to the same landmark ${R.scanned ? 'on the scan' : 'at the first hold'}, once the bone is laid onto all of them`}, 'Off')], [...list.map((x, i) => ({cells: ['○', `${capital(boneName[x.bone])}: ${x.point}`, `${x.off_mm.toFixed(1)} mm`], id: i})), ...out.map(x => ({cells: ['×', `${capital(boneName[x.bone])}: ${x.point}`, 'out of reach'], cls: 'left'}))], {class: 'touchlist'})];
   },
   fit(now) {
-    const h = R.holds[now.hold], list = el('ol', {class: 'how'}), n = s => R.touches[now.hold].filter(x => x.bone === s).length;
-    list.append(...(R.scanned ? ['The scan shows the whole bone, with the landmarks marked on it.', 'It is moved until its marks are closest to the touched points (least squares).', 'A hand can slip along the bone but not off it. So the bone is also moved until the touched points lie on its surface.']
-      : ['At the reference hold the touched points stand for the bone.', 'At every other hold the same points are matched to them (least squares). That gives the motion of the bone.']).map(x => el('li', {}, x)));
-    return [el('h3', {}, now.hold ? `Hold ${now.hold + 1}: where the bones are` : 'How the points place the bone'), list,
+    const h = R.holds[now.hold], n = s => R.touches[now.hold].filter(x => x.bone === s).length;
+    return [el('h3', {}, `${called(now)}: where the bones are`),
       table(['', 'Points', 'Off (rms)'], SEGMENTS.map(s => ({cells: [capital(boneName[s]), String(n(s)), `${h.fit_mm[s].toFixed(1)} mm`]}))),
-      table(['', 'At this hold'], ['knee', 'varus', 'rotation'].map(a => ({cells: [{knee: 'Knee flexion', varus: 'Varus', rotation: 'Internal rotation'}[a], deg(h.measured[a])]}))),
-      ...(now.hold ? [] : [para(R.scanned ? 'Only the knee end is touched. The long axes come with the scan, so hip and ankle are not needed.' : 'Without a scan the long axes are unknown, so all angles count from this hold.')]), ...truthLine(h)];
+      table(['', 'At this hold'], ['knee', 'varus', 'rotation'].map(a => ({cells: [{knee: 'Knee flexion', varus: 'Varus', rotation: 'Internal rotation'}[a], deg(h.measured[a])]}))), ...fromTruth(h)];
   },
   compare(now) {
     const h = R.holds[now.hold], names = {knee: 'Knee flexion', varus: 'Varus', rotation: 'Internal rotation', hip: 'Hip flexion'};
     return [el('h3', {}, `The skin error at ${h.name}`),
       table(['', 'Touched', keyed('tattoos'), 'Error'], Object.keys(names).map(a => ({cells: [names[a], deg(h.measured[a]), deg(h.shown[a]), deg(h.shown[a] - h.measured[a])]}))),
       table(['Tattoos put the bone off by', 'Turned', 'Shifted'], SEGMENTS.map(s => ({cells: [capital(boneName[s]), deg(h.error_deg[s]), `${h.error_mm[s].toFixed(1)} mm`]}))),
-      para('Errors of both bones can cancel in one knee angle and add up in another.'), ...truthLine(h)];
+      ...fromTruth(h)];
   },
   correction() {
     const c = R.correction, [first, second] = c.angles, chart = el('div', {class: 'plot'}), chart2 = el('div', {class: 'plot'}), names = {knee: 'Knee', hip: 'Hip', varus: 'Varus', rotation: 'Rotation'};
     const xs = [...new Set([...c.grid, ...c.holds.map(h => h.x)])].sort((a, b) => a - b), at = (line, x) => { const g = c.grid, j = g.findIndex(v => v >= x); if (j <= 0) return line[j ? line.length - 1 : 0]; const f = (x - g[j - 1]) / (g[j] - g[j - 1]); return line[j - 1] * (1 - f) + line[j] * f; };
-    const inks = {FEMUR: '--femur', TIBIA: '--tibia'}, dashes = ['none', '6 4', '2 4'], called = a => names[a] ?? capital(a.replaceAll('_', ' ')), step = xs[xs.length - 1] - xs[0] > 60 ? 30 : 10;
+    const inks = {FEMUR: '--femur', TIBIA: '--tibia'}, dashes = ['none', '6 4', '2 4'], angle = a => names[a] ?? capital(a.replaceAll('_', ' ')), step = xs[xs.length - 1] - xs[0] > 60 ? 30 : 10;
     const ticks = []; for (let v = Math.ceil(xs[0] / step) * step; v <= xs[xs.length - 1]; v += step) ticks.push([v, minus(String(v))]);
-    const spec = unit => ({x: xs, xTicks: ticks, xName: `${called(first)} angle shown by the tattoos (°)`, unit: unit === 'deg' ? '°' : ' mm', digits: 1, title: i => `${called(first)} ${minus(xs[i].toFixed(0))}°`,
-      series: SEGMENTS.flatMap(s => [...c.lines.map((l, k) => ({name: `${boneName[s]}${second ? ` at ${called(second).toLowerCase()} ${minus(String(l.level))}°` : ''}`, color: inks[s], dash: dashes[k % 3], y: xs.map(x => at(l[s][unit], x))})), {name: `${boneName[s]} at a hold`, color: inks[s], points: 5, y: xs.map(x => c.holds.find(h => h.x === x)?.[s][unit] ?? NaN)}])});
+    const spec = unit => ({x: xs, xTicks: ticks, xName: `${angle(first)} angle shown by the tattoos (°)`, unit: unit === 'deg' ? '°' : ' mm', digits: 1, title: i => `${angle(first)} ${minus(xs[i].toFixed(0))}°`,
+      series: SEGMENTS.flatMap(s => [...c.lines.map((l, k) => ({name: `${boneName[s]}${second ? ` at ${angle(second).toLowerCase()} ${minus(String(l.level))}°` : ''}`, color: inks[s], dash: dashes[k % 3], y: xs.map(x => at(l[s][unit], x))})), {name: `${boneName[s]} at a hold`, color: inks[s], points: 5, y: xs.map(x => c.holds.find(h => h.x === x)?.[s][unit] ?? NaN)}])});
     for (const box of [chart, chart2]) box.addEventListener('pointermove', () => box.querySelectorAll('.tip-row').forEach(r => { if (r.children[1].textContent === 'none') r.remove(); }));   // no hold at this angle
     const legend = el('div', {class: 'legend'}); for (const s of SEGMENTS) { const i = el('span'), k = el('i'); k.style.background = `var(${inks[s]})`; i.append(k, capital(boneName[s])); legend.append(i); }
+    legend.append(el('span', {}, '● hold'), ...(second ? c.lines.map((l, k) => el('span', {}, `${['solid', 'dashed', 'dotted'][k % 3]}: ${angle(second).toLowerCase()} ${minus(String(l.level))}°`)) : []));
     queueMicrotask(() => { plots = [plot(chart, spec('deg')), plot(chart2, spec('mm'))]; });
-    return [el('h3', {}, 'The correction'), para(`How far the tattoos put each bone off, by ${c.angles.map(a => called(a).toLowerCase()).join(' and ')} angle. Dots are the holds${second ? `. Lines: ${c.lines.map((l, k) => `${['solid', 'dashed', 'dotted'][k % 3]} at ${called(second).toLowerCase()} ${minus(String(l.level))}°`).join(', ')}` : ''}.`), legend, el('b', {}, 'Turned (°)'), chart, el('b', {}, 'Shifted (mm)'), chart2];
+    return [el('h3', {}, 'The correction'), legend, el('b', {}, 'Turned (°)'), chart, el('b', {}, 'Shifted (mm)'), chart2];
   },
   tracking() {
-    const truth = !!R.tracking.values.truth, box = el('div', {id: 'live'});
-    const rms = (d, name) => `${name} ${val(R.rmse.tattoos[d], d)} → ${val(R.rmse.calibrated[d], d)}`;
-    return [el('h3', {}, 'Tracking'), box, ...(truth ? [para('Small: the error at this moment. Click a row to plot it below.'), el('b', {}, 'Over the whole motion'), para(`Root mean square error, tattoos alone → calibrated: ${rms('flexion_deg', 'flexion')}, ${rms('varus_deg', 'varus')}, ${rms('ie_deg', 'rotation')}.`)] : [para('No truth is known for this leg, so there are no errors to show.')])];
+    const whole = R.rmse.calibrated && table(['Error, whole motion', keyed('tattoos', 'Tattoos'), keyed('calibrated')], ['flexion_deg', 'varus_deg', 'ie_deg'].map(d => ({cells: [DOFS[d], val(R.rmse.tattoos[d], d), val(R.rmse.calibrated[d], d)]})));
+    return [el('h3', {}, 'Tracking'), el('div', {id: 'live'}), ...(whole ? [whole] : [])];
   },
 };
-const truthLine = h => h.truth_deg ? [para(`Against the true bone: femur ${h.truth_deg.FEMUR.toFixed(2)}° and ${h.truth_mm.FEMUR.toFixed(2)} mm, tibia ${h.truth_deg.TIBIA.toFixed(2)}° and ${h.truth_mm.TIBIA.toFixed(2)} mm off.`)] : [];
+const fromTruth = h => h.truth_deg ? [table(['Off the true bone', 'Turned', 'Shifted'], SEGMENTS.map(s => ({cells: [capital(boneName[s]), `${h.truth_deg[s].toFixed(2)}°`, `${h.truth_mm[s].toFixed(2)} mm`]})))] : [];
+const called = now => now.hold ? `Hold ${now.hold + 1}` : 'Reference hold';
 
 function live(frame) {
   const box = $('#live'); if (!box) return; const V = R.tracking.values, E = R.tracking.errors, truth = !!V.truth;
-  const cell = (m, d) => { const s = el('span', {}, val(V[m][d][frame], d)); if (truth) s.append(el('small', {}, fin(E[m][d][frame]) ? fmtS(E[m][d][frame], 1) : '–')); return s; };
+  const cell = (m, d) => { const s = el('span', {}, val(V[m][d][frame], d)); if (truth) s.append(el('small', {title: 'Error'}, fin(E[m][d][frame]) ? fmtS(E[m][d][frame], 1) : '–')); return s; };
   box.replaceChildren(table(['', ...(truth ? ['True'] : []), keyed('tattoos', 'Tattoos'), keyed('calibrated')], R.dofs.map(d => ({cells: [DOFS[d], ...(truth ? [val(V.truth[d][frame], d)] : []), cell('tattoos', d), cell('calibrated', d)], cls: d === dof ? 'sel' : '', act: () => pickDof(d)})), {class: 'pickrow'}),
-    el('p', {class: 'sub'}, `${R.tracking.times[frame].toFixed(1)} s · tattoos seen: ${R.tracking.seen.FEMUR[frame]} thigh, ${R.tracking.seen.TIBIA[frame]} shank${R.tracking.outside[frame] ? ' · outside the range of the holds' : ''}`));
+    el('p', {class: 'sub'}, `${R.tracking.times[frame].toFixed(1)} s · tattoos seen: ${R.tracking.seen.FEMUR[frame]} thigh, ${R.tracking.seen.TIBIA[frame]} shank`));
 }
 
 /* ---- one moment ---- */
 function draw() {
   if (!film) return;
   const now = film.at(t); view.draw({...now, show});
-  $('#caption b').textContent = now.title; $('#caption span').textContent = now.text;
+  $('#caption b').textContent = now.title; $('#caption span').textContent = now.problem ?? '';
   const key = `${now.panel}${['touch', 'fit', 'compare'].includes(now.panel) ? now.hold : ''}`;
   if (key !== lastPanel) { lastPanel = key; plots = []; $('#now').replaceChildren(...PANELS[now.panel](now)); $('#now').scrollTop = 0; }
   if (now.panel === 'touch') document.querySelectorAll('.touchlist tbody tr').forEach((r, i) => { if (r.className === 'left') return; r.className = `${i < now.touched ? 'done' : ''}${i === now.at ? ' at' : ''}`; r.cells[0].textContent = i < now.touched ? '●' : '○'; });
@@ -107,7 +102,6 @@ requestAnimationFrame(function loop(time) { const dt = Math.min(0.1, (time - las
 function outcome() {
   $('#outcome').hidden = false; const E = R.rmse, truth = !!E.calibrated, rows = R.dofs.map(d => ({cells: [DOFS[d], ...(truth ? [val(E.tattoos[d], d), val(E.calibrated[d], d)] : ['–', '–'])], cls: d === dof ? 'sel' : '', act: () => pickDof(d)}));
   $('#rmse').replaceWith(Object.assign(table(['', keyed('tattoos'), keyed('calibrated')], rows, {class: 'pickrow'}), {id: 'rmse'}));
-  $('#outcomeNote').textContent = truth ? `${R.body.replace('_', ' ')}, ${R.holds.length} hold${R.holds.length > 1 ? 's' : ''}, ${R.tracking.times.length} tracked frames of one motion. One leg and one motion: compare several bodies before drawing conclusions.` : 'This recording has no truth, so there is no error to show.';
   $('#warnings').replaceChildren(...R.warnings.map(w => el('li', {}, capital(w))));
   const x = R.tracking.times, V = R.tracking.values, unit = dof.endsWith('_deg') ? '°' : ' mm', spec = {x, xName: 'Time (s)', unit, digits: 1, title: i => `${x[i].toFixed(1)} s`, pick: i => goTo(trackStart() + i / Math.max(1, x.length - 1) * (film.total - trackStart()))};
   $('#valueLegend').replaceChildren(...['truth', 'tattoos', 'calibrated'].filter(m => V[m]).map(m => { const s = el('span'), k = el('i'); k.style.background = `var(${INK[m]})`; s.append(k, CALLED[m]); return s; }));
@@ -120,9 +114,8 @@ function pickDof(d) { dof = d; outcome(); draw(); }
 
 function showRun(result, start = 0) {
   R = result; view.load(R); $('#show-skin').hidden = !R.scene.skin; film = story(R); lastPanel = legendNow = ''; t = Math.min(start, film.total);
-  $('#labels').replaceChildren(...R.labels.map(x => el('span', {}, x))); $('#problem').hidden = true;
+  $('#problem').hidden = true;
   $('#steps').replaceChildren(...film.steps.map((s, i) => { const li = el('li'); li.append(button(`${i + 1} ${s.title}`, {title: s.text}, () => goTo(s.start, !still))); return li; }));
-  $('#foot').replaceChildren(para(R.label), para('A research prototype, not a medical device. Shifts count from the reference hold. ' + (R.scanned ? 'The bone axes are those of the scan, the same as under “Method results”.' : 'Without a scan the angles count from the reference hold too.')));
   outcome(); draw();
 }
 
@@ -132,10 +125,10 @@ async function post(address, body) {
   catch { return {problem: 'The local server does not answer. Start it again with: make demo-wand'}; }
 }
 function setBusy(on, text = '') { busy = on; $('#busy').hidden = !on; $('#busy span').textContent = text; $('#run').disabled = on; }
-function note() { $('#runNote').textContent = busy ? '' : dirty ? 'Changed. Calculate to see the effect.' : runs.length ? 'Up to date.' : ''; }
+function note() { $('#runNote').textContent = dirty && !busy ? 'Changed' : ''; }
 async function calculate() {
   if (busy) return; const wanted = structuredClone(S), first = !runs.length; setPlay(false);
-  setBusy(true, 'Posing the leg and touching the points. New holds take a few seconds.'); note();
+  setBusy(true, 'Calculating …'); note();
   const result = await post('/api/run', wanted); setBusy(false);
   if (result.problem) { $('#problem').textContent = result.problem; $('#problem').hidden = false; $('#playAll').hidden = !film; note(); return; }
   runs.push({id: runs.length + 1, settings: wanted, result}); current = runs.length; for (const r of runs.slice(0, -8)) r.result = null;   // the pictures of the last eight stay in memory
@@ -149,7 +142,7 @@ function runTable() {
 }
 async function again(run) {
   if (busy) return; setSettings(run.settings); dirty = false;
-  if (!run.result) { setBusy(true, 'Calculating this run again.'); run.result = await post('/api/run', run.settings); setBusy(false); }
+  if (!run.result) { setBusy(true, 'Calculating …'); run.result = await post('/api/run', run.settings); setBusy(false); }
   current = run.id; showRun(run.result, t); setPlay(false); runTable(); note();
 }
 
@@ -168,9 +161,9 @@ new ResizeObserver(() => draw()).observe($('#scene'));
 
 if (saved) { document.body.classList.add('saved'); showRun(DATA.result); }
 else {
-  changed = () => { delete S.name; delete S.note; $('#setupNote').textContent = $('#setup').value = ''; stale(); };   // by hand: no longer the example it began as
+  changed = () => { delete S.name; delete S.note; $('#setup').value = ''; stale(); };   // by hand: no longer the example it began as
   const stale = () => { dirty = true; $('#json').value = JSON.stringify(S, null, 1); note(); };
-  const examples = Object.entries(O.setups); $('#setup').append(new Option('Choose …', ''), ...examples.map(([id, s]) => new Option(s.name ?? id, id)));
+  const examples = Object.entries(O.setups); $('#setup').append(new Option('Choose …', ''), ...examples.map(([id, s]) => Object.assign(new Option(s.name ?? id, id), {title: s.note ?? ''})));
   $('#setup').addEventListener('change', e => { const s = O.setups[e.target.value]; if (!s) return; setSettings(s); stale(); calculate(); });
   $('#addHold').addEventListener('click', () => { const top = Math.max(...S.holds.map(h => h.knee || 0)); S.holds.push({knee: top + 20 <= 110 ? top + 20 : 60}); renderHolds(); changed(); });
   $('#settings').addEventListener('submit', e => { e.preventDefault(); calculate(); });

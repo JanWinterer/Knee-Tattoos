@@ -44,7 +44,7 @@ CHOICES = {
 }
 STEPS = """<script>
 (async () => {
-  const out = {}, choices = %s, names = ['error', 'sd', 'flag', 'status', 'rms', 'R', 't'];
+  const out = {}, choices = %s, names = ['error', 'sd', 'status', 'rms', 'R', 't'];
   const values = made => Object.fromEntries(names.map(n => [n, {shape: made[n].shape, data: [...made[n].data].map(v => Number.isFinite(v) ? v : null)}]));
   await ready;
   for (const [id, body] of Object.entries(DATA.bodies)) {
@@ -54,7 +54,7 @@ STEPS = """<script>
       out[id][`${place.id} ${name}`] = {summary: fit.summary(['random']), ...Object.fromEntries(Object.keys(body.frames).map(m => [m, values(fit.motion(m))]))};
     }
   }
-  const pre = document.createElement('pre'); pre.id = 'selftest'; pre.textContent = JSON.stringify({bodies: out, check: $('#fitCheck').textContent}); document.body.append(pre);
+  const pre = document.createElement('pre'); pre.id = 'selftest'; pre.textContent = JSON.stringify({bodies: out, warned: !$('#fitCheck').hidden}); document.body.append(pre);
 })();
 </script>"""
 
@@ -119,7 +119,7 @@ def test_the_page_fits_as_python_does(fitted, choice, motion):
         assert [data['statuses'][int(s)] for s in page_array(made, 'status')] == t.status
         rms = np.stack([t.rms_mm[seg] for seg in ('FEMUR', 'TIBIA')])
         np.testing.assert_allclose(page_array(made, 'rms'), rms, atol=0.01)
-        error, sd, flag = (page_array(made, name) for name in ('error', 'sd', 'flag'))
+        error, sd = (page_array(made, name) for name in ('error', 'sd'))
         reached = {(m, e.holds) for m, estimates in result.estimates.items() for e in estimates}
         assert len(data['runs']) == 1 + 4 * len(KS)
         for r, (method, k) in enumerate(data['runs']):
@@ -134,14 +134,13 @@ def test_the_page_fits_as_python_does(fitted, choice, motion):
             for i, dof in enumerate(('flexion_deg', 'varus_deg')):
                 if method != 'kabsch':
                     np.testing.assert_allclose(sd[r, i][ok], e.predictive_sd[dof][ok], atol=0.01)
-            np.testing.assert_array_equal(flag[r][ok], e.out_of_band[ok])
             compared[method] += int(ok.sum())
     assert min(compared.values()) > 100 or choice == 'femur lost' and not any(compared.values())
 
 
 def test_the_page_checks_itself_against_the_saved_results(fitted):
     page, python = fitted
-    assert page['check'].count('repeats the saved Python results') == 1
+    assert not page['warned']  # the fit in the page repeats the saved Python results
     body = next(iter(page['bodies']))
     summary = page['bodies'][body]['as_recorded all']['summary']
     run = page['bodies'][body]['runs'].index(['row_A', 2])

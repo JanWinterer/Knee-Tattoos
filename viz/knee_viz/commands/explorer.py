@@ -11,7 +11,7 @@ from pathlib import Path
 
 from calibrated_kabsch import paths
 from knee_viz.results import latest
-from knee_viz.viewers.explorer import ExplorerInputs, SkinPage, write_explorer, write_skin_models
+from knee_viz.viewers.explorer import TITLE, ExplorerInputs, SkinPage, write_explorer, write_skin_models
 
 HELP = 'the demo page: every value of every test body, and all results (synthetic, TRACKING-ONLY)'
 PAGE = paths.REPO / 'outputs' / 'viz' / 'explorer.html'
@@ -34,7 +34,6 @@ class SkinModel:
     dataset: str
     results: dict[str, str]
     placements: dict[str, str]
-    story: Path
 
 
 SKIN_MODELS = {
@@ -56,7 +55,6 @@ SKIN_MODELS = {
             'Very high': 'skel_pop32_covered_very_high',
             'Spread': 'skel_pop32_covered_spread',
         },
-        story=paths.REPO / 'docs' / 'plan' / 'STORY.md',
     ),
     'fitted': SkinModel(
         name='Fitted to measured legs',
@@ -76,7 +74,6 @@ SKIN_MODELS = {
             'Very high': 'skel_pop32_fitted_very_high',
             'Spread': 'skel_pop32_fitted_spread',
         },
-        story=paths.REPO / 'docs' / 'SKIN_MODELS.md',
     ),
 }
 
@@ -105,8 +102,7 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
         help='tattoo placements to choose from, the dataset shown among them; no value: only that one '
         f'(default for the page of a skin model: {", ".join(SKIN_MODELS["original"].placements)})',
     )
-    parser.add_argument('--story', help='written findings, or none (default by skin model)')
-    parser.add_argument('--note', default='', help='first sentence under the title')
+    parser.add_argument('--title', default=TITLE, help='title of the page')
     parser.add_argument('--out', default=str(PAGE), help='page (default %(default)s)')
     parser.add_argument('--open', action='store_true', help='open the page in the browser')
 
@@ -138,7 +134,6 @@ def page_inputs(a: argparse.Namespace, model: SkinModel, files: Path) -> Explore
     """The saved results of one page: those given, else those of the skin model."""
     placements = placement_files(a.placements, files)
     given = {option: getattr(a, option.replace('-', '_')) or model.results[option] for option in RESULTS}
-    story = a.story or model.story
     return ExplorerInputs(
         files=files,
         e0=runner_folder(given['e0']),
@@ -147,16 +142,13 @@ def page_inputs(a: argparse.Namespace, model: SkinModel, files: Path) -> Explore
         sta_off=runner_folder(given['sta-off']),
         placements=placements,
         shift=runner_folder(given['shift']) if placements else None,
-        story=None if story == 'none' else Path(story),
-        note=a.note,
+        title=a.title,
     )
 
 
 def skin_pages(a: argparse.Namespace) -> list[SkinPage]:
     """One page per skin model: --out for the original, <out>_<id> next to it for the others."""
-    chosen = [
-        f'--{o}' for o in ('files', 'placements', 'story', *RESULTS) if getattr(a, o.replace('-', '_')) is not None
-    ]
+    chosen = [f'--{o}' for o in ('files', 'placements', *RESULTS) if getattr(a, o.replace('-', '_')) is not None]
     if chosen:
         raise ValueError(f'--skin-models takes the saved results of each skin model, not {", ".join(chosen)}')
     out = Path(a.out)

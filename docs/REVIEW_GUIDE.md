@@ -177,7 +177,7 @@ Commits: `git log --grep '^M15c'`.
 
 ## 8. Added later: other tattoo placements, tattoos on and off
 
-- **Choose where the tattoos sit** (selector "Tattoos"): near the knee, medium (the standard sites), high, very high, spread. All except medium are outside the surgical sites and carry the label "stress test only".
+- **Choose where the tattoos sit** (selector "Tattoos"): near the knee, medium (the standard sites), high, very high, spread. All except medium are outside the surgical sites, stress test only (tooltip of the button).
 - **Switch tattoos off:** click a number below the 3D leg, or a tattoo on the leg. The table next to it shows the error of this body for every placement and for your choice.
 - **How it works:** the page fits again in the browser ([fit.js](../viz/knee_viz/static/explorer/fit.js)). It compares itself with the saved Python results of the same body and shows a warning if they differ. A test compares the two frame by frame.
 - **The prior depends on the placement.** Its training target is the step from the Kabsch bone to the true bone, and that changes with the tattoo spots. So every placement has its own prior. Tattoos you switch off do not change the prior: it was trained with all of them on.
@@ -203,7 +203,7 @@ Commits: `git log --grep '^M15e'`.
 - **Why:** next to skin markers measured on real legs, our skin moves too much in some directions, slides too little with the joint angles and too much with the knee speed.
 - **What is new:** a dataset setting, `fitted_skin` ([fitted_skin.py](../calibrated_kabsch/calibrated_kabsch/sim/fitted_skin.py)), with its own datasets (`skel_pop32_fitted_*`) and experiments (`e0_fitted*`, `stress_fitted`, `placement_shift_fitted`). It moves skin only, on the same bodies, bones, motions and tattoo spots.
 - **The original stays the default.** Its datasets, hashes, results and numbers are untouched.
-- **See it:** `make demo-skel` now builds two pages. The first selector, "Skin model", switches between them and keeps your view: teal is the original, brown the fitted one. The tab "Skin models" shows the errors of both on one scale.
+- **See it:** `make demo-skel` now builds two pages. The first selector, "Skin model", switches between them and keeps your view: teal is the original, brown the fitted one. `docs/SKIN_MODELS.md` compares the errors of both.
 - **Results and limits:** [SKIN_MODELS.md](SKIN_MODELS.md). The factors come from a few people, two of them body donors.
 
 Commits: `git log --grep '^M15f'`.

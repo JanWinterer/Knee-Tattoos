@@ -95,11 +95,8 @@ def test_the_error_table_pools_frames_not_bodies(payload):
     assert missing['b0'] == pytest.approx([1 / 9] * 7, abs=1e-4) and missing['b1'] == [0] * 5  # share of the frames
 
 
-def test_labels_policies_and_every_result_are_there(payload):
+def test_labels_and_every_result_are_there(payload):
     assert payload['labels'][:3] == ['SYNTHETIC', 'ASSUMED amplitudes', 'TRACKING-ONLY']
-    policy = {d['id']: d['policy'] for d in payload['dofs']}
-    assert policy['flexion_deg'] == 'REPORT' and policy['varus_deg'] == 'QUALIFY' and policy['ie_deg'] == 'CHANGE_ONLY'
-    assert {policy[k] for k in ('ml_mm', 'ap_mm', 'pd_mm', 'jc_mm')} == {'WITHHOLD'}
     assert set(payload['results']) == {
         'vs_k',
         'floor',
@@ -202,12 +199,7 @@ def test_refuses_a_placement_of_other_bodies(inputs, tmp_path):
 
 def test_a_run_without_other_results_still_has_its_error_table(inputs):
     lean = explorer.explorer_payload(explorer.ExplorerInputs(inputs.files))
-    assert (
-        lean['results'].pop('vs_k')
-        and lean['results'].pop('tissue')
-        and not any(lean['results'].values())
-        and lean['story'] is None
-    )
+    assert lean['results'].pop('vs_k') and lean['results'].pop('tissue') and not any(lean['results'].values())
 
 
 def test_refuses_files_that_do_not_belong_together(inputs, tmp_path):
@@ -237,11 +229,11 @@ def test_command_takes_runner_folders_by_name(inputs, tmp_path, monkeypatch, cap
     monkeypatch.setattr(paths, 'EXPERIMENTS', inputs.e0.parents[1])
     out = tmp_path / 'page.html'
     argv = ['explorer', '--files', str(inputs.files), '--e0', 'e0', '--coverage', str(inputs.coverage)]
-    cli.main([*argv, '--stress', 'stress', '--sta-off', 'none', '--story', str(inputs.story), '--out', str(out)])
+    cli.main([*argv, '--stress', 'stress', '--sta-off', 'none', '--title', 'Toy <page>', '--out', str(out)])
     text = out.read_text()
     assert f'Wrote {out.resolve()}' in capsys.readouterr().out
     assert 'window.DATA={' in text and '<script src=' not in text and '<link' not in text  # one offline file
-    assert '"stress":{"source"' in text and '"sta_off":null' in text
+    assert '"stress":{"source"' in text and '"sta_off":null' in text and '"title":"Toy ' in text
     with pytest.raises(SystemExit, match='no runner output'):
         cli.main([*argv, '--stress', 'not_there', '--out', str(out)])
 
@@ -257,7 +249,7 @@ def test_command_offers_the_placements_on_the_page_of_the_main_dataset_only():
 def test_command_takes_other_placements(inputs, tmp_path):
     out = tmp_path / 'page.html'
     none = [x for name in command.RESULTS for x in (f'--{name}', 'none')]
-    argv = ['explorer', '--files', str(inputs.files), *none, '--story', 'none', '--out', str(out), '--placements']
+    argv = ['explorer', '--files', str(inputs.files), *none, '--out', str(out), '--placements']
     cli.main([*argv, *(f'{name}={folder}' for name, folder in inputs.placements.items())])
     assert '"name":"Elsewhere"' in out.read_text()
     with pytest.raises(SystemExit, match="'Low' is not NAME=DATASET"):
@@ -265,16 +257,7 @@ def test_command_takes_other_placements(inputs, tmp_path):
 
 
 def test_two_skin_models_give_two_pages_that_know_each_other(tmp_path):
-    pages = ef.skin_pages(tmp_path, hip=True)
-    payloads = [explorer.explorer_payload(p.inputs) for p in pages]
-    rows = explorer.skin_table(pages, payloads)
-    assert set(rows['skin']) == {'original', 'fitted'} and set(rows['placement']) == {'medium', 'elsewhere'}
-    flexion = rows.query('dof == "flexion_deg" and placement == "medium" and method == "kabsch"')
-    assert set(flexion['motions']) == {'usual', 'extra'}
-    assert flexion.query('skin == "original"')['rmse'].to_numpy() == pytest.approx(8.0)
-    assert flexion.query('skin == "fitted"')['rmse'].to_numpy() == pytest.approx(0.0, abs=1e-6)
-
-    written = explorer.write_skin_models(pages)
+    written = explorer.write_skin_models(ef.skin_pages(tmp_path, hip=True))
     assert [p.name for p in written] == ['page.html', 'page_fitted.html']
     for page, name in zip(written, ('original', 'fitted'), strict=True):
         text = page.read_text()
@@ -282,8 +265,8 @@ def test_two_skin_models_give_two_pages_that_know_each_other(tmp_path):
         assert '"page":"page.html"' in text and '"page":"page_fitted.html"' in text
 
 
-def test_a_page_of_one_skin_model_has_no_comparison(payload):
-    assert 'skins' not in payload and 'skins' not in payload['results']
+def test_a_page_of_one_skin_model_has_no_switch(payload):
+    assert 'skins' not in payload
 
 
 def test_refuses_skin_models_on_other_legs(tmp_path):
@@ -316,7 +299,6 @@ def test_command_builds_the_page_of_every_skin_model(tmp_path, monkeypatch, caps
             dataset=f'{id}/files',
             results={'e0': 'e0', 'coverage': 'coverage', 'stress': 'stress', 'sta-off': 'sta_off', 'shift': 'shift'},
             placements={'Medium': f'{id}/files', 'Elsewhere': f'{id}/elsewhere'},
-            story=p.inputs.story,
         )
         for id, p in pages.items()
     }

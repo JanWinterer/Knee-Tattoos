@@ -23,6 +23,7 @@ def test_run_writes_values_and_settings(tmp_path, capsys):
     assert [h['knee'] for h in record['procedure']['holds']] == [0, 45, 90] and record['labels'][0] == 'SYNTHETIC'
 
 
+@pytest.mark.slow
 def test_sweep_gives_the_same_table_with_and_without_workers(tmp_path, capsys):
     tables = []
     for workers in ('1', '2'):

@@ -122,7 +122,7 @@ see the truth, and Python figures can never compute a new result.
 | the hip methods on the demo page | a dataset config that extends the placement's one with `motions` `hip_holds`, `knee_hip` and `layout_from`; `generate`, then `viewer-files --dataset <placement> --hip <it>`. Every placement on one page needs it, or none |
 | a tab on the demo page | a table in `knee_viz/results.py`, a line in `result_tables` (`viewers/explorer.py`), an entry in `TABS` (`static/explorer/results.js`) |
 | a dataset variant | one JSON in `configs/datasets/` with `extends` and only what differs (e.g. `skin_scale`, `mixes`, `skin_cover`, `fitted_skin`); then `generate --config <file>` |
-| a skin model on the demo page | its datasets and experiment configs, then one entry in `SKIN_MODELS` (`viz/knee_viz/commands/explorer.py`), a colour in `explorer.css` and a findings file |
+| a skin model on the demo page | its datasets and experiment configs, then one entry in `SKIN_MODELS` (`viz/knee_viz/commands/explorer.py`), and a colour in `explorer.css` |
 | a skin artefact or a recording error | one file in `sim/artefacts/` with `FAMILY`, one line in `registry.py`, one JSON in `configs/artefacts/` whose notes say ASSUMED |
 | a rigid fit | one entry in `FITTERS` (`core/segment_fit.py`); outlier handling: `core/robust/` |
 | a real calibration | one file in `core/calibration/`, one entry in `CALIBRATIONS` (`pipeline.py`) |

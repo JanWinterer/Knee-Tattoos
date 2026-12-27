@@ -9,13 +9,13 @@ error from the saved poses (estimates.py).
 
 Each body is one compressed block (payload.Pack), opened when it is selected. Names in the pack, per motion '<m>/':
 truth (6, P) true DOF values; error (R, 9, P) six DOFs and three joint centre components per run R; sd (R, 2, P)
-predictive sd of flexion and varus; flag (R, P); status (P,) index into statuses; rms (2, P) fit residual mm; tissue (2, P)
+predictive sd of flexion and varus; status (P,) index into statuses; rms (2, P) fit residual mm; tissue (2, P)
 thinnest tissue over femur and tibia mm, negative where bone is outside the skin, NaN if not saved; true_R (2, 9, P),
 true_t (2, 3, P), R (R, 2, 9, P), t (R, 2, 3, P) bone poses; skin (V, 3, P). Per body: skin_faces (3, F), femur (3, V),
 femur_faces, tibia, tibia_faces, and the tattoos (placements.py).
 
 write_skin_models writes one page per skin model (sim/skin_cover.py: the original, sim/fitted_skin.py: fitted to measured
-legs), with a switch from one to the other that keeps the view, and a table with the errors of both.
+legs), with a switch from one to the other that keeps the view.
 """
 
 from __future__ import annotations
@@ -29,7 +29,6 @@ import pandas as pd
 from calibrated_kabsch.core import knee_angles
 from calibrated_kabsch.core.rigid_transforms import inv_T
 from calibrated_kabsch.core.segments import SEGMENTS
-from calibrated_kabsch.evaluation.policy import WITHHOLD, policy_of
 from knee_viz import results
 from knee_viz.viewers import page
 from knee_viz.viewers.estimates import (
@@ -73,8 +72,6 @@ class ExplorerInputs:
     sta_off: Path | None = None
     placements: dict[str, Path] = field(default_factory=dict)  # name -> viewer files, files among them; {}: files only
     shift: Path | None = None  # runner folder: the prior of the page's dataset on every other placement
-    story: Path | None = None  # docs/plan/STORY.md
-    note: str = ''
     title: str = TITLE
     labels: tuple[str, ...] = field(default=LABELS)
 
@@ -109,7 +106,6 @@ def add_motion(pack: Pack, motion: str, pred: dict, mesh: dict, record: dict, ru
     pack.add(m + 'truth', np.stack([values[dof] for dof in knee_angles.DOF]), STEP_VALUE)
     pack.add(m + 'error', errors, STEP_VALUE)
     pack.add(m + 'sd', np.array(sd), STEP_VALUE)
-    pack.add_ints(m + 'flag', np.stack([pred[f'{key}{n}__flags'] for n in names]))
     pack.add_ints(m + 'status', np.array([statuses.index(s) for s in pred[key + 'status']]))
     pack.add(m + 'rms', np.stack([pred[f'{key}rms_mm__{seg}'] for seg in SEGMENTS]), STEP_VALUE)
     pack.add(m + 'tissue', tissue_of(mesh), STEP_VALUE)
@@ -253,11 +249,9 @@ def explorer_payload(inputs: ExplorerInputs) -> dict:
     main = next(p for p in placements if p.files == inputs.files)
     hip = by_motion_table(by_motion) if 'hip' in index else None
     source = f'viewer files of {len(placements)} placements, every body, each motion on its own'
-    policy = {d['id']: WITHHOLD if d['id'] == 'jc_mm' else policy_of(d['id']) for d in DOFS}
     return {
         'title': inputs.title,
         'labels': list(inputs.labels),
-        'note': inputs.note,
         'dataset': index['dataset'],
         'config_hash': index['config_hash'],
         'label': index['label'],
@@ -267,7 +261,7 @@ def explorer_payload(inputs: ExplorerInputs) -> dict:
         'worst': index['worst']['body_id'],
         'methods': [m for m in METHODS if 'hip' in index or not m.get('hip')],
         'main': MAIN_METHOD,
-        'dofs': [{**d, 'policy': policy[d['id']]} for d in DOFS],
+        'dofs': DOFS,
         'bodies': bodies,
         'placements': [placement_payload(p, inputs.files) for p in placements],
         'fit': fit_settings(main.folder),
@@ -276,7 +270,6 @@ def explorer_payload(inputs: ExplorerInputs) -> dict:
             'placements': placement_results(inputs.shift, index['dataset'], placements, tables),
             'hip': None if hip is None else table_payload(hip, source),
         },
-        'story': None if inputs.story is None else results.story_points(inputs.story),
     }
 
 
@@ -316,43 +309,17 @@ def check_same_legs(pages: list[SkinPage]) -> None:
                 raise ValueError(f'{theirs[name]}: not the legs of {names[name]}, {", ".join(sorted(differ))} differ')
 
 
-def skin_table(pages: list[SkinPage], payloads: list[dict]) -> pd.DataFrame:
-    """RMSE over all bodies of every skin model: skin, placement, motions ('usual': all but the ones with the hip moved on
-    its own, which are 'extra'), method, holds, dof, rmse, n."""
-
-    def table(payload: dict, name: str) -> pd.DataFrame | None:
-        found = payload['results'].get(name)
-        return None if found is None else pd.DataFrame(found['rows'], columns=found['columns'])
-
-    parts = []
-    for p, payload in zip(pages, payloads, strict=True):
-        usual, hip = table(payload, 'placements'), table(payload, 'hip')
-        if usual is None:
-            usual = table(payload, 'vs_k').query('body == "all"').assign(placement=payload['placements'][0]['id'])
-        else:
-            usual = usual[usual['prior'] == 'own']
-        parts.append(usual.assign(skin=p.id, motions='usual'))
-        if hip is not None:
-            extra = {m for body in payload['bodies'].values() for m in body['extra']}
-            parts.append(hip[hip['motion'].isin(extra)].assign(skin=p.id, motions='extra'))
-    columns = ['skin', 'placement', 'motions', 'method', 'holds', 'dof', 'rmse', 'n']
-    return pd.concat(parts, ignore_index=True)[columns]
-
-
 def write_skin_models(pages: list[SkinPage]) -> list[Path]:
-    """One page per skin model, in one folder, each with a switch to the others and the errors of all of them."""
+    """One page per skin model, in one folder, each with a switch to the others."""
     if len({p.out.parent for p in pages}) != 1 or len({p.out.name for p in pages}) != len(pages):
         raise ValueError('the pages of the skin models need different names in one folder: they link to each other')
     check_same_legs(pages)
     payloads = [explorer_payload(p.inputs) for p in pages]
-    source = f'viewer files of {len(pages)} skin models, every body, motion and placement'
-    table = table_payload(skin_table(pages, payloads), source)
     models = [
         {'id': p.id, 'name': p.name, 'about': p.about, 'dataset': payload['dataset'], 'page': p.out.name}
         for p, payload in zip(pages, payloads, strict=True)
     ]
     for p, payload in zip(pages, payloads, strict=True):
         payload['skins'] = {'current': p.id, 'models': models}
-        payload['results']['skins'] = table
         page.write_page(p.out, TEMPLATE, payload)
     return [p.out for p in pages]

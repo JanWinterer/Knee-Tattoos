@@ -50,7 +50,6 @@ T_WORLD_CAM = se3_exp(np.array([0.3, -0.2, 0.5, 0.1, 0.9, 1.5]))  # any camera p
 TETRA = np.array([[0, 0, 0], [0.02, 0, 0], [0, 0.02, 0], [0, 0, 0.02]])
 TETRA_FACES = np.array([[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]])
 TISSUE_MM = np.array([[12.0], [4.5]])  # thinnest tissue over femur and tibia, one more mm per frame
-STORY = '# Story\n\n## The limit\n\nThe **shared** slide.\n\n## Findings so far\n\n1. **One hold** helps.\n2. Two.\n\n## Next\n'
 
 
 def flexion(motion: str) -> np.ndarray:
@@ -305,12 +304,10 @@ def write_inputs(root: Path, hip: bool = False, fitted: bool = False) -> Explore
     write_errors(sta_off, {DATASET: 5.0, 'toy_strict_sta_off': 1.0})
     shift = runner_folder(runs, 'shift', 'placement_shift', (DATASET, ELSEWHERE))
     write_errors(shift, {ELSEWHERE: 7.0})
-    story = root / 'STORY.md'
-    story.write_text(STORY)
     files = write_viewer_files(root / 'files', hip=hip, fitted=fitted)
     placements = {'Medium': files, 'Elsewhere': write_viewer_files(root / 'elsewhere', ELSEWHERE, hip, fitted)}
-    saved = {'e0': e0, 'coverage': coverage, 'stress': stress, 'sta_off': sta_off, 'shift': shift, 'story': story}
-    return ExplorerInputs(files, placements=placements, note='Toy.', **saved)
+    saved = {'e0': e0, 'coverage': coverage, 'stress': stress, 'sta_off': sta_off, 'shift': shift}
+    return ExplorerInputs(files, placements=placements, **saved)
 
 
 def skin_pages(root: Path, hip: bool = False) -> list[SkinPage]:

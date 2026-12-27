@@ -10,15 +10,11 @@ Pooling over tissue families is exact: RMSE = sqrt(sum n rmse^2 / sum n), covera
 
 from __future__ import annotations
 
-import html
 import json
-import re
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
-
-from calibrated_kabsch.paths import REPO
 
 BANDS = ('-5..15', '15..30', '30..45', '45..60', '60..75', '75..90', '90..105')
 # before/after table -> part of the dataset name before and after, and the motions both share (None: all)
@@ -144,25 +140,3 @@ def sta_off_table(folder: Path) -> pd.DataFrame:
     columns = ['dataset', 'method', 'holds', 'flexion_deg', 'varus_deg', 'ie_deg']
     errors = pd.read_csv(folder / 'errors.csv', usecols=columns)
     return errors_rmse(errors, ['dataset', 'method', 'holds'], ('flexion_deg', 'varus_deg', 'ie_deg'))
-
-
-def story_points(path: Path) -> dict:
-    """The limit paragraph, the numbered findings and (if there) the note on the numbers of a findings file such as
-    docs/plan/STORY.md, as HTML (only **bold** kept), and which file it is."""
-    text = path.read_text()
-
-    def section(name: str) -> str:
-        m = re.search(rf'^## {re.escape(name)}\n(.*?)(?=^## |\Z)', text, re.S | re.M)
-        if not m:
-            raise ValueError(f'{path}: no section "## {name}"')
-        return m.group(1).strip()
-
-    def bold(s: str) -> str:
-        return re.sub(r'\*\*(.+?)\*\*', r'<strong>\1</strong>', html.escape(s))
-
-    points = re.findall(r'^\d+\. (.+)$', section('Findings so far'), re.M)
-    if not points:
-        raise ValueError(f'{path}: no numbered findings')
-    note = bold(section('About the numbers')) if re.search(r'^## About the numbers$', text, re.M) else ''
-    source = path.resolve().relative_to(REPO).as_posix() if path.resolve().is_relative_to(REPO) else path.name
-    return {'limit': bold(section('The limit')), 'findings': [bold(p) for p in points], 'note': note, 'source': source}

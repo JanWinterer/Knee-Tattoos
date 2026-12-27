@@ -54,6 +54,7 @@ def test_exact_touches_stay_exact_on_a_surface():
     )
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('n', [5, 12, 30])
 def test_the_surface_makes_up_for_a_hand_that_slips(n):
     """Touches that slip along the bone: with the surface the bone is found better, and much better with more points."""

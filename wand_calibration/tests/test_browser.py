@@ -25,7 +25,7 @@ STEPS = """
   const all = q => [...document.querySelectorAll(q)], cells = q => all(`${q} tbody tr`).map(r => [...r.cells].map(c => c.textContent));
   const press = (box, text) => all(`${box} button`).find(b => b.textContent.startsWith(text)).click();
   const look = async name => { goTo(film.steps.at(-1).start + 0.4 * (film.total - film.steps.at(-1).start)); const frame = film.at(t).frame;
-    out.looks.push({name, settings: runs.at(-1).settings, rmse: cells('#rmse'), live: cells('#live'), frame, holds: R.holds.map(h => h.name), steps: all('#steps button').map(b => b.textContent), labels: $('#labels').textContent, runs: cells('#runs').length}); };
+    out.looks.push({name, settings: runs.at(-1).settings, rmse: cells('#rmse'), live: cells('#live'), frame, holds: R.holds.map(h => h.name), steps: all('#steps button').map(b => b.textContent), runs: cells('#runs').length}); };
   try {
     await ready(); await look('first');
     set(all('#holds .hold')[1].querySelector('input'), 50); $('#addHold').click();
@@ -119,7 +119,7 @@ def test_every_number_shown_is_the_one_of_python(used):
                 d,
             )
         assert look['holds'] == [h.name for h in result.holds]
-        assert len(look['steps']) == len(result.holds) + 4 and 'SYNTHETIC' in look['labels']
+        assert len(look['steps']) == len(result.holds) + 4
 
 
 @pytest.mark.slow

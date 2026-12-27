@@ -70,9 +70,9 @@ function renderPoints() {
     const box = el('fieldset', {class: 'bonepoints'}), list = pointList(bone), spread = list.find(p => typeof p === 'number') ?? 0, own = list.filter(p => typeof p === 'object'), known = O.landmarks[bone].map(l => l.name);
     box.append(el('legend', {}, bone[0].toUpperCase() + bone.slice(1)));
     for (const l of O.landmarks[bone]) {
-      const row = el('label', {class: 'mark'}), tick = el('input', {type: 'checkbox', 'aria-label': `${l.name} of the ${bone}`}), text = el('span'); tick.checked = list.includes(l.name);
+      const row = el('label', {class: 'mark', title: l.use}), tick = el('input', {type: 'checkbox', 'aria-label': `${l.name} of the ${bone}`}), text = el('span'); tick.checked = list.includes(l.name);
       tick.addEventListener('change', () => { const named = new Set(list.filter(p => typeof p === 'string')); tick.checked ? named.add(l.name) : named.delete(l.name); setPoints(bone, [...known.filter(n => named.has(n)), ...own, spread]); });
-      text.append(el('b', {}, l.name[0].toUpperCase() + l.name.slice(1)), ...(l.joint ? [el('i', {title: `On a joint surface: open only from about ${O.openDeg}° of knee bend. At other holds it is left out.`}, 'bent knee only')] : []), el('small', {}, l.use)); row.append(tick, text); box.append(row);
+      text.append(el('b', {}, l.name[0].toUpperCase() + l.name.slice(1)), ...(l.joint ? [el('i', {title: `On a joint surface: open only from about ${O.openDeg}° of knee bend. At other holds it is left out.`}, 'bent knee only')] : [])); row.append(tick, text); box.append(row);
     }
     if (own.length) {
       const chips = el('div', {class: 'chips'});
@@ -94,14 +94,13 @@ function renderWand() {
   if (tilt !== undefined && tilt !== null) parts.push(slider('Tilt away from straight in', tilt, {min: 0, max: 85, step: 5, unit: '°'}, v => { place().tilt_deg = v; }), slider('Tilted towards (0 = up the leg)', turn, {min: 0, max: 350, step: 10, unit: '°'}, v => { place().turn_deg = v; }));
   parts.push(slider('Hand: angle varies by', w.hand_deg ?? 8, {min: 0, max: 45, step: 1, unit: '°', title: 'Standard deviation from touch to touch'}, v => { w.hand_deg = v; }),
     slider('Error: tip rests beside the point by', w.miss_mm ?? 0, {min: 0, max: 5, step: 0.1, unit: 'mm', title: 'Standard deviation per direction along the bone; 0 = exact'}, v => { w.miss_mm = v; }),
-    slider('Error: tip length wrong by', w.tip_mm ?? 0, {min: -10, max: 10, step: 0.5, unit: 'mm', title: 'Along the wand; matters only when its angle varies'}, v => { w.tip_mm = v; }),
-    el('p', {class: 'hint'}, 'With both errors at 0 the wand is exact, and its angle changes the picture but not the result. Drawn to scale: the OptiTrack digitizing probe, 27 cm long.'));
+    slider('Error: tip length wrong by', w.tip_mm ?? 0, {min: -10, max: 10, step: 0.5, unit: 'mm', title: 'Along the wand; matters only when its angle varies'}, v => { w.tip_mm = v; }));
   $('#wand').replaceChildren(...parts);
 }
 
 function renderLeg() {
   const s = S.source, files = s.kind === 'files';
-  if (files) { $('#legNow').textContent = '(from files)'; $('#legFields').replaceChildren(el('p', {class: 'hint'}, `Measured leg (${s.side}), read from files. Its holds and points come from the recording.`)); return; }
+  if (files) { $('#legNow').textContent = '(from files)'; $('#legFields').replaceChildren(el('p', {class: 'hint'}, `Measured ${s.side} leg`)); return; }
   const v = {...O.source, ...s}; $('#legNow').textContent = `(${v.body.replace('_', ' ')}, ${v.skin} skin, ${v.tattoos} tattoos)`; const pair = el('div', {class: 'pair'});
   pair.append(field('Skin model', choice(O.skins, v.skin, x => { s.skin = x; renderLeg(); }, 'Skin model')), field('Tattoos', choice(O.tattoos, v.tattoos, x => { s.tattoos = x; renderLeg(); }, 'Tattoo placement')));
   const noise = el('label', {class: 'row'}), box = el('input', {type: 'checkbox'}); box.checked = v.camera_noise; box.addEventListener('change', () => { s.camera_noise = box.checked; changed(); }); noise.append(el('span', {}, 'Camera noise on the tattoos'), box);
@@ -121,7 +120,6 @@ function renderMore() {
 function renderSettings() {
   const simulated = S.source.kind !== 'files';
   for (const id of ['holds', 'points', 'wand']) $(`#${id}`).closest('details').hidden = !simulated;
-  $('#setupNote').textContent = S.note ?? '';
   renderLeg(); renderHolds(); renderPoints(); renderWand(); renderMore(); $('#json').value = JSON.stringify(S, null, 1);
 }
 function markHold(k) { if (k === holdNow) return; holdNow = k; [...$('#holds').children].forEach((e, i) => e.classList.toggle('at', i === k)); }

@@ -47,9 +47,9 @@ function plot(box, spec) {
       svg.append(svgEl('line', {x1: m.l, x2: W - m.r, y1: Y(t), y2: Y(t), class: Math.abs(t) < 1e-9 ? 'zero' : 'grid'}));
       svg.append(svgEl('text', {x: m.l - 6, y: Y(t) + 4, 'text-anchor': 'end'}, minus(t.toFixed(Math.min(dec_, 3)))));
     }
-    const xt = spec.xTicks || niceTicks(x0, x1, W < 340 ? 3 : 6).ticks.map(t => [t, String(t)]);
+    const xt = spec.xTicks || niceTicks(x0, x1, W < 260 ? 3 : 6).ticks.map(t => [t, String(t)]);
     let edge = -Infinity;
-    for (const [v, text] of xt) { const x = X(v), half = text.length * 3.4; if (x - half < edge) continue; svg.append(svgEl('text', {x, y: H - 15, 'text-anchor': 'middle'}, text)); edge = x + half + 4; }
+    for (const [v, text] of xt) { const x = X(v), half = text.length * 3.4; if (x - half < edge) continue; svg.append(svgEl('text', {x, y: H - 15, 'text-anchor': 'middle'}, text)); edge = x + half + 3; }
     if (spec.xName) svg.append(svgEl('text', {x: (m.l + W - m.r) / 2, y: H - 2, 'text-anchor': 'middle', class: 'axis'}, spec.xName));
     for (const [i, j] of spec.spans || []) svg.append(svgEl('line', {x1: X(spec.x[i]) - 1, x2: X(spec.x[j]) + 1, y1: H - m.b + 2, y2: H - m.b + 2, class: 'span'}));
     for (const a of spec.areas || []) {

@@ -54,7 +54,7 @@ What the page of `make demo-skel` shows. The selectors at the top (body, motion,
 
 | | Original | Fitted to measured legs |
 |---|---|---|
-| Page | teal, `SKIN MODEL: ORIGINAL` | brown, `SKIN MODEL: FITTED TO MEASURED LEGS` |
+| Page | teal | brown |
 | Skin movement | SKEL's skin, plus assumed slides | the same, scaled to skin markers measured on a few real legs |
 | Datasets, experiments | `skel_pop32_covered_*`, `e0_covered*`, `stress_covered`, `placement_shift` | `skel_pop32_fitted_*`, `e0_fitted*`, `stress_fitted`, `placement_shift_fitted` |
 | Role | the default, all numbers in `docs/plan/STORY.md` | a second opinion, numbers in `docs/SKIN_MODELS.md` |
@@ -64,11 +64,9 @@ Bodies, bones, motions and tattoo spots are the same in both. Never mix their nu
 | Part | Content |
 |---|---|
 | Leg in 3D | True and estimated bones, skin and tattoos of one of the 32 test bodies. Playback, camera views, error drawn ×5 or ×10, picture as PNG |
-| Values at the frame | Truth, estimate and error of all six DOFs and the joint centre per method, tattoos seen, fit residual, thinnest tissue over the bone (negative: bone outside the skin), warnings |
-| Where the tattoos sit, and which of them count | Five placements: near the knee, medium (the standard sites), high, very high, spread. Single tattoos on and off, by number or by a click on the leg; the page fits again at once. Error of this body for every placement and for the choice made |
-| Values over time | The chosen value with its 95 % band, small charts of all others. All values of the motion as CSV |
-| Findings | The limit and the findings of `docs/plan/STORY.md` (original) or `docs/SKIN_MODELS.md` (fitted) |
-| Skin models | The errors of both skin models side by side, on the same scale |
+| Values at the frame | Truth, estimate and error of all six DOFs and the joint centre per method, tattoos seen, fit residual, thinnest tissue over the bone (negative: bone outside the skin), whether there is an estimate |
+| Tattoos used | Five placements: near the knee, medium (the standard sites), high, very high, spread. Single tattoos on and off, by number or by a click on the leg; the page fits again at once. Error of this body for every placement and for the choice made |
+| Values over time | The chosen value with its 95 % band, small charts of all others in three groups: rotation errors, translation errors, other. All values of the motion as CSV |
 | Error and holds | RMSE against K: all bodies, the chosen body, and every body side by side |
 | Knee angle | Flexion and varus RMSE per range of knee flexion |
 | Uncertainty bands | How often the truth falls inside the 68 % and 95 % bands |
@@ -78,13 +76,13 @@ Bodies, bones, motions and tattoo spots are the same in both. Never mix their nu
 | Hip angle | An experiment: holds that also vary the hip, and a prior over knee and hip angle, against the usual methods, on a motion where both bend on their own. Its two methods are off at first (button "Methods") |
 | Bone under the skin | Errors before and after the skin repair that keeps the bone inside the leg, and the thinnest tissue over the bone of every body |
 
-Every tab offers its numbers as a table and as CSV, and names the saved run they come from.
+Every tab offers its numbers as a table and as CSV; the tooltip of the CSV button names the saved run they come from. The page shows titles, controls, charts and numbers only. The findings are in `docs/plan/STORY.md` (original) and `docs/SKIN_MODELS.md` (fitted), with the errors of both skin models.
 
 The page shows the repaired legs (`skel_pop32_covered_c00`: `sim/skin_cover.py` keeps the bone under the skin, reasons in `docs/plan/STORY.md`). The legs before the repair are still there; their page also has a tab "First and strict layout", the first tattoo layout against the strict one:
 
 ```bash
 .venv/bin/python -m knee_viz explorer --dataset skel_pop32_strict_c00 --e0 e0_strict --coverage e0_strict_coverage \
-  --stress stress_strict --sta-off e0_strict_sta_off --story none --out outputs/viz/demo_skel_before_repair.html
+  --stress stress_strict --sta-off e0_strict_sta_off --out outputs/viz/demo_skel_before_repair.html
 ```
 
 `make demo-skel` reads saved results. On a machine with the SKEL licence and the datasets they are made with (for each skin model its datasets first, `generate --config <file>`: `configs/datasets/skel_pop32_covered_*.json`, then `skel_pop32_hip_*.json`; `skel_pop32_fitted_{c00,close,high,very_high,spread,sta_off}.json`, then `skel_pop32_fitted_hip_*.json`; times in `docs/plan/PROGRESS.md`, M15c to M15f):
@@ -104,10 +102,10 @@ for e in e0_covered e0_covered_coverage e0_covered_sta_off stress_covered placem
 done
 ```
 
-Labels:
-- **SYNTHETIC**, **ASSUMED amplitudes**, **TRACKING-ONLY** on every page: no real leg; artefact sizes assumed, not measured; holds and the reference calibration use the true bone poses.
-- **STAND-IN DEMO** (only `make demo`): simple stand-in bodies, not SKEL. Tabs this run has no data for say "Not shown", the findings included.
-- A badge on each DOF says how far a number may be used: flexion **REPORT**, varus **QUALIFY**, internal rotation **CHANGE ONLY**, translations and the joint centre **WITHHOLD**. The headline is flexion. The joint centre and the translations are a diagnostic display, not a result.
+How to read it (the page itself does not repeat this; its data block carries the labels):
+- **SYNTHETIC**, **ASSUMED amplitudes**, **TRACKING-ONLY** for every number: no real leg; artefact sizes assumed, not measured; holds and the reference calibration use the true bone poses.
+- **Stand-in demo** (only `make demo`, named in the title): simple stand-in bodies, not SKEL. Tabs this run has no data for say "Not shown".
+- How far a number may be used: flexion **REPORT**, varus **QUALIFY**, internal rotation **CHANGE ONLY**, translations and the joint centre **WITHHOLD**. The headline is flexion. The joint centre and the translations are a diagnostic display, not a result.
 - The **angle-space floor** (CALIB_ORACLE) is a reference fitted with the truth, never a result.
 
 ## Synthetic knee bend

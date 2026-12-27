@@ -72,13 +72,13 @@ data-sta-off:
 # Stand-in fallback for machines without the SKEL licence: a tiny end-to-end run (generate 16 stand-in bodies, viewer
 # files, the experiment runner with Kabsch, holds only, prior + holds and the floor, then the demo page). The page says
 # STAND-IN DEMO; tabs this run has no results for say "Not shown".
-DEMO_NOTE := STAND-IN DEMO: stand-in bodies (not SKEL), the CI and no-licence fallback; tiny run (16 bodies, exam motion, K 0 to 2). Not the main result: make demo-skel.
+DEMO_TITLE := Knee tattoos: stand-in demo (not SKEL bodies)
 demo:
 	$(PY) -m calibrated_kabsch generate --config configs/datasets/standin_demo.json --overwrite
 	$(PY) -m calibrated_kabsch viewer-files --dataset standin_demo --holds 0 1 2
 	$(PY) -m calibrated_kabsch experiment run configs/experiments/demo.json
-	$(PY) -m knee_viz explorer --dataset standin_demo --e0 demo --coverage none --stress none --sta-off none --story none \
-		--note "$(DEMO_NOTE)" --out outputs/viz/demo_standin.html $(OPEN)
+	$(PY) -m knee_viz explorer --dataset standin_demo --e0 demo --coverage none --stress none --sta-off none \
+		--title "$(DEMO_TITLE)" --out outputs/viz/demo_standin.html $(OPEN)
 
 # Main demo: the same page from the saved SKEL results on this machine, no recompute (README, "Demo", says how they are
 # made). One page per skin model (docs/SKIN_MODELS.md), with a switch between them. OPEN= builds the pages without opening

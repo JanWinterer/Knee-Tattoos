@@ -10,21 +10,17 @@
 </head>
 <body>
 <div class="screen">
-<header class="lead"><div class="labels" id="labels"></div>
-  <p>Touch landmarks on the bones with a wand, and the scanned bones are laid onto them. Do it at a few holds; then the tattoos alone track the knee.</p>
-</header>
+<header class="lead"><h1>Calibrate a leg</h1></header>
 
 <main class="board">
   <form class="card settings" id="settings" aria-label="Settings of the procedure">
-    <div class="field setup"><span>Start from an example</span><select id="setup" aria-label="Example"></select><p class="hint" id="setupNote"></p></div>
+    <div class="field setup"><span>Start from an example</span><select id="setup" aria-label="Example"></select></div>
     <details><summary>Leg <b id="legNow"></b></summary><div id="legFields"></div></details>
     <details open><summary>Holds <b id="holdCount"></b></summary>
-      <p class="hint">Any number, any pose. The first is the reference hold. An empty hip follows the knee.</p>
       <div id="holds"></div>
       <div class="group"><button type="button" id="addHold">Add a hold</button></div>
     </details>
     <details open><summary>Points the wand touches <b id="pointCount"></b></summary>
-      <p class="hint">Landmarks used in knee surgery, all in the opened knee. At least three per bone.</p>
       <div id="points"></div>
       <div class="group"><button type="button" id="pick" aria-pressed="false">Add points by clicking on the bone</button></div>
       <p class="hint" id="pickNote" role="status"></p>
@@ -32,7 +28,6 @@
     <details><summary>Wand</summary><div id="wand"></div></details>
     <details><summary>Scan, tracking and correction</summary><div id="more"></div></details>
     <details id="jsonBox"><summary>All settings as a file (JSON)</summary>
-      <p class="hint">Everything can be set here, also what has no field above.</p>
       <textarea id="json" spellcheck="false" aria-label="Settings as JSON"></textarea>
       <div class="group"><button type="button" id="jsonUse">Use this text</button><button type="button" id="jsonSave">Download</button><label class="file">Open a file<input type="file" id="jsonOpen" accept=".json,application/json"></label></div>
     </details>
@@ -64,21 +59,18 @@
 
 <section class="wrap" id="outcome" hidden>
   <h2>Result of this run</h2>
-  <p class="sub" id="outcomeNote"></p>
   <ul class="warnings" id="warnings"></ul>
   <div class="grid result">
-    <div class="card"><h3>Root mean square error while tracking</h3><p class="sub">Click a row to plot it.</p><div class="scroll"><table id="rmse"></table></div></div>
+    <div class="card"><h3>Root mean square error while tracking</h3><div class="scroll"><table id="rmse"></table></div></div>
     <div class="card"><h3 id="valueTitle"></h3><div class="legend" id="valueLegend"></div><div class="plot" id="valuePlot"></div></div>
-    <div class="card"><h3 id="errorTitle"></h3><p class="sub">Estimate minus truth. Click a chart to go to that moment.</p><div class="plot" id="errorPlot"></div></div>
+    <div class="card"><h3 id="errorTitle"></h3><div class="plot" id="errorPlot"></div></div>
   </div>
   <div id="history">
-    <h2>Runs to compare</h2>
-    <p class="sub">Every run of this session, with its root mean square errors in degrees. Click one to show it again. Only runs of the same leg and motion can be compared.</p>
+    <h2>All runs, root mean square error (°)</h2>
     <div class="scroll"><table id="runs"></table></div>
     <div class="tools"><button type="button" id="runsCsv">Download table (CSV)</button><button type="button" id="save">Save this run as an offline page</button><span class="sub" id="saveNote" role="status"></span></div>
   </div>
 </section>
-<footer><div class="wrap" id="foot"></div></footer>
 <script src="vendor/three/three.min.js"></script>
 <script src="vendor/three/OrbitControls.js"></script>
 <script>/*__INLINE_DATA__*/</script>
